@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Pin Claude Code and add `scripts/claude.mjs` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: preconditions on the committed install checked (`cli-wrapper.cjs`, see step_2.md), `tests/claude.test.ts` first, then `scripts/claude.mjs`, CHANGELOG
-- [ ] Quality checks: `npm run format`, then `npm run check` (knip counts the devDependency, `npm run audit`) — fix all issues
-- [ ] Commit message prepared: `build(scripts): start the pinned Claude Code through scripts/claude.mjs`
+- [x] Implementation: preconditions on the committed install checked (`cli-wrapper.cjs`, see step_2.md), `tests/claude.test.ts` first, then `scripts/claude.mjs`, CHANGELOG
+- [x] Quality checks: `npm run format`, then `npm run check` (knip counts the devDependency, `npm run audit`) — fix all issues
+- [x] Commit message prepared: `build(scripts): start the pinned Claude Code through scripts/claude.mjs`
 
 ### Step 3: Config paths stay live, and `plugin/` ships no dev files — [step_3.md](./steps/step_3.md)
 
