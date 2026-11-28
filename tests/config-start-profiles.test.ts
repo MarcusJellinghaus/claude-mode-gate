@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStartProfiles } from "../hooks/config";
+import { parseStartProfiles } from "../plugin/hooks/config";
 
 const invalid = (entry: string) => ({
   severity: "warning",

@@ -1,4 +1,4 @@
-import type { LoadDeps } from "../hooks/config";
+import type { LoadDeps } from "../plugin/hooks/config";
 
 export const USER_CONFIG = "/home/u/mode-gate.json";
 

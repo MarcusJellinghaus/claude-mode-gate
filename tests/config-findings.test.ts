@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { covers, parseRule, validateConfig } from "../hooks/config";
-import type { Rule } from "../hooks/policy";
+import { covers, parseRule, validateConfig } from "../plugin/hooks/config";
+import type { Rule } from "../plugin/hooks/policy";
 
 type List = "allow" | "ask" | "deny";
 interface Finding {
