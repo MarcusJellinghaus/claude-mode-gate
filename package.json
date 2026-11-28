@@ -29,6 +29,7 @@
     "check": "node scripts/check.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.326",
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
