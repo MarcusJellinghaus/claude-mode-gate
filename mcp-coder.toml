@@ -1,6 +1,7 @@
 # mcp-coder workflow config for this npm repo (mcp-coder docs: configuration/toolkits.md, setup.md).
 
-# types:lay needs Claude Code on the PATH; without the engine types typecheck cannot pass.
+# types:lay uses the pinned Claude Code devDependency that `npm ci` installs; without the engine
+# types typecheck cannot pass.
 # --no-audit: the real check is `npm run audit` (high severity, also in CI); npm's own
 # install summary lists low and moderate findings and only adds noise.
 # --no-fund: hides npm's "looking for funding" notice, also noise.

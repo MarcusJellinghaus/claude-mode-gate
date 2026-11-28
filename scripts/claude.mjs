@@ -23,8 +23,9 @@ export function claudeCommand(pkgDir, args, nodePath) {
  * @returns {number} the exit code
  */
 export function runClaude(args, { env = process.env, stdio = "inherit" } = {}) {
-  // A literal specifier, so knip counts the devDependency as used.
-  const pkgFile = createRequire(import.meta.url).resolve("@anthropic-ai/claude-code/package.json");
+  // A literal specifier on a `require` binding, so knip counts the devDependency as used.
+  const require = createRequire(import.meta.url);
+  const pkgFile = require.resolve("@anthropic-ai/claude-code/package.json");
   const command = claudeCommand(dirname(pkgFile), args, process.execPath);
   const result = spawnSync(command.command, command.args, {
     stdio,

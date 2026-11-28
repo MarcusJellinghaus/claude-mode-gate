@@ -108,8 +108,8 @@ jobs:
 
   # First-line checks: the static gates of `npm run check`, on every push, not again on the PR.
   # One job per gate, so each has its own pass/fail status; fail-fast: false runs them all.
-  # `types: true` gates need the engine's `claude-code` types, which Claude Code lays when it
-  # loads the mod; no login is needed.
+  # `types: true` gates need the engine's `claude-code` types. `npm ci` installs the pinned
+  # Claude Code that lays them when it loads the mod; no login is needed.
   # TODO (Draft 10): add `claude plugin validate` and `claude plugin test`, pinned to a Claude
   # Code version. Both run without a login (docs/design.md, "Assumptions", row 23).
   push-checks:
@@ -139,9 +139,7 @@ jobs:
       - run: npm ci
       - name: Lay the engine types
         if: matrix.check.types
-        run: |
-          npm install --global @anthropic-ai/claude-code@2.1.292
-          npm run types:lay
+        run: npm run types:lay
       - name: Environment info
         run: |
           uname -a

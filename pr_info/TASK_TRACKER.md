@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Lay the engine types with the pinned Claude Code — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `tests/lay-types.test.ts` first, then `scripts/lay-types.mjs` via `scripts/claude.mjs` with the pin check, CI drops the global install, `mcp-coder.toml`, docs and CHANGELOG
-- [ ] Quality checks: `npm run types:lay` prints `lay-types: ok (2.1.326)`, `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `build(types): lay the engine types with the pinned Claude Code`
+- [x] Implementation: `tests/lay-types.test.ts` first, then `scripts/lay-types.mjs` via `scripts/claude.mjs` with the pin check, CI drops the global install, `mcp-coder.toml`, docs and CHANGELOG
+- [x] Quality checks: `npm run types:lay` prints `lay-types: ok (2.1.326)`, `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `build(types): lay the engine types with the pinned Claude Code`
 
 ### Step 5: Add the `plugin:validate` and `plugin:test` gates — [step_5.md](./steps/step_5.md)
 
