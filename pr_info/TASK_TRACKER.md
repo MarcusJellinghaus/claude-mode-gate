@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Config paths stay live, and `plugin/` ships no dev files — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: config-paths tests (`repoFiles()` via `git ls-files`), "plugin/ ships no dev files" test, CHANGELOG
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `test(repo): keep config paths live and plugin/ free of dev files`
+- [x] Implementation: config-paths tests (`repoFiles()` via `git ls-files`), "plugin/ ships no dev files" test, CHANGELOG
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `test(repo): keep config paths live and plugin/ free of dev files`
 
 ### Step 4: Lay the engine types with the pinned Claude Code — [step_4.md](./steps/step_4.md)
 

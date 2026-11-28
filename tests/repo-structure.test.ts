@@ -1,8 +1,62 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import vitestConfig from "../vitest.config";
 
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- test helper, called only with literal repo paths
 const read = (path: string): string => readFileSync(path, "utf8");
+
+interface CruiserSide {
+  path?: unknown;
+}
+interface CruiserRule {
+  name: string;
+  from: CruiserSide;
+  to: CruiserSide;
+}
+
+/** Repo files that are not gitignored (`git ls-files --cached --others --exclude-standard`), as `/`-separated paths relative to the root. */
+function repoFiles(): string[] {
+  // Tracked and new files, so a file created in the same step counts; gitignored files never make a stale path pass.
+  return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((line) => line !== "");
+}
+
+describe("config paths", () => {
+  const files = repoFiles();
+
+  it("names only repo files in stryker.config.json `mutate`", () => {
+    const stryker = JSON.parse(read("stryker.config.json")) as { mutate: string[] };
+    expect(stryker.mutate.filter((path) => !files.includes(path))).toEqual([]);
+  });
+
+  it("names only repo files in vitest `coverage.include`", () => {
+    const include = vitestConfig.test?.coverage?.include ?? [];
+    expect(include.filter((path) => !files.includes(path))).toEqual([]);
+  });
+
+  it("gives every dependency-cruiser rule path at least one repo file", () => {
+    const cruiser = createRequire(import.meta.url)("../.dependency-cruiser.cjs") as {
+      forbidden: CruiserRule[];
+    };
+    for (const rule of cruiser.forbidden) {
+      for (const side of [rule.from, rule.to]) {
+        const { path } = side;
+        if (typeof path !== "string") continue;
+        // eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is the config's own rule path
+        const pattern = new RegExp(path);
+        expect(
+          files.some((file) => pattern.test(file)),
+          `${rule.name}: ${path}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
 
 describe("repo structure", () => {
   it("keeps policy.ts free of the `$` runtime and of imports", () => {
@@ -17,9 +71,10 @@ describe("repo structure", () => {
     expect(existsSync("plugin/hooks/register.ts")).toBe(true);
   });
 
-  it("keeps CLAUDE.md under .claude/, because a root CLAUDE.md fails `claude plugin validate --strict`", () => {
-    expect(existsSync(".claude/CLAUDE.md")).toBe(true);
-    expect(existsSync("CLAUDE.md")).toBe(false);
+  // A dev file in the plugin folder ships with it, and a CLAUDE.md there fails `claude plugin validate --strict`.
+  it.each(["CLAUDE.md", ".mcp.json"])("plugin/ ships no %s", (name) => {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed names from the table above
+    expect(existsSync(`plugin/${name}`)).toBe(false);
   });
 
   it("types the hooks module as Register", () => {
