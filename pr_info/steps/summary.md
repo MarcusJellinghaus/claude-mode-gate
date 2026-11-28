@@ -23,7 +23,7 @@ A load failure of the hooks module leaves every call ungated (`docs/design.md`, 
 
    Config files name `plugin/hooks`, `plugin/types` and `plugin/tests` one by one, never `plugin` as a whole, so the laid `plugin/.claude-plugin/types/*.d.ts` stay out of `tsc`, depcruise and knip.
 
-2. **One way to start Claude Code: `scripts/claude.mjs`.** It resolves the pinned binary from `@anthropic-ai/claude-code/package.json` (its `bin` field) and starts it without a shell: with `node` for a JS target, directly for a native one. It sets `DISABLE_AUTOUPDATER=1`. The resolution is a pure, table-tested function. No `package.json` script calls a bare `claude`, because on Windows `cmd.exe` would find the repo's own `claude.bat` first.
+2. **One way to start Claude Code: `scripts/claude.mjs`.** It finds the pinned package through `@anthropic-ai/claude-code/package.json` and starts `node <package>/cli-wrapper.cjs` without a shell. The package's `bin` target is a placeholder that its `postinstall` replaces, and the repo's `ignore-scripts=true` skips that; the wrapper finds the platform binary without an install script (owner decision 2026-11-28, see step 2). It sets `DISABLE_AUTOUPDATER=1`. The resolution is a pure, table-tested function. No `package.json` script calls a bare `claude`, because on Windows `cmd.exe` would find the repo's own `claude.bat` first.
 
 3. **Claude Code is an exact devDependency** (`@anthropic-ai/claude-code` `2.1.326`). `npm ci` installs it in every CI job; the global CI install goes. The supported Claude Code version is the pin; docs say "the version pinned in `package.json`", never a literal number (evidence lines keep theirs).
 
@@ -91,7 +91,7 @@ Modified:
 Each step checks its own precondition and, if it does not hold, writes one line to `pr_info/.blocked.txt` and stops. `.blocked.txt` is not the only signal: step 1 posts an owner-request comment on issue #12 when the `.mcp-file-access` precondition fails, and again once the move is committed (asking for the install, binary check and `npm run audit`). Step 8 does the same for the end-of-PR owner checks.
 
 - Before step 1: #5 is merged and in this branch; the owner adds `read-only   /plugin/.claude-plugin/types/` to `.mcp-file-access` next to the old rule.
-- Between steps 1 and 2 (after the move commit, as the issue says): the owner runs `npm install --save-dev --save-exact @anthropic-ai/claude-code@2.1.326` (with the repo's `ignore-scripts=true`) and `node_modules\.bin\claude.cmd --version` (Windows) or `node_modules/.bin/claude --version`, then `npm run audit`, and reports the output.
+- Between steps 1 and 2 (done 2026-11-28): the main session installed `@anthropic-ai/claude-code@2.1.326` (exact, `ignore-scripts=true`) and committed `package.json` and `package-lock.json`. `npm run audit` and `npm run check` were green; `cli-wrapper.cjs --version` printed `2.1.326 (Claude Code)`.
 - Before step 5: the main session adds `Bash(npm run plugin:validate)` and `Bash(npm run plugin:test)` to `.claude/settings.json` with native Edit (owner permission quoted in the issue).
 - Before step 8: the owner deletes the old gitignored root `.claude-plugin/types/` folder and removes the old `read-only   /.claude-plugin/types/` rule.
 
