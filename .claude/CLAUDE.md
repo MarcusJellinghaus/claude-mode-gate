@@ -17,7 +17,9 @@ If you can't name the gap, use the MCP tool. Exempt: the approved `npm run` scri
 
 **Protected files** (`.mcp*.json`, `.claude/settings*.json`, `.mcp-file-access`): MCP refuses writes to them by design. Stop and ask the user to edit the file. A refusal is not a gap, so never fall back to native Edit, Write, Bash or PowerShell.
 
-**Scratch files** go in `.scratch/`: gitignored, and writable for MCP through its `read-write` rule in `.mcp-file-access`. Other sessions may share it: name your files by issue or topic, and delete only the files you wrote (`delete_this_file`) or a `.scratch/` subfolder you created (`delete_directory(<subfolder>, recursive=True)`), never `.scratch/` itself. The user deletes `.scratch/` and leftover `pr_info/issue_analysis_log_*.md` by hand, when no session runs in this folder. Only a file that must live outside the repo (the API spike's probes, issue #3) goes in the session scratchpad.
+**No session scratchpad.** MCP tools can't write outside the project, so every temporary file goes in `.scratch/`. A tool result too big to return is saved outside the repo: fetch it again with an MCP tool into `.scratch/` (for example `github_issue_view(…, body_file=".scratch/issue_<n>_body.md")`, or `max_lines`) instead of reading the saved file.
+
+**Scratch files** go in `.scratch/`: gitignored, and writable for MCP through its `read-write` rule in `.mcp-file-access`. Other sessions may share it: name your files by issue or topic, and delete only the files you wrote (`delete_this_file`) or a `.scratch/` subfolder you created (`delete_directory(<subfolder>, recursive=True)`), never `.scratch/` itself. The user deletes `.scratch/` and leftover `pr_info/issue_analysis_log_*.md` by hand, when no session runs in this folder.
 
 ### Tool mapping
 
