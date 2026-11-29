@@ -151,4 +151,5 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 
 - Work on a feature branch. Commit and push after each major change.
 - Run `npm run check` before committing. CI runs the same gates, plus the Windows matrix, link check, secret scan and mutation tests.
+- Job and matrix `name:` values in `.github/workflows/ci.yml` are check names. Renaming or removing a required job, or adding one that should be required, also needs the `main` ruleset (an admin step) and `docs/repo-settings.md` updated; changing `node: [24]` renames two required contexts. Never skip a check with a step-level `if`.
 - Do not pick the marketplace name without asking. It is an open item in `docs/design.md`. The licence is MIT.

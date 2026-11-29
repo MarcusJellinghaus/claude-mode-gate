@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Required-check note in `ci.yml` and CLAUDE.md — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: replace the required-check header line in `.github/workflows/ci.yml` and add the Workflow bullet to `.claude/CLAUDE.md`
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `docs(ci): note that required checks follow the main ruleset`
+- [x] Implementation: replace the required-check header line in `.github/workflows/ci.yml` and add the Workflow bullet to `.claude/CLAUDE.md`
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `docs(ci): note that required checks follow the main ruleset`
 
 ## Pull Request
 

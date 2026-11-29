@@ -6,7 +6,10 @@ name: CI
 #   Main push, schedule, dispatch → both sets (post-merge and weekly safety net).
 #   Schedule and dispatch also run the mutation tests.
 # Every check runs at least once before merge, on push or on PR.
-# Job names are required-check names: don't rename them, and never skip a check with a step-level `if`.
+# Job names, matrix `name:` values included, are check names: changing `node: [24]` renames
+# two required contexts. Renaming or removing a required job, or adding one that should be
+# required, also needs the main ruleset (admin step) and docs/repo-settings.md updated.
+# Never skip a check with a step-level `if`.
 
 on:
   push:
