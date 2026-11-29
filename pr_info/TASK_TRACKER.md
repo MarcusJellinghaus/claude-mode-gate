@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Drop the old `.mcp-file-access` types rule — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: precondition checked, no live reference to the root `.claude-plugin/types/` left
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `chore: drop the root engine-types rule from .mcp-file-access`
+- [x] Implementation: precondition checked, no live reference to the root `.claude-plugin/types/` left
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `chore: drop the root engine-types rule from .mcp-file-access`
 
 ## Pull Request
 
