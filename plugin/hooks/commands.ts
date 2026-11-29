@@ -1,4 +1,4 @@
-import type { LoadResult } from "./config";
+import type { Issue, LoadResult } from "./config";
 import type { Profile } from "./policy";
 
 // Pure: no `$`, no I/O. The shape of `$.state` key `gate`, plain JSON, written only through `update`.
@@ -209,4 +209,43 @@ export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (names.length === 0) return usage;
   if (names.includes("all")) return names.length === 1 ? allOff(gate) : usage;
   return gateOffText(gate, names);
+}
+
+function issueLine(label: "Error" | "Warning", issue: Issue): string {
+  const where = issue.path === "" ? issue.source : `${issue.source} ${issue.path}`;
+  return `${label}: ${where}: ${issue.message}`;
+}
+
+function baselineLine(result: LoadResult): string {
+  if (notSetUp(result)) return "Baseline: none (not set up — run /gate-setup)";
+  if (!result.ok) return "Baseline: empty (config failed)";
+  const { allow, ask, deny } = result.config.baseline;
+  return `Baseline: ${String(allow.length)} allow, ${String(ask.length)} ask, ${String(deny.length)} deny rules`;
+}
+
+function activeProfiles(gate: LoadedGate): string {
+  const profiles = gate.config.ok ? gate.config.config.profiles : {};
+  const describe = (name: string): string =>
+    `${name} (${findProfile(profiles, name)?.description ?? "not defined"})`;
+  return `Active profiles: ${namesOrNone(gate.active.map(describe))}`;
+}
+
+function configState(result: LoadResult): string {
+  if (notSetUp(result)) return "not set up — run /gate-setup";
+  return result.ok ? "loaded" : "failed";
+}
+
+// The same text for every origin; it never shows per-profile source files.
+export function statusText(gate: LoadedGate): string {
+  const result = gate.config;
+  const errors = result.ok ? [] : result.errors.map((i) => issueLine("Error", i));
+  const warnings = result.warnings.map((i) => issueLine("Warning", i));
+  return lines(
+    baselineLine(result),
+    activeProfiles(gate),
+    `Config: ${result.configPath ?? "unknown path"} (${configState(result)})`,
+    ...errors,
+    ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
+    gate.logFailing === true ? "log: failing" : undefined,
+  );
 }

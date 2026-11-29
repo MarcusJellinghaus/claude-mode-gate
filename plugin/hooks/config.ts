@@ -66,7 +66,7 @@ export function parseRule(raw: string): ParsedRule {
 
 type Severity = "error" | "warning";
 type Source = "builtin" | "user" | "project" | "env";
-interface Issue {
+export interface Issue {
   severity: Severity;
   source: Source;
   path: string;
