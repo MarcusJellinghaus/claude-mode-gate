@@ -37,7 +37,7 @@ None.
 ## Checks and commit
 
 - `npm run format`, then `npm run check`.
-- `git_commit` with `paths`: `.mcp-file-access` (and `.claude/CLAUDE.md` if changed).
+- `git_commit` with `paths`: `.mcp-file-access` (and `.claude/CLAUDE.md` if changed). The main session already committed the rule removal; if nothing is left to commit, the step is done without a commit.
 - Message: `chore: drop the root engine-types rule from .mcp-file-access`
 
 ## LLM prompt
