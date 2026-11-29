@@ -1,14 +1,7 @@
-// The built-in profiles, keyed by name. Placeholders until their rules are defined.
+// The built-in profile, keyed by name. A placeholder until its rules are defined (Draft 09).
 export const builtinProfiles = {
   "git-write": {
     description: "Git write operations (placeholder)",
-    delegable: true,
-    allow: [],
-    ask: [],
-    deny: [],
-  },
-  issues: {
-    description: "GitHub issue edits (placeholder)",
     delegable: true,
     allow: [],
     ask: [],

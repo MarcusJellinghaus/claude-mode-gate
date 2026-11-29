@@ -1,6 +1,6 @@
 # claude-mode-gate: design
 
-Updated 28 November 2026. Owner: Marcus Jellinghaus.
+Updated 29 November 2026. Owner: Marcus Jellinghaus.
 
 ## Summary
 
@@ -39,7 +39,7 @@ The mod guards against **mistakes** (a model that wanders off or picks the wrong
 
 ## Concepts
 
-- **Baseline.** The always-on rules (see below). The mod ships a default; a top-level `baseline` in the user file replaces it whole, with no merging. The path guards (protected paths deny, risky files ask) apply on top of it either way.
+- **Baseline.** The user's always-on rules (see below). The path guards (protected paths and risky files) apply on top of it.
 - **Profile.** A named bundle with a description and three rule lists: `allow`, `ask` and `deny`. The same shape as the `permissions` block in `settings.json`. A profile that only has `deny` entries is a restriction, for example a read-only profile.
 - **Delegable.** A boolean per profile, default `true`. A non-delegable profile cannot be handed to a subagent.
 - **Active set.** The baseline plus the profiles that are switched on.
@@ -49,28 +49,19 @@ The mod guards against **mistakes** (a model that wanders off or picks the wrong
 
 Three layers:
 
-1. The **baseline** is the user file's `baseline` if present, else the shipped default.
-2. Two **built-in profiles**, `git-write` and `issues`, ship with the mod (`plugin/hooks/builtin-profiles.ts`).
-3. The **user file** adds profiles and may replace a built-in by reusing its name. The whole definition wins, with no merging.
+1. The **baseline** is the `baseline` key of the user file. The mod ships none.
+2. One **built-in profile**, `git-write`, ships with the mod (`plugin/hooks/builtin-profiles.ts`). `examples/config.json` adds this repo's own baseline and an `issues` profile as an example.
+3. The **user file** adds profiles and may replace the built-in by reusing its name. The whole definition wins, with no merging.
 
-The user file is JSON at `$XDG_CONFIG_HOME/mode-gate/config.json`, falling back to `~/.config/mode-gate/config.json` on all platforms, Windows included. `MODE_GATE_CONFIG` overrides the path, mainly for tests and headless runs. The mod reads the environment through `$.env.get("NAME")` with literal names only (`MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`); the home folder is `HOME`, else `USERPROFILE`. An empty-string value counts as unset for `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME` and `USERPROFILE`. The shape is `{ "logDir": "logs", "baseline": { "allow": [], "ask": [], "deny": [] }, "profiles": { "<name>": { "description", "delegable", "allow", "ask", "deny" } } }`. `logDir` is optional (default `logs`). The baseline has no `description` and no `delegable`. A JSON Schema, `mode-gate.schema.json`, ships in the repo, and users reference it with `$schema`.
+The user file is JSON at `$XDG_CONFIG_HOME/mode-gate/config.json`, falling back to `~/.config/mode-gate/config.json` on all platforms, Windows included. `MODE_GATE_CONFIG` overrides the path, mainly for tests and headless runs; a `MODE_GATE_CONFIG` that names a missing file is an error, because an explicit path claims that a config exists. The mod reads the environment through `$.env.get("NAME")` with literal names only (`MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`); the home folder is `HOME`, else `USERPROFILE`. An empty-string value counts as unset for `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME` and `USERPROFILE`. The shape is `{ "logDir": "logs", "baseline": { "allow": [], "ask": [], "deny": [] }, "profiles": { "<name>": { "description", "delegable", "allow", "ask", "deny" } } }`. `logDir` is optional (default `logs`). The baseline has no `description` and no `delegable`. A JSON Schema, `mode-gate.schema.json`, ships in the repo, and users reference it with `$schema`.
 
-A project may contain `.mode-gate.json` at its root, in the same shape. Its profiles are proposals and are never active. In the loaded config, `profiles` is a `Record<string, Profile>` keyed by profile name (the loader sets `Profile.name` from the key, so the two cannot differ) and the proposals are a second `Record<string, Profile>`. `/gate-check` lists them. The user adopts one by copying it into their own config by hand. Across active profiles, deny beats ask beats allow, whatever the source. A `baseline` or `logDir` in a project `.mode-gate.json` is ignored with a warning. An invalid config fails closed: the mod stays active with no profiles and an empty baseline (all three lists empty, never the default, so a broken setup cannot widen a baseline the user narrowed), `startProfiles` is always `[]`, and the errors are shown.
+A project may contain `.mode-gate.json` at its root, in the same shape. Its profiles are proposals and are never active. In the loaded config, `profiles` is a `Record<string, Profile>` keyed by profile name (the loader sets `Profile.name` from the key, so the two cannot differ) and the proposals are a second `Record<string, Profile>`. `/gate-check` lists them. The user adopts one by copying it into their own config by hand. Across active profiles, deny beats ask beats allow, whatever the source. A `baseline` or `logDir` in a project `.mode-gate.json` is ignored with a warning. An invalid config fails closed: the mod stays active with no profiles and an empty baseline (all three lists empty, so a broken setup cannot widen a baseline the user narrowed), `startProfiles` is always `[]`, and the errors are shown.
 
-**Not set up.** With no user file at the path in use, the shipped default baseline applies and the built-in profiles can be switched on; a missing file is not an error. The path guards of [Protected paths](#protected-paths) apply as always (so Claude cannot write the mod a permissive config), and the band shows `mode-gate: not set up — run /gate-setup`. This holds in headless runs too.
+**Not set up.** With no user file at the default path, the mod gates nothing: every call keeps Claude Code's verdict, only the deny list of [Protected paths](#protected-paths) applies (so Claude cannot write the mod a permissive config), and the band shows `mode-gate: not set up — run /gate-setup`. `/gate-on` answers with the same hint. This holds in headless runs too. The loader reports it as `setUp: false`, with an empty baseline, no profiles and no starting profiles. A `MODE_GATE_CONFIG` that names a missing file is an error, not "not set up".
 
 ### Baseline
 
-The baseline is the always-on rule set, in the same `allow`, `ask` and `deny` shape as a profile. This section describes the **shipped default** in `plugin/hooks/baseline.ts`. It allows:
-
-- the mcp-workspace read tools `read_file`, `list_directory`, `search_files`, `read_reference_file`, `list_reference_directory`, `search_reference_files`, `get_reference_projects`, `git`, `github_issue_list`, `github_pr_view`, `github_search`, `check_branch_status`, `check_file_size` and `get_base_branch`;
-- the mcp-workspace write tools `edit_file`, `save_file`, `append_file`, `move_file`, `delete_this_file` and `delete_directory` (the server confines writes to the project folder);
-- Skill, Agent, WebFetch and WebSearch;
-- the sixteen `npm run` check scripts as exact rules, plus `npm run test -- *`.
-
-`github_issue_view` is not in the default because its `body_file` writes a project file, which the path guards don't cover. It belongs to the `issues` profile. The default baseline has no ask or deny rules; a user `baseline` may have them.
-
-A user `baseline` replaces the default whole. A useful one names the user's own tools (their MCP servers, their check scripts), which the mod can neither know nor judge: listing the available tools does not tell which ones are safe.
+The baseline is the user's always-on rule set, in the same `allow`, `ask` and `deny` shape as a profile. **The mod ships none.** A useful baseline names the user's own tools (their MCP servers, their check scripts), which the mod can neither know nor judge: listing the available tools does not tell which ones are safe.
 
 **`/gate-setup`** (Draft 14) builds a starter from the user's Claude Code allow rules, so the user starts from what they already allow. It shows the result and the rules it left out (those the v1 grammar cannot express, and over-broad ones), and writes the file only on `/gate-setup write`. Rules from the user's own settings go into the baseline. Rules from the project's settings, which a repo can write, become a suggested profile instead, because the user file applies to every project.
 
@@ -161,7 +152,7 @@ Later: skills and agents may declare profiles in their definitions, which would 
 
 ## Headless runs
 
-- Starting profiles come from the environment variable `MODE_GATE_PROFILES`, read at the first `session.start` of a process (state not yet started) and applied in every new process, including `claude --resume`, for example `MODE_GATE_PROFILES=issues,git-write`. A repo can set it, because a project's `.claude/settings.json` `env` block reaches `$.env.get` (assumption 8). The mod therefore ignores `MODE_GATE_PROFILES` and `MODE_GATE_CONFIG`, and does not trust `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME`, when the project or local settings define them (see [Findings that change the design](#findings-that-change-the-design)). A hot reload or `/clear` does not re-apply them.
+- Starting profiles come from the environment variable `MODE_GATE_PROFILES`, read at the first `session.start` of a process (state not yet started) and applied in every new process, including `claude --resume`, for example `MODE_GATE_PROFILES=git-write`. A repo can set it, because a project's `.claude/settings.json` `env` block reaches `$.env.get` (assumption 8). The mod therefore ignores `MODE_GATE_PROFILES` and `MODE_GATE_CONFIG`, and does not trust `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME`, when the project or local settings define them (see [Findings that change the design](#findings-that-change-the-design)). A hot reload or `/clear` does not re-apply them.
 - Profiles cannot change during a run.
 - Headless means `session.start.isInteractive` is false (`claude -p` or the SDK, where `surface` is `null`). The hook stores the flag in state, because only `session.start` carries it.
 - A call that would ask because of an active rule, a guard, the Bash downgrade or malformed input is denied (a passed-through Claude Code ask stays `ask`), with a message naming the available profiles whose allow rules would match the call, or a generic message if none would.
@@ -218,8 +209,8 @@ A module that fails to load registers no hooks, so nothing is gated (assumption 
 - `gate.ts`: the shared decide path used by `tool.call` and `tool.check`, plus the pure event normalisers `callFromToolCall(e)` and `callFromToolCheck(e)`. `tool.call` spreads the tool's arguments beside `tool`, `tool_use_id` and `agentId` (`e.command` for Bash); `tool.check` nests them as `e.input`. Both normalisers return the same `call` object `{ toolName, input, agentId?, toolCallId? }`. The path imports `policy.ts`, holds `profileHint(decision, call)` (it needs `decide`) and takes the effective set (a function of the call returning `RuleSet[]`), guards, `redirectHint`, `availableProfiles(call)`, `log`, a `hook` kind (`call` or `check`; the path calls `log` after the verdict is computed, for `call` only on a deny), the `headless` flag and Claude Code's verdict by injection. It uses no `$` and does no I/O. `/gate-explain` injects the same functions, so it shows the same denial text. Only `/gate-explain` passes `withChain`; the live hooks never build the rule chain. The effective set comes from a pure helper in `assignment.ts`; the live closure over `$.state` wraps it, and explain calls it with explicit lists. `decide` has the signature `decide({ call, sets, guards, claude, withChain? }): Decision` with `sets: RuleSet[]`; the types `Rule`, `Profile`, `RuleSet`, `Call`, `GuardResult`, `ClaudeVerdict` and `Decision` are exported from `policy.ts`.
 - Result shapes. `tool.call` returns `{ deny: message }` or the result of `next(e)`; `tool.check` returns `{ decision, reason?, rule? }`. `gate.ts` returns `{ verdict, message? }`, and `register.ts` maps it.
 - `guards.ts`: pure path guards (with resolved symlink paths as an input) and `redirectHint`. No runtime imports; type imports from `policy.ts` are allowed (it returns `GuardResult`), so the dependency-cruiser rule needs `tsPreCompilationDeps: true` to see them. Under the coverage, mutation and purity gates.
-- `config.ts`: config loader and validator, including the `baseline` key. It imports only `baseline.ts`, `builtin-profiles.ts` and `policy.ts`. From `policy.ts` that is the types plus `decide` at runtime, for the "covers" check, so the validator and `decide` cannot disagree. Same gates as `guards.ts`.
-- `baseline.ts` and `builtin-profiles.ts`: the shipped default baseline and built-in profiles as raw rule strings. They import nothing at runtime.
+- `config.ts`: config loader and validator, including the `baseline` key. It imports only `builtin-profiles.ts` and `policy.ts`. From `policy.ts` that is the types plus `decide` at runtime, for the "covers" check, so the validator and `decide` cannot disagree. Same gates as `guards.ts`.
+- `builtin-profiles.ts`: the built-in profile as raw rule strings. It imports nothing at runtime.
 - `setup.ts`: pure. Turns the Claude Code allow rules per settings source into the starter config, the left-out rules with reasons and the `/gate-setup` preview text. Imports only `config.ts` and types from `policy.ts`; same gates as `guards.ts`.
 - `assignment.ts`: the four pure functions `parseAssignmentMarker`, `checkAssignment`, `effectiveSet` (returns `RuleSet[]`) and `revoke(gate, names)`, nothing else (`profileHint` lives in `gate.ts`). No runtime imports (type imports from `policy.ts` are allowed); same gates as `guards.ts`.
 - `explain.ts`: pure text of a decision and its chain, with the exactness notes. It imports only types from `policy.ts` (the decision type is one of them), and sits under the same coverage, mutation and purity gates as `guards.ts`.
@@ -232,16 +223,16 @@ A module that fails to load registers no hooks, so nothing is gated (assumption 
 
 ### Events
 
-| Event           | What the hook does                                                                            |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `session.start` | Stores `isInteractive`, starts the state once, applies starting profiles, registers commands. |
-|                 | No config file means not set up: the tool hooks then apply only the protected-path denies.    |
-| `session.end`   | Resets the state (the way `/clear` is seen).                                                  |
-| `command.run`   | Switches profiles and redraws the band. Commands are registered with `immediate: true`.       |
-| binding event   | Binds a pending assignment record to the new subagent id (event and matcher from row 10).     |
-| `tool.call`     | Denies subagent Bash and protected-path writes.                                               |
-| `tool.check`    | Returns the verdict from `decide`.                                                            |
-| `ui.render`     | Draws the active profiles in the band and keeps other mods' content.                          |
+| Event           | What the hook does                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `session.start` | Stores `isInteractive`, starts the state once, applies starting profiles, registers commands.                  |
+|                 | No config file at the default path means not set up: the tool hooks then apply only the protected-path denies. |
+| `session.end`   | Resets the state (the way `/clear` is seen).                                                                   |
+| `command.run`   | Switches profiles and redraws the band. Commands are registered with `immediate: true`.                        |
+| binding event   | Binds a pending assignment record to the new subagent id (event and matcher from row 10).                      |
+| `tool.call`     | Denies subagent Bash and protected-path writes.                                                                |
+| `tool.check`    | Returns the verdict from `decide`.                                                                             |
+| `ui.render`     | Draws the active profiles in the band and keeps other mods' content.                                           |
 
 ### Repo layout
 

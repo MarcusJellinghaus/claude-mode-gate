@@ -74,10 +74,13 @@ const GH_EDIT = prefix("gh issue edit ");
 const GIT_COMMIT = prefix("git commit ");
 const GIT_STATUS = prefix("git status ");
 const RM_ROOT = exact("rm -rf /");
+const CHECK_DOCS = exact("npm run check:docs");
 
 const ALLOW_ROWS: Row[] = [
   allowBash(CHECK, "npm run check", true),
   allowBash(CHECK, "npm run check && rm -rf .", false),
+  allowBash(CHECK, "npm run check:other", false),
+  allowBash(CHECK_DOCS, "npm run check:docs -x", false),
   ...[
     "echo a&b",
     "echo a;b",

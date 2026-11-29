@@ -83,9 +83,7 @@ describe("loadConfig: project proposals", () => {
   it("ignores a baseline in the project file", async () => {
     const project = JSON.stringify({ baseline: { allow: ["Write"] } });
     const result = await loadOk(withProject(project));
-    expect(result.config.baseline.allow).toStrictEqual([
-      { tool: "Edit", kind: "whole", raw: "Edit" },
-    ]);
+    expect(result.config.baseline.allow).toStrictEqual([]);
     expect(result.warnings).toStrictEqual([
       {
         severity: "warning",
