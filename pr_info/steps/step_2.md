@@ -35,6 +35,7 @@ const VALID_PROJECT = JSON.stringify({ profiles: { p: { description: "d" } } });
    - a malformed project file (`{ [PROJECT]: "{" }`): warnings `[]` (no project warnings);
    - a repo-set `MODE_GATE_PROFILES` (`env: { ...HOME, MODE_GATE_PROFILES: "git-write" }`, `untrustedEnv: ["MODE_GATE_PROFILES"]`): exactly the one `env.MODE_GATE_PROFILES` "set by the repo's settings" warning;
    - a repo-set `MODE_GATE_CONFIG` (`env: { ...HOME, MODE_GATE_CONFIG: USER_CONFIG }`, `untrustedEnv: ["MODE_GATE_CONFIG"]`): exactly the one `env.MODE_GATE_CONFIG` warning. The default path applies, and the explicit-missing error never appears.
+   - a repo-set `XDG_CONFIG_HOME` (`env: { ...HOME, XDG_CONFIG_HOME: "/x" }`, `untrustedEnv: ["XDG_CONFIG_HOME"]`): exactly the one `env.XDG_CONFIG_HOME` "set by the repo's settings" warning. The path falls back to `HOME`, so `configPath` is still `DEFAULT_CONFIG`.
 
    The first row also checks `JSON.parse(JSON.stringify(result))` against `result`.
 
@@ -86,7 +87,7 @@ if read.value is defined: check the user file (as before)
 ... cross-layer, project, start profiles, buildResult (as before)
 ```
 
-At the early return `issues` holds only warnings: the trusted-env warnings and any built-in warnings. They are passed through unfiltered.
+At the early return `issues` holds only warnings: the trusted-env warnings about env names the repo's settings set (as the issue requires) and any built-in warnings. They are passed through unfiltered.
 
 ## DATA
 

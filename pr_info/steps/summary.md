@@ -46,7 +46,7 @@ Follow-up to #54 (Draft 02), part of #16, blocks #6. #51 decided that the mod sh
 
   `setUp` is the literal discriminant on both `ok: true` variants. A consumer that ignores it still gets an empty baseline: stricter, never looser.
 
-- **Early return.** `loadConfig` returns the not-set-up result right after the user-file read, before the cross-layer check, the project file and `parseStartProfiles`. So it gives no proposals, no project warnings and no `MODE_GATE_PROFILES` warnings. Only the warnings gathered so far are kept: those about env names the repo's settings set. Errors win: when an error was collected before that point (for example a broken built-in), the load goes on and ends `ok: false`.
+- **Early return.** `loadConfig` returns the not-set-up result right after the user-file read, before the cross-layer check, the project file and `parseStartProfiles`. So it gives no proposals, no project warnings and no `MODE_GATE_PROFILES` warnings. Only the warnings gathered so far are kept, unfiltered: the trusted-env warnings about env names the repo's settings set (as the issue requires) and any built-in warnings. Errors win: when an error was collected before that point (for example a broken built-in), the load goes on and ends `ok: false`.
 - **Explicit missing file is an error.** When the trusted env holds `MODE_GATE_CONFIG` and the file is missing, an error is added with `source: "env"` and `path: "env.MODE_GATE_CONFIG"`; it fails closed (`ok: false`, empty baseline). A repo-set `MODE_GATE_CONFIG` is already dropped by `trustedEnv`, so the default path applies then.
 - **Architecture rules.** `config.ts` may import only `policy.ts` and `builtin-profiles.ts`; the one data file is `builtin-profiles.ts`.
 
