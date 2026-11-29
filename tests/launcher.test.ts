@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Each platform runs its own launcher: claude.bat on Windows, claude.sh elsewhere.
@@ -34,10 +34,11 @@ function launcherOutput(binary: string): string {
     CLAUDE_BIN: binary,
     TERM: "dumb",
   };
-  // Absolute paths: cmd.exe may not search the current folder (NoDefaultCurrentDirectoryInExePath).
+  // Constant paths with an explicit ".\": cmd.exe parses its argument as a shell command, and
+  // NoDefaultCurrentDirectoryInExePath stops it from finding a bare "claude.bat".
   const result = isWindows
-    ? spawnSync("cmd.exe", ["/d", "/c", resolve("claude.bat")], { env, encoding: "utf8" })
-    : spawnSync("bash", [resolve("claude.sh")], { env, encoding: "utf8" });
+    ? spawnSync("cmd.exe", ["/d", "/c", ".\\claude.bat"], { env, encoding: "utf8" })
+    : spawnSync("bash", ["./claude.sh"], { env, encoding: "utf8" });
   return result.stdout;
 }
 
