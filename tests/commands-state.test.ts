@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { notSetUp, reset, start, withConfig } from "../plugin/hooks/commands";
+import type { LoadResult } from "../plugin/hooks/config";
+import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+
+const failed = failedResult({
+  errors: [{ severity: "error", source: "user", path: "", message: "broken" }],
+});
+
+describe("start: the first start", () => {
+  it.each([true, false])("sets exactly config, active, started and headless %s", (headless) => {
+    const config = okResult();
+    const gate = start(undefined, config, headless);
+    expect(gate).toStrictEqual({ config, active: [], started: true, headless });
+    expect(Object.keys(gate).sort()).toStrictEqual(["active", "config", "headless", "started"]);
+  });
+
+  it("sets only headless after a rejected load", () => {
+    expect(start(undefined, undefined, true)).toStrictEqual({
+      active: [],
+      started: false,
+      headless: true,
+    });
+  });
+
+  const completing: [string, LoadResult][] = [
+    ["a failed load", failed],
+    ["a not-set-up load", notSetUpResult()],
+  ];
+
+  it.each(completing)("completes with %s", (_name, config) => {
+    const gate = start(undefined, config, false);
+    expect(gate.started).toBe(true);
+    expect(gate.config).toBe(config);
+  });
+
+  it("completes a lazily loaded gate and replaces its config", () => {
+    const lazy = withConfig(undefined, failed);
+    const config = okResult();
+    expect(start(lazy, config, true)).toStrictEqual({
+      config,
+      active: [],
+      started: true,
+      headless: true,
+    });
+  });
+});
+
+describe("start: a hot reload", () => {
+  it("keeps the state and the old config, and updates headless", () => {
+    const before = fullGate({ headless: false });
+    const after = start(before, okResult({ profiles: {} }), true);
+    expect(after).toStrictEqual({ ...before, headless: true });
+    expect(after.config).toBe(before.config);
+  });
+
+  it("updates headless after a rejected reload", () => {
+    const before = fullGate({ headless: true });
+    expect(start(before, undefined, false)).toStrictEqual({ ...before, headless: false });
+  });
+});
+
+describe("reset", () => {
+  it("keeps only logFailing and headless from a full state", () => {
+    const gate = reset(fullGate({ logFailing: true, headless: true }));
+    expect(gate).toStrictEqual({ active: [], started: true, logFailing: true, headless: true });
+    expect(Object.keys(gate).sort()).toStrictEqual(["active", "headless", "logFailing", "started"]);
+  });
+
+  it("keeps false values", () => {
+    expect(reset(fullGate({ logFailing: false, headless: false }))).toStrictEqual({
+      active: [],
+      started: true,
+      logFailing: false,
+      headless: false,
+    });
+  });
+
+  it("starts a fresh state from undefined", () => {
+    const gate = reset(undefined);
+    expect(gate).toStrictEqual({ active: [], started: true });
+    expect(Object.keys(gate).sort()).toStrictEqual(["active", "started"]);
+  });
+
+  it("starts a fresh state from one that was never started", () => {
+    expect(reset({ active: ["git-write"], started: false })).toStrictEqual({
+      active: [],
+      started: true,
+    });
+  });
+});
+
+describe("withConfig", () => {
+  it("sets the config on an absent gate and leaves it unstarted", () => {
+    const config = okResult();
+    const gate = withConfig(undefined, config);
+    expect(gate).toStrictEqual({ active: [], started: false, config });
+    expect(Object.keys(gate)).not.toContain("headless");
+  });
+
+  it("sets the config on a gate without one and keeps the rest", () => {
+    const config = okResult();
+    const before = { active: ["git-write"], started: true, headless: true };
+    expect(withConfig(before, config)).toStrictEqual({ ...before, config });
+  });
+
+  it("never overwrites a stored config", () => {
+    const stored = okResult({ profiles: { "git-write": gitWrite } });
+    const before = fullGate({ config: stored });
+    const gate = withConfig(before, failed);
+    expect(gate.config).toBe(stored);
+    expect(gate).toStrictEqual(before);
+  });
+
+  it.each([true, false])("never changes started %s", (started) => {
+    expect(withConfig({ active: [], started }, okResult()).started).toBe(started);
+  });
+});
+
+describe("notSetUp", () => {
+  const rows: [string, LoadResult, boolean][] = [
+    ["a not-set-up load", notSetUpResult(), true],
+    ["an ok load", okResult(), false],
+    ["a failed load", failed, false],
+  ];
+
+  it.each(rows)("reads %s as %s", (_name, result, expected) => {
+    expect(notSetUp(result)).toBe(expected);
+  });
+});
+
+describe("headless", () => {
+  it("is set by start only", () => {
+    expect(Object.keys(reset(undefined))).not.toContain("headless");
+    expect(Object.keys(withConfig(undefined, okResult()))).not.toContain("headless");
+  });
+});

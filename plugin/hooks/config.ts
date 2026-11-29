@@ -593,7 +593,7 @@ export interface LoadDeps {
 }
 
 // Plain JSON throughout: the result is stored in `$.state`.
-type LoadResult =
+export type LoadResult =
   | {
       ok: true;
       setUp: true;

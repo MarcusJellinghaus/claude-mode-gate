@@ -1,0 +1,116 @@
+import { parseRule } from "../plugin/hooks/config";
+import type { LoadResult } from "../plugin/hooks/config";
+import type { GateState } from "../plugin/hooks/commands";
+import type { Profile, Rule, RuleSet } from "../plugin/hooks/policy";
+
+type Issues = Extract<LoadResult, { ok: false }>["errors"];
+
+const CONFIG_PATH = "/home/me/.config/mode-gate/config.json";
+const LOG_DIR = "/repo/logs";
+
+// Rules are parsed as config.ts parses them, so `raw` and `arg` match a real load.
+function rule(raw: string): Rule {
+  const parsed = parseRule(raw);
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.rule;
+}
+
+const rules = (raws: readonly string[]): Rule[] => raws.map(rule);
+
+export const gitWrite: Profile = {
+  name: "git-write",
+  description: "Commit and push with git",
+  delegable: true,
+  allow: rules([
+    "Bash(git add *)",
+    "Bash(git commit *)",
+    "Bash(git checkout -b *)",
+    "Bash(git push)",
+  ]),
+  ask: [],
+  deny: [],
+};
+
+const defaultBaseline: RuleSet = {
+  name: "baseline",
+  allow: rules(["Read", "Grep", "Bash(git status)"]),
+  ask: rules(["Bash(git pull)"]),
+  deny: rules(["Bash(rm -rf *)"]),
+};
+
+const emptyBaseline = (): RuleSet => ({ name: "baseline", allow: [], ask: [], deny: [] });
+
+export function okResult(
+  options: {
+    profiles?: Record<string, Profile>;
+    proposals?: Record<string, Profile>;
+    baseline?: RuleSet;
+    warnings?: Issues;
+    configPath?: string;
+  } = {},
+): LoadResult {
+  const {
+    profiles = { "git-write": gitWrite },
+    proposals = {},
+    baseline = defaultBaseline,
+    warnings = [],
+    configPath = CONFIG_PATH,
+  } = options;
+  return {
+    ok: true,
+    setUp: true,
+    config: { baseline, profiles, proposals },
+    configPath,
+    logDir: LOG_DIR,
+    startProfiles: [],
+    warnings,
+  };
+}
+
+// configPath is left out unless given, as a load without a resolvable path leaves it out.
+export function failedResult(options: {
+  errors: Issues;
+  warnings?: Issues;
+  configPath?: string;
+}): LoadResult {
+  const { errors, warnings = [], configPath } = options;
+  return {
+    ok: false,
+    errors,
+    baseline: emptyBaseline(),
+    ...(configPath === undefined ? {} : { configPath }),
+    logDir: LOG_DIR,
+    startProfiles: [],
+    warnings,
+  };
+}
+
+export function notSetUpResult(
+  options: { warnings?: Issues; configPath?: string } = {},
+): LoadResult {
+  const { warnings = [], configPath = CONFIG_PATH } = options;
+  return {
+    ok: true,
+    setUp: false,
+    config: { baseline: emptyBaseline(), profiles: {}, proposals: {} },
+    configPath,
+    logDir: LOG_DIR,
+    startProfiles: [],
+    warnings,
+  };
+}
+
+// A gate after a start, with every field set.
+export function fullGate(overrides: Partial<GateState> = {}): GateState {
+  return {
+    config: okResult(),
+    active: ["git-write"],
+    started: true,
+    headless: false,
+    logFailing: true,
+    seenIds: ["call-1"],
+    assignments: { "agent-1": ["git-write"] },
+    pending: { "call-2": ["git-write"] },
+    ...overrides,
+  };
+}
