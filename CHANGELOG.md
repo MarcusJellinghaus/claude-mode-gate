@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `claude.bat` and `claude.sh` warn, without stopping, when the Claude Code they start differs from the version pinned in `package.json`, and name the fix (`claude install <version>`).
+- `claude.bat` and `claude.sh` warn, without stopping, when the Claude Code they start differs from the version pinned in `package.json`, and name the fix (`claude install <version>`). `CLAUDE_EXE` (`claude.bat`) and `CLAUDE_BIN` (`claude.sh`) override the binary, and `tests/launcher.test.ts` runs each platform's launcher with a fake binary: a differing, a matching and a missing version.
 - Dependabot opens a separate PR for `@anthropic-ai/claude-code` and proposes npm updates only after they have been out for 5 days.
 - `npm run check` and CI run `claude plugin validate --strict` and `claude plugin test` on `plugin/` (`npm run plugin:validate`, `npm run plugin:test`) with the pinned Claude Code; a placeholder kit test gives `plugin:test` a test to run.
 - Config schema, loader and validator (`plugin/hooks/config.ts`, `mode-gate.schema.json`): the user config is read from `MODE_GATE_CONFIG`, `$XDG_CONFIG_HOME/mode-gate/config.json` or `~/.config/mode-gate/config.json`. An optional `baseline` replaces the shipped default whole, and user profiles replace built-ins by name. The project `.mode-gate.json` profiles are proposals only. Every failed load gives an empty baseline and no starting profiles. `/gate-check` findings come with severities. Coverage is enforced per file.

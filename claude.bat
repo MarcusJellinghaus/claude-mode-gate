@@ -7,7 +7,8 @@ REM tool env (where mcp-coder / mcp-workspace is installed) is discovered.
 REM Assumes you're running from the project root.
 
 REM === Warn, never stop, when the binary started below differs from the pin ===
-set "CLAUDE_EXE=C:\Users\%USERNAME%\.local\bin\claude.exe"
+REM CLAUDE_EXE from the environment overrides the default (tests use a fake binary).
+if not defined CLAUDE_EXE set "CLAUDE_EXE=C:\Users\%USERNAME%\.local\bin\claude.exe"
 set "CLAUDE_PIN="
 set "CLAUDE_HAVE="
 for /f "delims=" %%v in ('node -p "require('./package.json').devDependencies['@anthropic-ai/claude-code']" 2^>nul') do set "CLAUDE_PIN=%%v"

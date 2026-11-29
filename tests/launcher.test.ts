@@ -1,0 +1,62 @@
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// Each platform runs its own launcher: claude.bat on Windows, claude.sh elsewhere.
+const isWindows = process.platform === "win32";
+
+const PIN = (
+  JSON.parse(readFileSync("package.json", "utf8")) as { devDependencies: Record<string, string> }
+).devDependencies["@anthropic-ai/claude-code"];
+
+/** A stand-in for the Claude Code binary that only prints a version. */
+function fakeClaude(version: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "launcher-claude-"));
+  const file = join(dir, isWindows ? "claude.cmd" : "claude");
+  const body = isWindows
+    ? `@echo ${version} (Claude Code)\r\n`
+    : `#!/bin/sh\necho "${version} (Claude Code)"\n`;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fresh temp folder from mkdtempSync
+  writeFileSync(file, body);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fresh temp folder from mkdtempSync
+  chmodSync(file, 0o755);
+  return file;
+}
+
+/** Runs the launcher up to its tool env check; an empty VIRTUAL_ENV stops it before Claude Code starts. */
+function launcherOutput(binary: string): string {
+  const env = {
+    ...process.env,
+    VIRTUAL_ENV: mkdtempSync(join(tmpdir(), "launcher-venv-")),
+    CLAUDE_EXE: binary,
+    CLAUDE_BIN: binary,
+    TERM: "dumb",
+  };
+  // Absolute paths: cmd.exe may not search the current folder (NoDefaultCurrentDirectoryInExePath).
+  const result = isWindows
+    ? spawnSync("cmd.exe", ["/d", "/c", resolve("claude.bat")], { env, encoding: "utf8" })
+    : spawnSync("bash", [resolve("claude.sh")], { env, encoding: "utf8" });
+  return result.stdout;
+}
+
+describe(`launcher version warning (${isWindows ? "claude.bat" : "claude.sh"})`, () => {
+  it("warns when the binary differs from the pin", () => {
+    expect(launcherOutput(fakeClaude("0.0.1"))).toContain(
+      `WARNING: Claude Code 0.0.1 differs from the version pinned in package.json (${String(PIN)}). Fix: claude install ${String(PIN)}`,
+    );
+  });
+
+  it("stays quiet when the binary matches the pin", () => {
+    const output = launcherOutput(fakeClaude(String(PIN)));
+    // The tool env check comes after the warning, so the launcher ran past it.
+    expect(output).toContain("mcp-workspace");
+    expect(output).not.toContain("WARNING:");
+  });
+
+  it("warns when the binary is missing", () => {
+    const missing = join(tmpdir(), "launcher-no-such-dir", isWindows ? "claude.exe" : "claude");
+    expect(launcherOutput(missing)).toContain("WARNING: Claude Code not found differs");
+  });
+});
