@@ -1,4 +1,3 @@
-import { baseline as defaultBaseline } from "./baseline";
 import { builtinProfiles } from "./builtin-profiles";
 import { decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
@@ -66,7 +65,7 @@ export function parseRule(raw: string): ParsedRule {
 }
 
 type Severity = "error" | "warning";
-type Source = "baseline" | "builtin" | "user" | "project" | "env";
+type Source = "builtin" | "user" | "project" | "env";
 interface Issue {
   severity: Severity;
   source: Source;
@@ -590,7 +589,6 @@ export interface LoadDeps {
   env: ModeGateEnv;
   untrustedEnv: readonly EnvName[];
   cwd: string;
-  baseline?: RawRuleLists;
   builtins?: Record<string, RawProfile>;
 }
 
@@ -598,6 +596,7 @@ export interface LoadDeps {
 type LoadResult =
   | {
       ok: true;
+      setUp: true;
       config: {
         baseline: RuleSet;
         profiles: Record<string, Profile>;
@@ -606,6 +605,19 @@ type LoadResult =
       configPath?: string;
       logDir: string;
       startProfiles: string[];
+      warnings: Issue[];
+    }
+  | {
+      ok: true;
+      setUp: false;
+      config: {
+        baseline: RuleSet;
+        profiles: Record<string, Profile>;
+        proposals: Record<string, Profile>;
+      };
+      configPath: string;
+      logDir: string;
+      startProfiles: [];
       warnings: Issue[];
     }
   | {
@@ -620,7 +632,7 @@ type LoadResult =
 
 interface ResultParts {
   issues: Issue[];
-  baseline: RuleSet | undefined;
+  baseline: RuleSet;
   profiles: Record<string, Profile>;
   proposals: Record<string, Profile>;
   configPath: string | undefined;
@@ -630,6 +642,8 @@ interface ResultParts {
 }
 
 const BOM = String.fromCodePoint(0xfeff);
+
+const emptyBaseline = (): RuleSet => ({ name: "baseline", allow: [], ask: [], deny: [] });
 
 async function readJson(
   readFile: LoadDeps["readFile"],
@@ -664,18 +678,41 @@ const unknownProfile = (name: string): Issue => ({
 const resolveLogDir = (cwd: string, logDir: string): string =>
   isAbsolutePath(logDir) ? logDir : joinPath(cwd, logDir);
 
+const isError = (i: Issue): boolean => i.severity === "error";
+
+const missingExplicit: Issue = {
+  severity: "error",
+  source: "env",
+  path: "env.MODE_GATE_CONFIG",
+  message: "MODE_GATE_CONFIG names a missing file: create the file or unset MODE_GATE_CONFIG.",
+};
+
+// No user file at the default path: nothing is configured, so nothing is allowed or started.
+function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResult {
+  return {
+    ok: true,
+    setUp: false,
+    config: { baseline: emptyBaseline(), profiles: {}, proposals: {} },
+    configPath,
+    logDir: resolveLogDir(cwd, "logs"),
+    startProfiles: [],
+    warnings,
+  };
+}
+
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
   const { issues, baseline, profiles, proposals, configPath, userLogDir, cwd, startNames } = parts;
-  const errors = issues.filter((i) => i.severity === "error");
+  const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
   const path = configPath === undefined ? {} : { configPath };
   const logDir = resolveLogDir(cwd, userLogDir ?? "logs");
-  if (errors.length === 0 && baseline) {
+  if (errors.length === 0) {
     const startProfiles = startNames.filter((name) => Object.hasOwn(profiles, name));
     const unknown = startNames.filter((name) => !Object.hasOwn(profiles, name));
     return {
       ok: true,
+      setUp: true,
       config: { baseline, profiles, proposals },
       ...path,
       logDir,
@@ -686,7 +723,7 @@ function buildResult(parts: ResultParts): LoadResult {
   return {
     ok: false,
     errors,
-    baseline: { name: "baseline", allow: [], ask: [], deny: [] },
+    baseline: emptyBaseline(),
     ...path,
     logDir,
     startProfiles: [],
@@ -761,7 +798,7 @@ function crossLayerFindings(layers: readonly Layer[]): Issue[] {
 
 // The baseline in effect, the built-ins no user profile replaces, then the user profiles.
 function buildLayers(
-  baseline: { set: RuleSet; source: Source } | undefined,
+  baseline: RuleSet,
   builtins: Record<string, Profile>,
   userProfiles: Record<string, Profile>,
 ): Layer[] {
@@ -770,50 +807,46 @@ function buildLayers(
     (set: Profile): Layer => ({ set, source, prefix: `profiles.${set.name}` });
   const kept = Object.values(builtins).filter((p) => !Object.hasOwn(userProfiles, p.name));
   return [
-    ...(baseline ? [{ ...baseline, prefix: "baseline" }] : []),
+    { set: baseline, source: "user", prefix: "baseline" },
     ...kept.map(profileLayer("builtin")),
     ...Object.values(userProfiles).map(profileLayer("user")),
   ];
 }
 
 export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
-  const { readFile, cwd, baseline = defaultBaseline, builtins = builtinProfiles } = deps;
+  const { readFile, cwd, builtins = builtinProfiles } = deps;
   const { env, warnings } = trustedEnv(deps.env, deps.untrustedEnv);
-  const defaults = checkFile({ baseline }, "baseline");
   const shipped = checkFile({ profiles: builtins }, "builtin");
-  const issues = [...warnings, ...defaults.issues, ...shipped.issues];
+  const issues = [...warnings, ...shipped.issues];
   const resolved = resolveConfigPath(env);
   const configPath = "path" in resolved ? resolved.path : undefined;
   if ("issue" in resolved) issues.push(resolved.issue);
-  let selected = defaults.baseline;
-  let baselineSource: Source = "baseline";
+  let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
   let userLogDir: string | undefined;
   if (configPath !== undefined) {
     const read = await readJson(readFile, configPath, "user");
     issues.push(...read.issues);
+    const missing = read.value === undefined && read.issues.length === 0;
+    if (missing && env.MODE_GATE_CONFIG !== undefined) issues.push(missingExplicit);
+    else if (missing && !issues.some(isError)) return notSetUp(configPath, cwd, issues);
     if (read.value !== undefined) {
       const user = checkFile(read.value, "user");
       issues.push(...user.issues);
-      // A user baseline replaces the default whole, also when it is invalid: then the load fails.
-      if (isPlainObject(read.value) && Object.hasOwn(read.value, "baseline")) {
-        selected = user.baseline;
-        baselineSource = "user";
-      }
+      baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
       // An invalid user file is not trusted with the log folder either.
-      if (!user.issues.some((i) => i.severity === "error")) userLogDir = user.logDir;
+      if (!user.issues.some(isError)) userLogDir = user.logDir;
     }
   }
-  const effective = selected && { set: selected, source: baselineSource };
-  issues.push(...crossLayerFindings(buildLayers(effective, shipped.profiles, userProfiles)));
+  issues.push(...crossLayerFindings(buildLayers(baseline, shipped.profiles, userProfiles)));
   const project = await loadProposals(readFile, cwd);
   issues.push(...project.warnings);
   const start = parseStartProfiles(env);
   issues.push(...start.warnings);
   return buildResult({
     issues,
-    baseline: selected,
+    baseline,
     profiles: { ...shipped.profiles, ...userProfiles },
     proposals: project.proposals,
     configPath,

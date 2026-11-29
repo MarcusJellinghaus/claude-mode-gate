@@ -58,11 +58,6 @@ const failRows: [string, LoadDeps, Record<string, unknown>?][] = [
     ),
     { source: "builtin" },
   ],
-  [
-    "a default baseline that does not parse",
-    fakeDeps({ [USER_CONFIG]: VALID_USER }, { baseline: { allow: ["Bash(git*)"] } }),
-    { source: "baseline" },
-  ],
 ];
 
 describe("loadConfig: fail closed", () => {
@@ -118,7 +113,7 @@ describe("loadConfig: logDir", () => {
   });
 
   it("defaults to logs in a Windows working folder", async () => {
-    const result = await loadOk(fakeDeps({}, { cwd: "C:\\repo" }));
+    const result = await loadOk(fakeDeps({ [USER_CONFIG]: "{}" }, { cwd: "C:\\repo" }));
     expect(result.logDir).toBe("C:\\repo\\logs");
   });
 
@@ -129,12 +124,10 @@ describe("loadConfig: logDir", () => {
     expect(result.logDir).toBe("/repo/logs");
   });
 
-  it.each<[string, Partial<LoadDeps>]>([
-    ["a broken built-in", { builtins: { p: { description: "d", allow: ["Edit(x)"] } } }],
-    ["a broken default baseline", { baseline: { allow: ["Bash(git*)"] } }],
-  ])("keeps a valid user file's logDir when the load fails on %s", async (_name, overrides) => {
+  it("keeps a valid user file's logDir when the load fails on a broken built-in", async () => {
     const user = JSON.stringify({ logDir: "/var/log/mg" });
-    const result = await loadFail(fakeDeps({ [USER_CONFIG]: user }, overrides));
+    const builtins = { p: { description: "d", allow: ["Edit(x)"] } };
+    const result = await loadFail(fakeDeps({ [USER_CONFIG]: user }, { builtins }));
     expect(result.logDir).toBe("/var/log/mg");
   });
 });
@@ -142,7 +135,7 @@ describe("loadConfig: logDir", () => {
 describe("loadConfig: start profiles", () => {
   it("keeps known profiles and warns on unknown ones", async () => {
     const env = { MODE_GATE_CONFIG: USER_CONFIG, MODE_GATE_PROFILES: "git-write,nope" };
-    const result = await loadOk(withEnv(env));
+    const result = await loadOk(withEnv(env, { [USER_CONFIG]: "{}" }));
     expect(result.startProfiles).toStrictEqual(["git-write"]);
     expect(result.warnings).toStrictEqual([
       {
@@ -164,7 +157,7 @@ describe("loadConfig: start profiles", () => {
 
   it("ignores an untrusted MODE_GATE_PROFILES", async () => {
     const deps = fakeDeps(
-      {},
+      { [USER_CONFIG]: "{}" },
       {
         env: { MODE_GATE_CONFIG: USER_CONFIG, MODE_GATE_PROFILES: "git-write" },
         untrustedEnv: ["MODE_GATE_PROFILES"],
