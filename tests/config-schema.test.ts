@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BASELINE_KEYS, PROFILE_KEYS, TOP_LEVEL_KEYS } from "../hooks/config";
+import { BASELINE_KEYS, PROFILE_KEYS, TOP_LEVEL_KEYS } from "../plugin/hooks/config";
 
 interface Schema {
   properties: Record<string, unknown>;

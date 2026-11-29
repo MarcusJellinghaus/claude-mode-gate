@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ARG_ON_NON_BASH, ARG_WHITESPACE, STAR_POSITION, parseRule } from "../hooks/config";
-import type { Rule } from "../hooks/policy";
+import { ARG_ON_NON_BASH, ARG_WHITESPACE, STAR_POSITION, parseRule } from "../plugin/hooks/config";
+import type { Rule } from "../plugin/hooks/policy";
 
 const whole = (tool: string): Rule => ({ tool, kind: "whole", raw: tool });
 const bash = (kind: "exact" | "prefix", arg: string, raw: string): Rule => ({

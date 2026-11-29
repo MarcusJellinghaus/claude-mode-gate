@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../hooks/config";
-import type { LoadDeps } from "../hooks/config";
+import { loadConfig } from "../plugin/hooks/config";
+import type { LoadDeps } from "../plugin/hooks/config";
 import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PROJECT = "/repo/.mode-gate.json";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../hooks/config";
-import { decide } from "../hooks/policy";
-import type { RuleSet } from "../hooks/policy";
+import { loadConfig } from "../plugin/hooks/config";
+import { decide } from "../plugin/hooks/policy";
+import type { RuleSet } from "../plugin/hooks/policy";
 import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const load = (user?: unknown) =>

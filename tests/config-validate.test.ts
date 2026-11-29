@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARG_ON_NON_BASH, validateConfig } from "../hooks/config";
+import { ARG_ON_NON_BASH, validateConfig } from "../plugin/hooks/config";
 
 const profile = (body: Record<string, unknown>): unknown => ({ profiles: { p: body } });
 const errorPaths = (input: unknown): string[] =>

@@ -1,6 +1,7 @@
 # mcp-coder workflow config for this npm repo (mcp-coder docs: configuration/toolkits.md, setup.md).
 
-# types:lay needs Claude Code on the PATH; without the engine types typecheck cannot pass.
+# types:lay uses the pinned Claude Code devDependency that `npm ci` installs; without the engine
+# types typecheck cannot pass.
 # --no-audit: the real check is `npm run audit` (high severity, also in CI); npm's own
 # install summary lists low and moderate findings and only adds noise.
 # --no-fund: hides npm's "looking for funding" notice, also noise.
@@ -31,7 +32,9 @@ standard = [ { argv = ["npm", "run", "typecheck"], exit_codes = { 0 = "ok", 1-2 
              { argv = ["npm", "run", "check:manifests"] },
              { argv = ["npm", "run", "check:catch"] },
              { argv = ["npm", "run", "check:pins"] },
-             { argv = ["npm", "run", "check:docs"] } ]
+             { argv = ["npm", "run", "check:docs"] },
+             { argv = ["npm", "run", "plugin:validate"] },
+             { argv = ["npm", "run", "plugin:test"] } ]
 
 # test:coverage is the gate CI and `npm run check` use. Tests report by exit code:
 # vitest writes no JUnit report here.

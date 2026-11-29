@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { baseline } from "../hooks/baseline";
-import { builtinProfiles } from "../hooks/builtin-profiles";
-import { parseRule } from "../hooks/config";
-import { decide } from "../hooks/policy";
-import type { Rule, RuleSet } from "../hooks/policy";
+import { baseline } from "../plugin/hooks/baseline";
+import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
+import { parseRule } from "../plugin/hooks/config";
+import { decide } from "../plugin/hooks/policy";
+import type { Rule, RuleSet } from "../plugin/hooks/policy";
 
 const mcp = (tool: string): string => `mcp__mcp-workspace__${tool}`;
 

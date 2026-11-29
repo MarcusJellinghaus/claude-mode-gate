@@ -28,7 +28,7 @@ If you can't name the gap, use the MCP tool. Exempt: the approved `npm run` scri
 | Read, edit, write, append files                        | `read_file`, `edit_file`, `save_file`, `append_file`                                                  |
 | Delete file or directory, move                         | `delete_this_file`, `delete_directory`, `move_file`                                                   |
 | List, search                                           | `list_directory`, `search_files`                                                                      |
-| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `.claude-plugin/types/claude-code/index.d.ts`                         |
+| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `plugin/.claude-plugin/types/claude-code/index.d.ts`                  |
 | Dependency source                                      | `read_file` / `search_files` under `node_modules/<package>/`                                          |
 | Reference projects                                     | `get_reference_projects`, `read_reference_file`, `list_reference_directory`, `search_reference_files` |
 | Branch status, base branch, file size                  | `check_branch_status`, `get_base_branch`, `check_file_size`                                           |
@@ -42,7 +42,7 @@ If you can't name the gap, use the MCP tool. Exempt: the approved `npm run` scri
 | Check a JS/TS/Node behaviour before claiming it        | scratch probe (below)                                                                                 |
 | Follow mcp-coder's Jenkins builds for an issue         | `/jenkins_watch` (`python tools/jenkins_watch.py`; tests: `python -m pytest tests/tools -q`)          |
 
-`.mcp-file-access` exposes `.claude-plugin/types/` and `node_modules/` read-only, although both are gitignored.
+`.mcp-file-access` exposes `plugin/.claude-plugin/types/` and `node_modules/` read-only, although both are gitignored.
 
 **Never call the tools behind the npm scripts directly:** no `npx tsc`, `npx eslint`, `npx prettier`, `npx vitest`, `npx depcruise`, `npx knip`, and no `node -e`. The scripts carry the config and flags CI uses, and only they are pre-approved. One test file: `npm run test -- tests/<name>.test.ts`.
 
@@ -90,22 +90,24 @@ Ask questions as plain text in the chat, never with a question tool. Say at once
 
 Run everything with `npm run check`. It runs each gate below in order (`scripts/check.mjs`) and stops at the first failure. It prints one line per gate and only the failing gate's last 60 lines, so read its output as it is, without `tail` or `grep`. Individual gates:
 
-| Command                   | Gate                                                                                                                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run typecheck`       | Lays the engine's types if missing (`npm run types:lay` forces it; needs Claude Code on the PATH), then `tsc --noEmit`, strict mode plus noUncheckedIndexedAccess, exactOptionalPropertyTypes and more; scripts included |
-| `npm run lint`            | ESLint, type-aware `strictTypeChecked` rules and eslint-plugin-security's recommended rules; any warning fails                                                                                                           |
-| `npm run format:check`    | Prettier (`npm run format` fixes and lists only the files it changed)                                                                                                                                                    |
-| `npm run arch`            | dependency-cruiser architecture rules; fails when a source file is not cruised                                                                                                                                           |
-| `npm run deadcode`        | knip: unused files, exports, dependencies                                                                                                                                                                                |
-| `npm run docs:lint`       | markdownlint                                                                                                                                                                                                             |
-| `npm run check:manifests` | plugin, marketplace and hooks JSON are valid and agree                                                                                                                                                                   |
-| `npm run check:catch`     | every gating hook in `register.ts` has a `.catch`                                                                                                                                                                        |
-| `npm run check:pins`      | workflow actions are pinned to a full commit SHA                                                                                                                                                                         |
-| `npm run check:docs`      | required docs exist (`RELEASE=1` also bans placeholders)                                                                                                                                                                 |
-| `npm run test`            | vitest unit tests                                                                                                                                                                                                        |
-| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts` and `config.ts`                                                                                                                                                  |
-| `npm run test:mutation`   | Stryker mutation tests on `policy.ts` and `config.ts` (slow)                                                                                                                                                             |
-| `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                               |
+| Command                   | Gate                                                                                                                                                                                                                                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck`       | Lays the engine's types if missing or from another version (`npm run types:lay` forces it), with the pinned Claude Code devDependency (run `npm ci` after a bump), then `tsc --noEmit`, strict mode plus noUncheckedIndexedAccess, exactOptionalPropertyTypes and more; scripts included |
+| `npm run lint`            | ESLint, type-aware `strictTypeChecked` rules and eslint-plugin-security's recommended rules; any warning fails                                                                                                                                                                           |
+| `npm run format:check`    | Prettier (`npm run format` fixes and lists only the files it changed)                                                                                                                                                                                                                    |
+| `npm run arch`            | dependency-cruiser architecture rules; fails when a source file is not cruised                                                                                                                                                                                                           |
+| `npm run deadcode`        | knip: unused files, exports, dependencies                                                                                                                                                                                                                                                |
+| `npm run docs:lint`       | markdownlint                                                                                                                                                                                                                                                                             |
+| `npm run check:manifests` | plugin, marketplace and hooks JSON are valid and agree                                                                                                                                                                                                                                   |
+| `npm run check:catch`     | every gating hook in `register.ts` has a `.catch`                                                                                                                                                                                                                                        |
+| `npm run check:pins`      | workflow actions are pinned to a full commit SHA                                                                                                                                                                                                                                         |
+| `npm run check:docs`      | required docs exist (`RELEASE=1` also bans placeholders)                                                                                                                                                                                                                                 |
+| `npm run plugin:validate` | `claude plugin validate plugin --strict` with the pinned Claude Code                                                                                                                                                                                                                     |
+| `npm run plugin:test`     | kit tests in `plugin/tests/`, run by `claude plugin test` in the engine's sandbox                                                                                                                                                                                                        |
+| `npm run test`            | vitest unit tests; the engine types must be laid first (`npm run typecheck` or `npm run types:lay`), since `plugin/tsconfig.json` extends them                                                                                                                                           |
+| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts` and `config.ts`                                                                                                                                                                                                                  |
+| `npm run test:mutation`   | Stryker mutation tests on `policy.ts` and `config.ts` (slow)                                                                                                                                                                                                                             |
+| `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                                                                                               |
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. `npm run test:mutation` is not: it is slow and runs in CI, so it asks. Run `npm run check` before every commit.
 
@@ -122,7 +124,7 @@ The strategy is layered. Cheap, deterministic gates run first, and the security 
    - that unknown input falls back to `ask` or `deny`, never `allow`.
 4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design.md`). Include fail-closed tests (a guard that throws produces a deny), the reset test (after `/clear` no profile stays active) and the band test.
 5. **Mutation tests (Stryker).** Line coverage says little about a policy function. Mutation testing shows whether a flipped condition or a changed `allow`/`deny` would be caught. It runs weekly and on demand in CI.
-6. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate` and `claude plugin test` join CI once verified, pinned to a Claude Code version, plus a weekly run against the latest.
+6. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate --strict` and `claude plugin test` run on `plugin/` in `npm run check` and CI, with the Claude Code version pinned in `package.json`.
 7. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md and CHANGELOG.md in the same commit.
 8. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design.md`.
 
@@ -137,11 +139,11 @@ Rules for writing tests:
 
 Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 
-- `hooks/policy.ts` is pure. It imports nothing and uses no `$`, no state, no I/O.
-- `hooks/register.ts` is thin wiring that calls `policy.ts`. Nothing imports it.
-- The data files `hooks/baseline.ts` and `hooks/builtin-profiles.ts` import nothing at runtime; they may import types from `policy.ts` only.
-- `hooks/config.ts` may import only `policy.ts`, `baseline.ts` and `builtin-profiles.ts`.
-- Production code (`hooks/`, `types/`) never imports from `tests/` or from devDependencies.
+- `plugin/hooks/policy.ts` is pure. It imports nothing and uses no `$`, no state, no I/O.
+- `plugin/hooks/register.ts` is thin wiring that calls `policy.ts`. Nothing imports it.
+- The data files `plugin/hooks/baseline.ts` and `plugin/hooks/builtin-profiles.ts` import nothing at runtime; they may import types from `policy.ts` only.
+- `plugin/hooks/config.ts` may import only `policy.ts`, `baseline.ts` and `builtin-profiles.ts`.
+- Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
 - Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`).
 

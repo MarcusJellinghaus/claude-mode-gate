@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAbsolutePath, joinPath, resolveConfigPath, trustedEnv } from "../hooks/config";
+import { isAbsolutePath, joinPath, resolveConfigPath, trustedEnv } from "../plugin/hooks/config";
 
 const NO_HOME = {
   issue: {
