@@ -24,7 +24,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_4
 
 ```ts
 export function statusText(gate: LoadedGate): string;
-export function issueLine(label: "Error" | "Warning", issue: Issue): string; // step 5 reuses it
+function issueLine(label: "Error" | "Warning", issue: Issue): string; // internal; tested through statusText
 ```
 
 `statusText` takes no origin argument, because `/gate-status` gives the same output for every origin.

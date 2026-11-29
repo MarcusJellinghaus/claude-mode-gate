@@ -22,6 +22,7 @@ All paths below assume #12's layout.
   - `withConfig(gate, config)` is the lazy load. It sets `config` only while it is absent and never touches `started`.
   - `gateOn` and `gateOff` take the gate, the raw `args` and `origin.kind` as a plain `string`. On any error they return `active` unchanged.
 - Text functions: `statusText(gate)` and `checkReport(result)`. `checkReport` returns `{ text, exitCode }`.
+- Export rule: a symbol is exported only in the step that gives it a user outside `commands.ts` (step 1 states the rule), so `npm run deadcode` passes at every step. `LoadedGate`, `Report` and the helpers stay internal, and `Outcome` is exported in step 7.
 - Shared helpers:
   - `parseNames` splits on whitespace and drops duplicates.
   - `mayToggle(kind, headless)` is the origin allowlist.

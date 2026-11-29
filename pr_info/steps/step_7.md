@@ -7,7 +7,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7
 ## WHERE
 
 - `plugin/hooks/register.ts`: `GATE_REF`, `loadDeps`, `transact`, the `session.end` hook and the `command.run` hooks for `gate-on` and `gate-status`.
-- `plugin/hooks/commands.ts`: add `failureText(command)`, the `.catch` text, with one vitest row in `tests/commands-state.test.ts`. It sits here, not in step 8, because this step's `.catch` handlers return it.
+- `plugin/hooks/commands.ts`: add `failureText(command)`, the `.catch` text, with one vitest row in `tests/commands-state.test.ts`. It sits here, not in step 8, because this step's `.catch` handlers return it. Also export the `Outcome` interface from step 2: `register.ts` is its first user outside the file (step 1's export rule).
 - New `plugin/tests/harness.ts`. It is not named `*.test.ts`, so the kit does not run it.
 - New `plugin/tests/gate.test.ts`.
 

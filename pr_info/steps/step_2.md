@@ -14,7 +14,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2
 ## WHAT
 
 ```ts
-export interface Outcome {
+interface Outcome {
+  // internal until step 7, where register.ts imports it (step 1's export rule)
   gate: GateState;
   message: string;
 }

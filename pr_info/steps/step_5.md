@@ -12,7 +12,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_5
 ## WHAT
 
 ```ts
-export interface Report {
+interface Report {
+  // internal: register.ts only returns checkReport's result (step 1's export rule)
   text: string;
   exitCode: number;
 }
