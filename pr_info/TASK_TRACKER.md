@@ -55,7 +55,7 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Dependabot gives Claude Code its own PR, with a cooldown — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `cooldown` and `exclude-patterns` keys confirmed (or gap reported on issue #12), `.github/dependabot.yml`, CHANGELOG
+- [ ] Implementation: `.github/dependabot.yml` (keys already confirmed), CHANGELOG
 - [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
 - [ ] Commit message prepared: `ci(dependabot): separate Claude Code PR and a 5-day cooldown`
 
@@ -67,7 +67,7 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Drop the old `.mcp-file-access` types rule — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: owner steps comment posted on issue #12 (once), precondition checked, no live reference to the root `.claude-plugin/types/` left
+- [ ] Implementation: precondition checked, no live reference to the root `.claude-plugin/types/` left
 - [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
 - [ ] Commit message prepared: `chore: drop the root engine-types rule from .mcp-file-access`
 

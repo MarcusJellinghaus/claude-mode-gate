@@ -2,9 +2,9 @@
 
 The PR's last commit. The root `.claude-plugin/types/` folder is gone, so its read-only rule goes too.
 
-## Owner steps comment (first, before the precondition)
+## Owner steps comment (posted by the main session)
 
-Post the end-of-PR owner steps on issue #12 with `github_issue_comment`, so the owner is asked (acceptance criterion). Post it once: skip it if `github_issue_view` shows the comment already. It lists:
+The implement run cannot post issue comments, so the main session posts the end-of-PR owner steps on issue #12 (acceptance criterion: the owner was asked). This step does not post it. The comment lists:
 
 - Check the launcher warning by hand in `claude.bat` and `claude.sh` (a matching and a differing version).
 - On Windows, check once that `npm run plugin:validate` runs the pinned binary, not `claude.bat`.
@@ -42,4 +42,4 @@ None.
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and `pr_info/steps/step_8.md`. Implement step 8 only: post the owner steps comment on issue #12 (once), then check that the owner removed the old root `.claude-plugin/types/` rule from `.mcp-file-access`, check that no live reference to the root types folder is left, and commit the file. Follow `.claude/CLAUDE.md` (MCP tools, `npm run format` then `npm run check` before `git_commit` with `paths`). If the precondition fails, write one line to `pr_info/.blocked.txt` and stop.
+> Read `pr_info/steps/summary.md` and `pr_info/steps/step_8.md`. Implement step 8 only: check that the owner removed the old root `.claude-plugin/types/` rule from `.mcp-file-access`, check that no live reference to the root types folder is left, and commit the file. Follow `.claude/CLAUDE.md` (MCP tools, `npm run format` then `npm run check` before `git_commit` with `paths`). If the precondition fails, write one line to `pr_info/.blocked.txt` and stop.

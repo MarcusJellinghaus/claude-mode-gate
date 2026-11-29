@@ -84,11 +84,11 @@ Modified:
 5. Add the `plugin:validate` and `plugin:test` gates everywhere.
 6. Dependabot: own PR for Claude Code, 5-day cooldown.
 7. Launcher version warning.
-8. Post the owner steps on issue #12, then commit the removal of the old `.mcp-file-access` types rule.
+8. Commit the removal of the old `.mcp-file-access` types rule (the main session posts the owner steps on issue #12).
 
 ## Prerequisites outside the implementer's reach
 
-Each step checks its own precondition and, if it does not hold, writes one line to `pr_info/.blocked.txt` and stops. `.blocked.txt` is not the only signal: step 1 posts an owner-request comment on issue #12 when the `.mcp-file-access` precondition fails, and again once the move is committed (asking for the install, binary check and `npm run audit`). Step 8 does the same for the end-of-PR owner checks.
+Each step checks its own precondition and, if it does not hold, writes one line to `pr_info/.blocked.txt` and stops. `.blocked.txt` is not the only signal: step 1 posts an owner-request comment on issue #12 when the `.mcp-file-access` precondition fails, and again once the move is committed (asking for the install, binary check and `npm run audit`). The implement run cannot post comments, so the main session posts the end-of-PR owner checks.
 
 - Before step 1: #5 is merged and in this branch; the owner adds `read-only   /plugin/.claude-plugin/types/` to `.mcp-file-access` next to the old rule.
 - Between steps 1 and 2 (done 2026-11-28): the main session installed `@anthropic-ai/claude-code@2.1.326` (exact, `ignore-scripts=true`) and committed `package.json` and `package-lock.json`. `npm run audit` and `npm run check` were green; `cli-wrapper.cjs --version` printed `2.1.326 (Claude Code)`.
@@ -97,7 +97,7 @@ Each step checks its own precondition and, if it does not hold, writes one line 
 
 ## Owner checks after the last step
 
-Step 8 posts these as a comment on issue #12.
+The main session posts these as a comment on issue #12.
 
 - The launcher warning, by hand, in `claude.bat` and `claude.sh`.
 - On Windows, `npm run plugin:validate` runs the pinned binary, not `claude.bat`.
