@@ -16,7 +16,7 @@ No functions. One GitHub Actions workflow with one job, `analysis` (name `Scorec
 ## HOW
 
 1. Read the source: `read_reference_file(reference_name="mcp-coder", file_path=".github/workflows/scorecard.yml")`. If it cannot be read, write one line to `pr_info/.blocked.txt` and stop.
-2. Save its content unchanged as `.github/workflows/scorecard.yml`. It was this at planning time; if the reference differs, the reference wins:
+2. Save its content unchanged as `.github/workflows/scorecard.yml`. After `npm run format` (HOW 5), the file is expected to read as below. This is the reference as of planning time, formatted by Prettier; if the reference has changed since, the formatted reference wins:
 
    ```yaml
    name: Scorecard supply-chain security
@@ -65,7 +65,7 @@ No functions. One GitHub Actions workflow with one job, `analysis` (name `Scorec
    - OpenSSF Scorecard (`.github/workflows/scorecard.yml`, copied from mcp-coder) runs weekly, on a push to `main` and on branch protection changes; it publishes the score and uploads its SARIF results to code scanning. It is not a required check.
    ```
 
-5. Run `npm run format`. Expect Prettier to change only quoting and spacing, such as `'30 1 * * 1'` to `"30 1 * * 1"` and `[ main ]` to `[main]`. Content must not change.
+5. Run `npm run format`. Expect Prettier to change only quoting and spacing (`'30 1 * * 1'` to `"30 1 * * 1"`, `[ main ]` to `[main]`), giving the block in HOW 2. Content must not change.
 6. Run `npm run check`. If `check:pins` fails, write one line to `pr_info/.blocked.txt` naming the unpinned action and stop. Fix any other failing gate.
 7. Commit with `git_commit(paths=[".github/workflows/scorecard.yml", "CHANGELOG.md"], message="ci(security): add OpenSSF Scorecard workflow")`.
 

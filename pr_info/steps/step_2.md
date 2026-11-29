@@ -134,7 +134,7 @@ No functions. One Markdown doc with six sections: intro (source and how to re-re
    - [docs/repo-settings.md](docs/repo-settings.md) records the live repo settings as read back in #13: the `main` ruleset with its 16 required checks, CodeQL default setup, the security and merge settings, what is not set, and the known limits. The design.md open item on repo setup is closed.
    ```
 
-6. Run `npm run format`, then read `docs/repo-settings.md` back. Prettier may reflow the JSON fence, but each required context must still be on its own line and every value must be unchanged. If the contexts end up on one line, add them after the JSON as a plain list of the 16 names.
+6. Run `npm run format`, then read `docs/repo-settings.md` back. Prettier may reflow the JSON fence, but every value must be unchanged.
 7. Run `npm run check` and fix any failing gate without changing a recorded value.
 8. Commit with `git_commit(paths=["docs/repo-settings.md", "docs/design.md", "CHANGELOG.md"], message="docs(repo): record repo settings in docs/repo-settings.md")`.
 

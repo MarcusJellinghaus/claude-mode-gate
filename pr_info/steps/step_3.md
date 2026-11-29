@@ -35,7 +35,7 @@ No functions. Comment and doc text only. No job, step or trigger changes.
 2. In `.claude/CLAUDE.md`, under `## Workflow`, add this bullet after "Run `npm run check` before committing. …":
 
    ```markdown
-   - Job and matrix `name:` values in `.github/workflows/ci.yml` are check names. Renaming or removing a required job, or adding one that should be required, also needs the `main` ruleset (an admin step) and `docs/repo-settings.md` updated; changing `node: [24]` renames two required contexts.
+   - Job and matrix `name:` values in `.github/workflows/ci.yml` are check names. Renaming or removing a required job, or adding one that should be required, also needs the `main` ruleset (an admin step) and `docs/repo-settings.md` updated; changing `node: [24]` renames two required contexts. Never skip a check with a step-level `if`.
    ```
 
 3. Run `npm run format`, then `npm run check`, and fix any failing gate.
