@@ -114,7 +114,7 @@ function checkKeys(
   return unknown.length === 0;
 }
 
-// Copied by hand from the keys of BuiltinToolInputs in .claude-plugin/types/claude-code-tools/index.d.ts,
+// Copied by hand from the keys of BuiltinToolInputs in plugin/.claude-plugin/types/claude-code-tools/index.d.ts,
 // written by Claude Code 2.1.326. config.ts may not import engine types, so the list is a copy.
 const KNOWN_TOOLS: readonly string[] = [
   "Agent",
