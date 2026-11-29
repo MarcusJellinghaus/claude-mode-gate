@@ -95,12 +95,29 @@ describe("runGates", () => {
 });
 
 describe("GATES", () => {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+
   it("are all npm scripts, and `npm run check` runs them through check.mjs", () => {
-    const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
-      scripts: Record<string, string>;
-    };
     expect(scripts["check"]).toBe("node scripts/check.mjs");
     expect(scripts["lint"]).toBe("eslint . --max-warnings 0");
     for (const gate of GATES) expect(Object.keys(scripts)).toContain(gate);
   });
+
+  it("run claude plugin validate and test on plugin/ with the pinned Claude Code", () => {
+    expect(scripts["plugin:validate"]).toBe(
+      "node scripts/claude.mjs plugin validate plugin --strict",
+    );
+    expect(scripts["plugin:test"]).toBe("node scripts/claude.mjs plugin test plugin");
+  });
+
+  it.each(["plugin:validate", "plugin:test"])(
+    "run %s after check:docs and before test:coverage",
+    (gate) => {
+      const at = GATES.indexOf(gate);
+      expect(at).toBeGreaterThan(GATES.indexOf("check:docs"));
+      expect(at).toBeLessThan(GATES.indexOf("test:coverage"));
+    },
+  );
 });

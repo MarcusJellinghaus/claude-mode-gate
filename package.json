@@ -25,6 +25,8 @@
     "check:catch": "node scripts/check-gating-catch.mjs",
     "check:pins": "node scripts/check-action-pins.mjs",
     "check:docs": "node scripts/check-docs.mjs",
+    "plugin:validate": "node scripts/claude.mjs plugin validate plugin --strict",
+    "plugin:test": "node scripts/claude.mjs plugin test plugin",
     "audit": "node scripts/audit-gate.mjs",
     "check": "node scripts/check.mjs"
   },

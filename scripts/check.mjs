@@ -19,6 +19,8 @@ export const GATES = [
   "check:catch",
   "check:pins",
   "check:docs",
+  "plugin:validate",
+  "plugin:test",
   "test:coverage",
 ];
 

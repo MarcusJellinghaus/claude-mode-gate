@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `npm run check` and CI run `claude plugin validate --strict` and `claude plugin test` on `plugin/` (`npm run plugin:validate`, `npm run plugin:test`) with the pinned Claude Code; a placeholder kit test gives `plugin:test` a test to run.
 - Config schema, loader and validator (`plugin/hooks/config.ts`, `mode-gate.schema.json`): the user config is read from `MODE_GATE_CONFIG`, `$XDG_CONFIG_HOME/mode-gate/config.json` or `~/.config/mode-gate/config.json`. An optional `baseline` replaces the shipped default whole, and user profiles replace built-ins by name. The project `.mode-gate.json` profiles are proposals only. Every failed load gives an empty baseline and no starting profiles. `/gate-check` findings come with severities. Coverage is enforced per file.
 - `npm run typecheck` and `npm run types:lay` lay the engine types with the pinned Claude Code (through `scripts/claude.mjs`), print the laid version (`lay-types: ok (<version>)`) and fail with "run `npm ci`" when the laid types differ from the pin. CI no longer installs Claude Code globally; the supported Claude Code version is the one pinned in `package.json`.
 - The CI `unit-tests` and `mutation-tests` jobs lay the engine types before vitest runs, since `plugin/tsconfig.json` extends them. A repo-structure test fails when a CI job runs vitest without laying them first.

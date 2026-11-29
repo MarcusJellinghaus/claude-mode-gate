@@ -1,4 +1,5 @@
-// Validates the plugin and marketplace manifests until `claude plugin validate` is wired into CI.
+// Validates the plugin and marketplace manifests offline. Unlike `npm run plugin:validate`,
+// which checks plugin/ only, it also checks the root marketplace.
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

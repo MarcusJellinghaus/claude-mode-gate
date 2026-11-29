@@ -96,6 +96,18 @@ describe("repo structure", () => {
     expect(existsSync(`plugin/${name}`)).toBe(false);
   });
 
+  // On Windows, cmd.exe would run the repo's own claude.bat instead of the pinned Claude Code.
+  it("has no package.json script that calls a bare `claude`", () => {
+    const { scripts } = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+    for (const [name, script] of Object.entries(scripts)) {
+      const commands = script.split(/&&|\|\||[;|&]/).map((command) => command.trim());
+      expect(
+        commands.filter((command) => /^claude(\s|$)/.test(command)),
+        name,
+      ).toEqual([]);
+    }
+  });
+
   it("types the hooks module as Register", () => {
     expect(read("plugin/hooks/register.ts")).toMatch(/export const register: Register\b/);
   });

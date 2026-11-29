@@ -32,7 +32,9 @@ standard = [ { argv = ["npm", "run", "typecheck"], exit_codes = { 0 = "ok", 1-2 
              { argv = ["npm", "run", "check:manifests"] },
              { argv = ["npm", "run", "check:catch"] },
              { argv = ["npm", "run", "check:pins"] },
-             { argv = ["npm", "run", "check:docs"] } ]
+             { argv = ["npm", "run", "check:docs"] },
+             { argv = ["npm", "run", "plugin:validate"] },
+             { argv = ["npm", "run", "plugin:test"] } ]
 
 # test:coverage is the gate CI and `npm run check` use. Tests report by exit code:
 # vitest writes no JUnit report here.

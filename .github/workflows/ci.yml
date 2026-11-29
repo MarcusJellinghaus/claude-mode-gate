@@ -110,8 +110,6 @@ jobs:
   # One job per gate, so each has its own pass/fail status; fail-fast: false runs them all.
   # `types: true` gates need the engine's `claude-code` types. `npm ci` installs the pinned
   # Claude Code that lays them when it loads the mod; no login is needed.
-  # TODO (Draft 10): add `claude plugin validate` and `claude plugin test`, pinned to a Claude
-  # Code version. Both run without a login (docs/design.md, "Assumptions", row 23).
   push-checks:
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
@@ -129,6 +127,8 @@ jobs:
           - { name: "check:catch" }
           - { name: "check:pins" }
           - { name: "check:docs" }
+          - { name: "plugin:validate", types: true }
+          - { name: "plugin:test", types: true }
     name: ${{ matrix.check.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
