@@ -249,3 +249,29 @@ export function statusText(gate: LoadedGate): string {
     gate.logFailing === true ? "log: failing" : undefined,
   );
 }
+
+interface Report {
+  text: string;
+  exitCode: number;
+}
+
+// Validates a fresh load without applying it: no state, no origin check.
+export function checkReport(result: LoadResult): Report {
+  const path = result.configPath ?? "unknown path";
+  const warnings = result.warnings.map((i) => issueLine("Warning", i));
+  if (notSetUp(result))
+    return {
+      text: lines(`Config: ${path} (not set up — run /gate-setup)`, ...warnings),
+      exitCode: 0,
+    };
+  if (!result.ok) {
+    const errors = result.errors.map((i) => issueLine("Error", i));
+    return { text: lines(`Config: ${path} (failed)`, ...errors, ...warnings), exitCode: 1 };
+  }
+  const text = lines(
+    `Config: ${path} (valid)`,
+    ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
+    line("Proposals", Object.keys(result.config.proposals)),
+  );
+  return { text, exitCode: 0 };
+}
