@@ -102,6 +102,6 @@ Step 8 posts these as a comment on issue #12.
 - The launcher warning, by hand, in `claude.bat` and `claude.sh`.
 - On Windows, `npm run plugin:validate` runs the pinned binary, not `claude.bat`.
 - One `/plugin install mode-gate` from the local marketplace installs the `./plugin` source.
-- A later Linux CI run of `plugin:validate` or `plugin:test` that differs from Windows (step 5 checks the first run).
+- A later Linux CI run of `plugin:validate` or `plugin:test` that differs from Windows (the main session checks the first run, after step 5 is pushed).
 - The refresh list (wiki `Processes/Chore Implementation`, step 3) names the new adaptations: the `planning_principles.md` path and the agent gate lists.
 - After merge: the next Dependabot run opens a separate PR for `@anthropic-ai/claude-code`.

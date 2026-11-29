@@ -50,7 +50,7 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 5: Add the `plugin:validate` and `plugin:test` gates — [step_5.md](./steps/step_5.md)
 
 - [ ] Implementation: `.claude/settings.json` precondition checked, tests first (`GATES`, no bare `claude` script), npm scripts, `GATES`, CI matrix, `mcp-coder.toml`, agent Bash guards, docs and CHANGELOG
-- [ ] Quality checks: `npm run format`, then `npm run check` (both plugin gates pass), Linux CI jobs checked after push — fix all issues
+- [ ] Quality checks: `npm run format`, then `npm run check` (both plugin gates pass) — fix all issues
 - [ ] Commit message prepared: `ci(plugin): run claude plugin validate and test`
 
 ### Step 6: Dependabot gives Claude Code its own PR, with a cooldown — [step_6.md](./steps/step_6.md)
