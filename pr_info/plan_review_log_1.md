@@ -31,3 +31,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-11-29
+
+**Findings**:
+
+pr_info/steps/step_1.md:23 — medium — The knip step only covers the case where knip reports `commands.ts` as an unused file. It does not cover exports that only `commands.ts` itself uses: `tests/` imports the module, so the file is never reported unused, and the repo's `knip.json` does not set `ignoreExportsUsedInFile`. Knip then reports `LoadedGate`, a return type only (step_1.md:41), as an unused exported type, and `npm run deadcode` fails in step 1. This is the same failure round 1 fixed for `Issue`. Each step should name a consumer outside the file for every new export, or keep the export internal until one exists.
+pr_info/steps/step_2.md:17 — medium — `Outcome` is exported in step 2, but its first user outside the module is `register.ts` in step 7. Unless the step 2–6 tests import it, knip fails `npm run check` in steps 2–6. Say that the tests type their rows with it, or export it in step 7.
+pr_info/steps/step_4.md:27 — medium — `issueLine` is exported with the reason "step 5 reuses it", but that reuse is inside the same file and does not count for knip. Step 4's tests reach issue lines through `statusText` ("Issue lines" row), so nothing outside the file imports `issueLine`, and `npm run deadcode` fails. Keep it internal, or test it directly.
+pr_info/steps/step_5.md:15 — medium — The exported `Report` interface never gets a user outside the file. Step 8's `register.ts` only returns `checkReport(...)`, so knip reports it as an unused exported type from step 5 on. Keep it internal, or name its importer.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around lines 23 and 41), do not export `LoadedGate` until code outside `commands.ts` imports it. Or name the test that imports it. Then add a rule to the plan that every new export must name a consumer outside its file in the same step, so that `npm run deadcode` passes at every step.
+- In pr_info/steps/step_2.md:17, either state that the step 2–6 tests import `Outcome` to type their table rows, or move the `Outcome` export to step 7, where `register.ts` first uses it.
+- In pr_info/steps/step_4.md:27, keep `issueLine` internal to its module and remove the 'step 5 reuses it' reason for exporting it. Reuse inside the same file does not need an export.
+- In pr_info/steps/step_5.md:15, keep the `Report` interface internal unless a named importer outside the file uses it. Or name that importer.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
