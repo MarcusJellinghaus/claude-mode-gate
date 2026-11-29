@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: OpenSSF Scorecard workflow — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: create `.github/workflows/scorecard.yml` (verbatim copy of mcp-coder's) and add the CHANGELOG bullet
+- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [ ] Commit message prepared: `ci(security): add OpenSSF Scorecard workflow`
+
+### Step 2: `docs/repo-settings.md` and design.md — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: create `docs/repo-settings.md`, close the design.md "Repo setup" open item, add `repo-settings.md` to "Repo layout", add the CHANGELOG bullet
+- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [ ] Commit message prepared: `docs(repo): record repo settings in docs/repo-settings.md`
+
+### Step 3: Required-check note in `ci.yml` and CLAUDE.md — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: replace the required-check header line in `.github/workflows/ci.yml` and add the Workflow bullet to `.claude/CLAUDE.md`
+- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [ ] Commit message prepared: `docs(ci): note that required checks follow the main ruleset`
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against `main` and address findings
+- [ ] PR summary prepared: title and description in conventional format, including the after-merge owner checks from summary.md
