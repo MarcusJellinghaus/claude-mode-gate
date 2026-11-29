@@ -13,6 +13,9 @@ CLAUDE_PIN="$(node -p "require('./package.json').devDependencies['@anthropic-ai/
 CLAUDE_HAVE="$("$CLAUDE_BIN" --version 2>/dev/null | awk '{print $1}' || true)"
 if [ "$CLAUDE_HAVE" != "$CLAUDE_PIN" ]; then
     echo "WARNING: Claude Code ${CLAUDE_HAVE:-not found} differs from the version pinned in package.json ($CLAUDE_PIN). Fix: claude install $CLAUDE_PIN"
+    # Claude Code clears the screen as it starts: hold the warning for a key or 5 s.
+    echo "Press a key to continue (continuing in 5 s)."
+    read -r -s -n 1 -t 5 || true
 fi
 
 # === Step 1: Tool env discovery ===

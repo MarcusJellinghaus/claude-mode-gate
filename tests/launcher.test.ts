@@ -41,11 +41,15 @@ function launcherOutput(binary: string): string {
   return result.stdout;
 }
 
+// Claude Code clears the screen as it starts, so the launcher holds the warning briefly.
+const PAUSE = "Press a key to continue (continuing in 5 s).";
+
 describe(`launcher version warning (${isWindows ? "claude.bat" : "claude.sh"})`, () => {
-  it("warns when the binary differs from the pin", () => {
-    expect(launcherOutput(fakeClaude("0.0.1"))).toContain(
-      `WARNING: Claude Code 0.0.1 differs from the version pinned in package.json (${String(PIN)}). Fix: claude install ${String(PIN)}`,
-    );
+  it("warns, then pauses, when the binary differs from the pin", () => {
+    const output = launcherOutput(fakeClaude("0.0.1"));
+    const warning = `WARNING: Claude Code 0.0.1 differs from the version pinned in package.json (${String(PIN)}). Fix: claude install ${String(PIN)}`;
+    expect(output).toContain(warning);
+    expect(output.indexOf(PAUSE)).toBeGreaterThan(output.indexOf(warning));
   });
 
   it("stays quiet when the binary matches the pin", () => {
@@ -53,6 +57,7 @@ describe(`launcher version warning (${isWindows ? "claude.bat" : "claude.sh"})`,
     // The tool env check comes after the warning, so the launcher ran past it.
     expect(output).toContain("mcp-workspace");
     expect(output).not.toContain("WARNING:");
+    expect(output).not.toContain(PAUSE);
   });
 
   it("warns when the binary is missing", () => {

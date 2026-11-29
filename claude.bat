@@ -15,7 +15,12 @@ for /f "delims=" %%v in ('node -p "require('./package.json').devDependencies['@a
 for /f "tokens=1" %%v in ('"!CLAUDE_EXE!" --version 2^>nul') do set "CLAUDE_HAVE=%%v"
 set "CLAUDE_HAVE_SHOWN=!CLAUDE_HAVE!"
 if "!CLAUDE_HAVE_SHOWN!"=="" set "CLAUDE_HAVE_SHOWN=not found"
-if not "!CLAUDE_HAVE!"=="!CLAUDE_PIN!" echo WARNING: Claude Code !CLAUDE_HAVE_SHOWN! differs from the version pinned in package.json ^(!CLAUDE_PIN!^). Fix: claude install !CLAUDE_PIN!
+REM Claude Code clears the screen as it starts: hold the warning for a key or 5 s.
+if not "!CLAUDE_HAVE!"=="!CLAUDE_PIN!" (
+    echo WARNING: Claude Code !CLAUDE_HAVE_SHOWN! differs from the version pinned in package.json ^(!CLAUDE_PIN!^). Fix: claude install !CLAUDE_PIN!
+    echo Press a key to continue ^(continuing in 5 s^).
+    timeout /t 5 >nul 2>&1
+)
 
 REM === Step 1: Tool env discovery ===
 set "TOOL_VENV_SCRIPTS="
