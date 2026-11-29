@@ -141,8 +141,8 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 
 - `plugin/hooks/policy.ts` is pure. It imports nothing and uses no `$`, no state, no I/O.
 - `plugin/hooks/register.ts` is thin wiring that calls `policy.ts`. Nothing imports it.
-- The data files `plugin/hooks/baseline.ts` and `plugin/hooks/builtin-profiles.ts` import nothing at runtime; they may import types from `policy.ts` only.
-- `plugin/hooks/config.ts` may import only `policy.ts`, `baseline.ts` and `builtin-profiles.ts`.
+- The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
+- `plugin/hooks/config.ts` may import only `policy.ts` and `builtin-profiles.ts`.
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
 - Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`).

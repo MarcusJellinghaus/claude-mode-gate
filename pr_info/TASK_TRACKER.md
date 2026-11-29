@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md).
 
-- [ ] Implementation (tests + production code): delete `plugin/hooks/baseline.ts`, drop `issues` from `builtin-profiles.ts`, simplify `config.ts`, update tests, architecture rules, docs, taglines and CHANGELOG
-- [ ] Quality checks (`npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared: `refactor(config): drop the shipped baseline and the issues built-in`
+- [x] Implementation (tests + production code): delete `plugin/hooks/baseline.ts`, drop `issues` from `builtin-profiles.ts`, simplify `config.ts`, update tests, architecture rules, docs, taglines and CHANGELOG
+- [x] Quality checks (`npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared: `refactor(config): drop the shipped baseline and the issues built-in`
 
 ### Step 2: The not-set-up result and the missing-explicit-file error
 

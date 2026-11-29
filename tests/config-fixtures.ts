@@ -18,7 +18,6 @@ export function fakeDeps(
     env: { MODE_GATE_CONFIG: USER_CONFIG },
     untrustedEnv: [],
     cwd: "/repo",
-    baseline: { allow: ["Edit"] },
     builtins: {
       "git-write": { description: "g", delegable: true, allow: [], ask: [], deny: [] },
     },

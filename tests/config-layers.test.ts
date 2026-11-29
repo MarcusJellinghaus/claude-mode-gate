@@ -60,8 +60,8 @@ describe("loadConfig: cross-layer duplicates", () => {
     expect(await warningsOf(deps)).toStrictEqual([]);
   });
 
-  it("warns on a built-in that repeats a default baseline rule", async () => {
-    const deps = fakeDeps({}, gitWrite(["Edit"]));
+  it("warns on a built-in that repeats a baseline rule", async () => {
+    const deps = userFile({ baseline: { allow: ["Edit"] } }, gitWrite(["Edit"]));
     expect(await warningsOf(deps)).toStrictEqual([
       {
         severity: "warning",
@@ -72,13 +72,10 @@ describe("loadConfig: cross-layer duplicates", () => {
     ]);
   });
 
-  it("compares with the user baseline, not the default it replaces", async () => {
+  it("warns on a user profile that repeats a baseline rule", async () => {
     const deps = userFile({
       baseline: { allow: ["Read"] },
-      profiles: {
-        p: { description: "p", allow: ["Edit"] },
-        q: { description: "q", allow: ["Read"] },
-      },
+      profiles: { q: { description: "q", allow: ["Read"] } },
     });
     expect(await warningsOf(deps)).toStrictEqual([
       {
@@ -91,10 +88,10 @@ describe("loadConfig: cross-layer duplicates", () => {
   });
 
   it("gives no warning for a restriction profile that denies a baseline allow", async () => {
-    const deps = userFile(
-      { profiles: { r: { description: "r", deny: ["mcp__mcp-workspace__save_file"] } } },
-      { baseline: { allow: ["mcp__mcp-workspace__save_file"] } },
-    );
+    const deps = userFile({
+      baseline: { allow: ["mcp__mcp-workspace__save_file"] },
+      profiles: { r: { description: "r", deny: ["mcp__mcp-workspace__save_file"] } },
+    });
     expect(await warningsOf(deps)).toStrictEqual([]);
   });
 
