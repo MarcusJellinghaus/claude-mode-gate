@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md).
 
 See [step_2.md](./steps/step_2.md).
 
-- [ ] Implementation (tests + production code): add `tests/config-not-set-up.test.ts` and `DEFAULT_CONFIG`, add the `setUp: false` variant and `missingExplicit` error to `config.ts`, extend CHANGELOG
-- [ ] Quality checks (`npm run format`, `npm run check`, `config.ts` coverage ≥ 95%) — fix all issues
-- [ ] Commit message prepared: `feat(config): report not set up and reject a missing MODE_GATE_CONFIG file`
+- [x] Implementation (tests + production code): add `tests/config-not-set-up.test.ts` and `DEFAULT_CONFIG`, add the `setUp: false` variant and `missingExplicit` error to `config.ts`, extend CHANGELOG
+- [x] Quality checks (`npm run format`, `npm run check`, `config.ts` coverage ≥ 95%) — fix all issues
+- [x] Commit message prepared: `feat(config): report not set up and reject a missing MODE_GATE_CONFIG file`
 
 ### Step 3: `docs/design.md` matches #51 again
 

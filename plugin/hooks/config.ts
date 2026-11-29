@@ -596,6 +596,7 @@ export interface LoadDeps {
 type LoadResult =
   | {
       ok: true;
+      setUp: true;
       config: {
         baseline: RuleSet;
         profiles: Record<string, Profile>;
@@ -604,6 +605,19 @@ type LoadResult =
       configPath?: string;
       logDir: string;
       startProfiles: string[];
+      warnings: Issue[];
+    }
+  | {
+      ok: true;
+      setUp: false;
+      config: {
+        baseline: RuleSet;
+        profiles: Record<string, Profile>;
+        proposals: Record<string, Profile>;
+      };
+      configPath: string;
+      logDir: string;
+      startProfiles: [];
       warnings: Issue[];
     }
   | {
@@ -664,10 +678,32 @@ const unknownProfile = (name: string): Issue => ({
 const resolveLogDir = (cwd: string, logDir: string): string =>
   isAbsolutePath(logDir) ? logDir : joinPath(cwd, logDir);
 
+const isError = (i: Issue): boolean => i.severity === "error";
+
+const missingExplicit: Issue = {
+  severity: "error",
+  source: "env",
+  path: "env.MODE_GATE_CONFIG",
+  message: "MODE_GATE_CONFIG names a missing file: create the file or unset MODE_GATE_CONFIG.",
+};
+
+// No user file at the default path: nothing is configured, so nothing is allowed or started.
+function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResult {
+  return {
+    ok: true,
+    setUp: false,
+    config: { baseline: emptyBaseline(), profiles: {}, proposals: {} },
+    configPath,
+    logDir: resolveLogDir(cwd, "logs"),
+    startProfiles: [],
+    warnings,
+  };
+}
+
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
   const { issues, baseline, profiles, proposals, configPath, userLogDir, cwd, startNames } = parts;
-  const errors = issues.filter((i) => i.severity === "error");
+  const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
   const path = configPath === undefined ? {} : { configPath };
   const logDir = resolveLogDir(cwd, userLogDir ?? "logs");
@@ -676,6 +712,7 @@ function buildResult(parts: ResultParts): LoadResult {
     const unknown = startNames.filter((name) => !Object.hasOwn(profiles, name));
     return {
       ok: true,
+      setUp: true,
       config: { baseline, profiles, proposals },
       ...path,
       logDir,
@@ -790,13 +827,16 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   if (configPath !== undefined) {
     const read = await readJson(readFile, configPath, "user");
     issues.push(...read.issues);
+    const missing = read.value === undefined && read.issues.length === 0;
+    if (missing && env.MODE_GATE_CONFIG !== undefined) issues.push(missingExplicit);
+    else if (missing && !issues.some(isError)) return notSetUp(configPath, cwd, issues);
     if (read.value !== undefined) {
       const user = checkFile(read.value, "user");
       issues.push(...user.issues);
       baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
       // An invalid user file is not trusted with the log folder either.
-      if (!user.issues.some((i) => i.severity === "error")) userLogDir = user.logDir;
+      if (!user.issues.some(isError)) userLogDir = user.logDir;
     }
   }
   issues.push(...crossLayerFindings(buildLayers(baseline, shipped.profiles, userProfiles)));

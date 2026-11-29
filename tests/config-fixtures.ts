@@ -1,6 +1,8 @@
 import type { LoadDeps } from "../plugin/hooks/config";
 
 export const USER_CONFIG = "/home/u/mode-gate.json";
+// The default user-file path for HOME "/home/u".
+export const DEFAULT_CONFIG = "/home/u/.config/mode-gate/config.json";
 
 // The reader: a string resolves, an Error rejects, an absent path is a missing file.
 export function fakeDeps(
