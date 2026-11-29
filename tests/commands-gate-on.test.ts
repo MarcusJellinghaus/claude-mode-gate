@@ -4,7 +4,13 @@ import { gateOn, mayToggle, parseNames, withConfig } from "../plugin/hooks/comma
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { Profile, Rule } from "../plugin/hooks/policy";
-import { failedResult, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import {
+  failedResult,
+  gitWrite,
+  notSetUpResult,
+  okResult,
+  refusedKinds,
+} from "./commands-fixtures";
 
 const AVAILABLE = "Available: git-write, review, guarded, empty";
 const NOTHING = "Nothing switched on.";
@@ -216,24 +222,7 @@ describe("the origin check", () => {
     expect(gateOn(before, "review", kind).gate.active).toStrictEqual(["review"]);
   });
 
-  const refused = [
-    "channel",
-    "peer",
-    "peer-send-message",
-    "scheduled-trigger",
-    "coordinator",
-    "plugin",
-    "task-notification",
-    "projects-relay",
-    "observer",
-    "observer-activity",
-    "auto-continuation",
-    "unclassified",
-    "slack-ping",
-    "not-a-kind-yet",
-  ];
-
-  it.each(refused)("refuses %s", (kind) => {
+  it.each(refusedKinds)("refuses %s", (kind) => {
     expect(mayToggle(kind, false)).toBe(false);
     const before = gate();
     const outcome = gateOn(before, "review", kind);

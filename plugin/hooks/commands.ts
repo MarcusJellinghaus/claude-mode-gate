@@ -166,3 +166,47 @@ export function gateOn(gate: LoadedGate, args: string, kind: string): Outcome {
     return { gate, message: "Config failed to load, nothing switched on. Run /gate-check." };
   return gateOnText(gate, args, result.config);
 }
+
+const OFF_USAGE = "Usage: /gate-off <profile>... | all";
+
+const activeLine = (active: readonly string[]): string => `Active: ${namesOrNone(active)}`;
+
+function allOff(gate: LoadedGate): Outcome {
+  const was = line("Switched off", gate.active) ?? "Nothing was active";
+  return { gate: { ...gate, active: [] }, message: lines(was, activeLine([])) };
+}
+
+// A name in `active` is always known, so a profile dropped from the config can still be switched off.
+function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
+  const { active, config } = gate;
+  const profiles = config.ok ? config.config.profiles : {};
+  const unknown = names.filter((n) => !active.includes(n) && !findProfile(profiles, n));
+  if (unknown.length > 0) {
+    const message = lines(line("Unknown", unknown), activeLine(active), "Nothing switched off.");
+    return { gate, message };
+  }
+  const off = names.filter((n) => active.includes(n));
+  const rest = active.filter((n) => !off.includes(n));
+  const message = lines(
+    line("Switched off", off),
+    line(
+      "Not active",
+      names.filter((n) => !active.includes(n)),
+    ),
+    activeLine(rest),
+  );
+  return { gate: { ...gate, active: rest }, message };
+}
+
+// All-or-nothing like gateOn; it changes only `active`.
+export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
+  if (!mayToggle(kind, gate.headless))
+    return { gate, message: refusal("gate-off", kind, gate.headless) };
+  if (notSetUp(gate.config) && gate.active.length === 0)
+    return { gate, message: "Nothing is active (not set up — run /gate-setup)" };
+  const names = parseNames(args);
+  const usage = { gate, message: lines(OFF_USAGE, activeLine(gate.active)) };
+  if (names.length === 0) return usage;
+  if (names.includes("all")) return names.length === 1 ? allOff(gate) : usage;
+  return gateOffText(gate, names);
+}

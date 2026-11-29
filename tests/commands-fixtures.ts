@@ -114,3 +114,21 @@ export function fullGate(overrides: Partial<GateState> = {}): GateState {
     ...overrides,
   };
 }
+
+// Origins that may not switch profiles; /gate-on and /gate-off run the same rows.
+export const refusedKinds: readonly string[] = [
+  "channel",
+  "peer",
+  "peer-send-message",
+  "scheduled-trigger",
+  "coordinator",
+  "plugin",
+  "task-notification",
+  "projects-relay",
+  "observer",
+  "observer-activity",
+  "auto-continuation",
+  "unclassified",
+  "slack-ping",
+  "not-a-kind-yet",
+];
