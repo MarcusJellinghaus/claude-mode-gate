@@ -58,6 +58,25 @@ describe("config paths", () => {
   });
 });
 
+/** CI job names whose steps run vitest before `npm run types:lay`, or without it. */
+function jobsTestingBeforeTypesLay(workflow: string): string[] {
+  const jobs = workflow.split(/^ {2}(?=[\w-]+:\s*$)/m).slice(1);
+  return jobs
+    .filter((job) => {
+      const test = job.search(/npm run test(:coverage|:mutation)?\b/);
+      const lay = job.indexOf("npm run types:lay");
+      return test !== -1 && (lay === -1 || lay > test);
+    })
+    .map((job) => job.slice(0, job.indexOf(":")));
+}
+
+describe("CI workflow", () => {
+  // plugin/tsconfig.json extends the laid engine types, so vitest cannot transform plugin/ without them.
+  it("lays the engine types before every vitest run", () => {
+    expect(jobsTestingBeforeTypesLay(read(".github/workflows/ci.yml"))).toEqual([]);
+  });
+});
+
 describe("repo structure", () => {
   it("keeps policy.ts free of the `$` runtime and of imports", () => {
     const source = read("plugin/hooks/policy.ts");
