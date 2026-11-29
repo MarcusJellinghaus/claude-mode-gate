@@ -6,6 +6,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_4
 
 ## WHERE
 
+- `plugin/hooks/config.ts`: add `export` to the `interface Issue` declaration (type-only). `issueLine` is its first user.
 - `plugin/hooks/commands.ts`: `statusText` and `issueLine`.
 - New `tests/commands-status.test.ts`.
 - New `tests/fixtures/readme-gate-status.txt`, with no trailing newline:

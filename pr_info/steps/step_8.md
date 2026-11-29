@@ -1,31 +1,91 @@
-# Step 8: docs/design.md updates
+# Step 8: session.start, /gate-off and /gate-check wiring, plus README and CHANGELOG
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`). This step only changes docs and has no tests of its own: `npm run docs:lint` and `npm run check:docs` are its gates. Edit `docs/design.md` with `edit_file`, one change at a time. Keep each change short and in the file's style, and do not restate what the code says. Run `npm run format` and `npm run check`. Commit once with `git_commit` and `paths`, using `docs(design): state the update rule, origin allowlist and known limits of the gate state`.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`) test-first. It finishes the wiring that step 7 began in `plugin/hooks/register.ts` and reuses step 7's `loadDeps`, `transact`, `GATE_REF` and `plugin/tests/harness.ts`. Use the mcp-workspace tools for every file and git operation. Write the kit tests first, then the wiring. Run `npm run format`, `npm run check` and `npm run plugin:test`. Commit once with `git_commit` and `paths`, using `feat(register): wire session start, /gate-off and /gate-check`.
 
 ## WHERE
 
-`docs/design.md` only. Line numbers are from `main` before #12 and #56 and will have moved, so find each place by the quoted text.
+- `plugin/hooks/register.ts`: `COMMANDS`, the `session.start` hook and the `command.run` hooks for `gate-off` and `gate-check`.
+- `plugin/tests/gate.test.ts`: the tests below, after step 7's.
+- `plugin/tests/smoke.test.ts`: remove it once `gate.test.ts` has tests, or else drop its "Draft 12 adds the wiring tests" comment.
+- `knip.json`: remove the step 1 `commands.ts` entry if `npm run deadcode` passes without it.
+- `tests/repo-structure.test.ts`: grep checks (see Tests).
+- `README.md`: a short "Commands" list (one line per command), and a new status line replacing "design stage, nothing is built yet". `CHANGELOG.md`: an entry under "Unreleased" for the four commands. Both go in this commit, which makes the commands visible to the user.
 
-## WHAT (each item is one edit)
+## WHAT
 
-1. **State-write rule** (the Code structure bullet beginning "State lives in `$.state`"). Replace the re-read-then-set sentence. The new text: every write to `gate` goes through `update($, { plugin: "mode-gate", key: "gate" }, fn)`. `fn` is a pure, synchronous `gate → gate` transition, and `update` retries it on a version miss. Each handler computes everything first and writes once, last. Only `register.ts` imports `update`.
-2. **Project root.** Wherever the doc says `loadConfig` gets its `cwd` (search for `cwd`), state that `register.ts` passes `$.session.root()`, not `$.session.cwd()`, because a subagent's `cwd()` is its own folder. If no such sentence exists, add one to the `config.ts` or `register.ts` bullet in Code structure.
-3. **The `commands.ts` bullet** ("It returns the new state or active list and the message"). It returns the new `gate` plus a message. Also list `/gate-check`'s report, the origin check and the not-set-up texts.
-4. **Revoke sentence** ("which `register.ts` applies after `commands.ts` returns the new `active`"). Change it to: inside the same `update`, on the new `gate` that `commands.ts` returns.
-5. **The Commands section**, after "Only the user switches profiles". Name the origin allowlist: `/gate-on` and `/gate-off` act only for origin `composer` or `bridge`, or `sdk` in an interactive session (`gate.headless` not true). Every other or unknown kind, and `sdk` under `claude -p`, changes nothing. `/gate-status` and `/gate-check` need no check. `/gate-check` sets `exitCode` 1 on errors.
-6. **The `session.start` Events row.** It registers the commands, starts the state once and stores `headless` from `isInteractive`. Draft 12 applies the starting profiles.
-7. **The Draft 04 row of "Impact on the drafts"** ("the re-read-then-set rule stays valid"). Every write goes through `update`, and there is no hand-written retry loop.
-8. **The Failure section** ("handlers return constants or a value the hook already holds"). Add the exception: the non-gating `session.start` `.catch` writes `headless` through `update` and returns `next(e)`. Apply the same exception wherever the Security model repeats the sentence.
-9. **The Security-model row "Claude switches a profile itself".** Add the origin allowlist from item 5 to "How it is closed".
-10. **Known limits.** Add a short list under Security model, headed "Known limits (for `SECURITY.md`, Draft 13)":
-    - Any plugin can read `$.state`. Another plugin can hook `state.set` and rewrite `gate`, or hook `command.run` above ours and rewrite `args` (`origin` passes through unchanged).
-    - The session id is not stored, so a reset that throws or overruns the shared 1.5 s `session.end` bound leaves profiles active after `/clear`.
-    - A refused `claude -p "/gate-on x"` exits 0 (only `/gate-check` sets `exitCode`), so a script cannot see the refusal.
-    - If the `session.start` `.catch`'s own write also fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` in `claude -p` would be accepted.
-    - `$.session.root()` can change mid-session (`/cd`, a worktree move), but `logDir` and the proposals stay cached in `gate.config` until the next reset.
+```ts
+import type { CommandSpec } from "claude-code";
+import { checkReport, gateOff, start } from "./commands"; // added to step 7's import
+
+const COMMANDS: readonly CommandSpec[] = [
+  {
+    name: "gate-on",
+    description: "Switch permission profiles on",
+    argumentHint: "<profile>...",
+    immediate: true,
+  },
+  {
+    name: "gate-off",
+    description: "Switch permission profiles off",
+    argumentHint: "<profile>... | all",
+    immediate: true,
+  },
+  {
+    name: "gate-status",
+    description: "Show the baseline, active profiles and config",
+    immediate: true,
+  },
+  { name: "gate-check", description: "Validate the config without applying it", immediate: true },
+];
+```
+
+## HOW
+
+- **`session.start`:**
+  - Run `$.command.register` for each of `COMMANDS`.
+  - Then `config = await loadDeps($).then(loadConfig).catch(() => undefined)`.
+  - Then `transact($, (g) => ({ gate: start(g, config, !e.isInteractive), message: "" }))`, then `return next(e)`.
+  - Its `.catch`: `transact($, (g) => ({ gate: start(g, undefined, !e.isInteractive), message: "" })).then(() => next(e), () => next(e))`.
+- **`command.run` `{ command: "gate-off" }`:** as step 7's `gate-on`, with `gateOff`. The `.catch` returns `{ text: failureText("gate-off") }`.
+- **`command.run` `{ command: "gate-check" }`:** `checkReport(await loadConfig(await loadDeps($)))`, returned as `{ text, exitCode }`. It does not write state. The `.catch` returns `{ text: failureText("gate-check"), exitCode: 1 }`.
+- Nothing is kept in module variables. `COMMANDS` is a constant.
+
+## DATA
+
+- `{ text }` for `gate-off`.
+- `{ text, exitCode }` for `gate-check`, with `exitCode` 0 or 1.
+- `session.start` returns `next(e)`.
+
+## Tests
+
+### `plugin/tests/gate.test.ts`, after step 7's tests
+
+1. **Initial state:** `session.start` with `isInteractive` true, and again with false, gives `active` `[]`, `started` true, `config` set and `headless` equal to `!isInteractive`. No other key is present. That an unset `headless` reads as false is tested only by step 2's `mayToggle` rows, not here.
+2. **Hot reload:** a second `session.start` keeps `active` (switched on through `/gate-on`), updates `headless` and registers the commands again.
+3. **Reset:** `session.end` with reason `clear` and with one other reason empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds`. `started` becomes true and `logFailing` and `headless` are kept. No `fs.*` or `settings.read` call is seen during the reset, and the next `/gate-status` reloads the config.
+4. **Resumed session:** no profile switched on before the reset is active after it.
+5. **Command registration:** the four commands are registered with `immediate: true`, a description, and an `argumentHint` on `gate-on` and `gate-off`. They are registered before any `fs.*` call, also when the load rejects or resolves with `ok: false`.
+6. **Failed starts:**
+   - a load that rejects (unanswered `session.root` inside the load) stores `headless`, leaves `started` false and leaves `config` unset;
+   - a load with `ok: false` completes the start;
+   - a rejecting `command.register` still stores `headless`, and the hook returns `next(e)`.
+7. **Loader inputs:** exactly the five `env.get` names; `settings.read` with `project` and `local`; all five names untrusted when a read rejects; a missing file read as `undefined`; and `session.root` as `cwd`. Check each in `session.start`, in a lazy load (`/gate-status` after a reset) and in `/gate-check`.
+8. **Lazy load does not overwrite:** after a reset, start a first `/gate-status` and hold its first `fs.read` (user file A). Run a second `/gate-status` whose load reads a different user file B and let it finish, so `gate.config` holds B. Release the first load. `gate.config` still holds B, checked through the recorded `state.set` values and the next `/gate-status` output.
+9. **Command output:** `/gate-off` returns the `commands.ts` message as `{ text }` and the state holds the new `active`. `/gate-status` and `/gate-check` give the same output for every origin in step 2's `it.each` origin list (including `sdk` with `headless` true and `not-a-kind-yet`).
+10. **`.catch` for `gate-off` and `gate-check`:** leave `session.root` unanswered. The handler returns the failure `{ text }` (with `exitCode` 1 for `/gate-check`), and `active` and `config` are unchanged.
+11. **`/gate-check` exit codes:** `exitCode` is 1 for a user file with an error, 0 for a valid file and 0 when not set up.
+12. **Config edits:** a user file changed after the load does not change `/gate-status` until a `session.end` reset.
+
+### `tests/repo-structure.test.ts`
+
+Grep checks that `plugin/hooks/register.ts`:
+
+- is the only file under `plugin/hooks/` with a runtime `import { … } from "claude-code"`, and that import names only `update`;
+- has no `$.state.set`, `$.store` or `$.tool.register`;
+- uses the `"mode-gate"` and `"gate"` literals only in `GATE_REF`.
 
 ## Checks
 
-`npm run format` and `npm run check` (including `docs:lint` and `check:docs`) pass.
+`npm run format`, `npm run check` and `npm run plugin:test` pass, and `plugin:test` runs at least one test.

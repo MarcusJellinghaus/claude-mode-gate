@@ -14,19 +14,19 @@ Each check below that fails means: write one line to `pr_info/.blocked.txt` nami
 
 ## WHERE
 
-- `plugin/hooks/config.ts`: add `export` to the `type LoadResult` and `interface Issue` declarations. This is a type-only change.
+- `plugin/hooks/config.ts`: add `export` to the `type LoadResult` declaration. This is a type-only change. `Issue` is exported in step 4, where `issueLine` first uses it, so knip reports no unused export in steps 1–3.
 - New `plugin/hooks/commands.ts`.
 - New `tests/commands-fixtures.ts` and `tests/commands-state.test.ts`.
 - `vitest.config.ts`: add `plugin/hooks/commands.ts` to `coverage.include`.
 - `stryker.config.json`: add `plugin/hooks/commands.ts` to `mutate`.
 - `.dependency-cruiser.cjs`: two rules, following the data-file rules.
-- `knip.json`: add `plugin/hooks/commands.ts` to `entry`, but only if `npm run deadcode` reports it (step 7 removes it).
+- `knip.json`: add `plugin/hooks/commands.ts` to `entry`, but only if `npm run deadcode` reports it (step 8 removes it).
 - `docs/architecture/architecture.md`: a Modules row and a Rules bullet. `.claude/CLAUDE.md`: an "Architecture rules" bullet.
 
 ## WHAT
 
 ```ts
-import type { Issue, LoadResult } from "./config";
+import type { LoadResult } from "./config";
 
 export interface GateState {
   config?: LoadResult;
@@ -50,7 +50,7 @@ export function withConfig(gate: GateState | undefined, config: LoadResult): Loa
 export function notSetUp(result: LoadResult): boolean; // the one reader of #56's signal
 ```
 
-`Issue` is used by later steps. Import it only when it is needed, because knip and the linter reject unused imports.
+`Issue` is not exported yet (step 4 exports it). The fixtures type their issue lists through `LoadResult`, for example `Extract<LoadResult, { ok: false }>["errors"]`.
 
 ## ALGORITHM
 
@@ -79,7 +79,7 @@ withConfig(g, config): base = g ?? { active: [], started: false }; return base.c
 - A hot reload (`started` true) keeps `active`, `assignments` and `pending`, updates `headless`, and keeps the old `config`.
 - `reset` from a full state (every field set) empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds` (checked with `Object.keys`). It sets `started` to true and keeps `logFailing` and `headless`. `reset(undefined)` gives `{ active: [], started: true }`.
 - `withConfig(undefined, c)` gives `{ active: [], started: false, config: c }`. It never changes `started`, and it never overwrites an existing `config` (the newer one wins).
-- An unset `headless` reads as false. That is tested on the `mayToggle` rows in step 2, so this step only checks that nothing sets it except `start`.
+- An unset `headless` reads as false. Step 2's `mayToggle` rows own that case (`sdk` with `headless` unset is allowed) and are its only test. This step only checks that nothing sets `headless` except `start`.
 
 `tests/commands-fixtures.ts` provides:
 

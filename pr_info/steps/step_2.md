@@ -66,7 +66,7 @@ gateOn(g, args, kind):
 - **Not set up:** nothing is activated and the hint is returned.
 - **Invalid config (`ok: false`):** nothing is activated and the message says why.
 - **Origin rows (`it.each`):**
-  - `composer`, `bridge`, and `sdk` with `headless` false or unset are allowed;
+  - `composer`, `bridge`, and `sdk` with `headless` false or unset are allowed (the `sdk`-unset row is the plan's only test that an unset `headless` reads as false);
   - `sdk` with `headless` true is refused;
   - `channel`, `peer`, `peer-send-message`, `scheduled-trigger`, `coordinator`, `plugin`, `task-notification`, `projects-relay`, `observer`, `observer-activity`, `auto-continuation`, `unclassified`, `slack-ping` and `not-a-kind-yet` are refused.
 
