@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `docs/repo-settings.md` and design.md — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: create `docs/repo-settings.md`, close the design.md "Repo setup" open item, add `repo-settings.md` to "Repo layout", add the CHANGELOG bullet
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `docs(repo): record repo settings in docs/repo-settings.md`
+- [x] Implementation: create `docs/repo-settings.md`, close the design.md "Repo setup" open item, add `repo-settings.md` to "Repo layout", add the CHANGELOG bullet
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `docs(repo): record repo settings in docs/repo-settings.md`
 
 ### Step 3: Required-check note in `ci.yml` and CLAUDE.md — [step_3.md](./steps/step_3.md)
 

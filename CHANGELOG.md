@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [docs/repo-settings.md](docs/repo-settings.md) records the live repo settings as read back in #13: the `main` ruleset with its 16 required checks, CodeQL default setup, the security and merge settings, what is not set, and the known limits. The design.md open item on repo setup is closed.
 - OpenSSF Scorecard (`.github/workflows/scorecard.yml`, copied from mcp-coder) runs weekly, on a push to `main` and on branch protection changes; it publishes the score and uploads its SARIF results to code scanning. It is not a required check.
 - `claude.bat` and `claude.sh` warn, without stopping, when the Claude Code they start differs from the version pinned in `package.json`, and name the fix (`claude install <version>`). Claude Code clears the screen as it starts, so the warning stays until a key is pressed or for 5 s. `CLAUDE_EXE` (`claude.bat`) and `CLAUDE_BIN` (`claude.sh`) override the binary, and `tests/launcher.test.ts` runs each platform's launcher with a fake binary: a differing, a matching and a missing version.
 - Dependabot opens a separate PR for `@anthropic-ai/claude-code` and proposes npm updates only after they have been out for 5 days.
