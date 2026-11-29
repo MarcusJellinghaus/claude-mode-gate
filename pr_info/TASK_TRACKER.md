@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md).
 
 See [step_3.md](./steps/step_3.md).
 
-- [ ] Implementation (docs only): restore #51's passages in `docs/design.md` and fix the remaining #54 passages
-- [ ] Quality checks (`npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared: `docs(design): no shipped baseline, one built-in, not set up at the default path`
+- [x] Implementation (docs only): restore #51's passages in `docs/design.md` and fix the remaining #54 passages
+- [x] Quality checks (`npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared: `docs(design): no shipped baseline, one built-in, not set up at the default path`
 
 ## Pull Request
 
