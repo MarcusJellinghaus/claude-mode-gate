@@ -9,7 +9,7 @@ Post the end-of-PR owner steps on issue #12 with `github_issue_comment`, so the 
 - Check the launcher warning by hand in `claude.bat` and `claude.sh` (a matching and a differing version).
 - On Windows, check once that `npm run plugin:validate` runs the pinned binary, not `claude.bat`.
 - Run one `/plugin install mode-gate` from the local marketplace to confirm the `./plugin` source installs end to end.
-- The main session checked the Linux CI jobs `typecheck`, `plugin:validate` and `plugin:test` after step 5 was pushed; if a later Linux run differs from Windows, raise it on issue #12.
+- CI ran the Linux jobs `typecheck`, `plugin:validate` and `plugin:test` when step 5 was pushed; if a later Linux run differs from Windows, raise it on issue #12.
 - Add the new adaptations (the `planning_principles.md` path, the agent gate lists) to the refresh list (wiki `Processes/Chore Implementation`, step 3), or ask the main session to.
 - Delete the old gitignored root `.claude-plugin/types/` folder and remove its `.mcp-file-access` rule, if not done yet (this step's precondition).
 
@@ -37,7 +37,7 @@ None.
 ## Checks and commit
 
 - `npm run format`, then `npm run check`.
-- `git_commit` with `paths`: `.mcp-file-access` (and `.claude/CLAUDE.md` if changed). The main session already committed the rule removal; if nothing is left to commit, the step is done without a commit.
+- `git_commit` with `paths`: `.mcp-file-access` (and `.claude/CLAUDE.md` if changed). The rule removal is already committed; if nothing is left to commit, the step is done without a commit.
 - Message: `chore: drop the root engine-types rule from .mcp-file-access`
 
 ## LLM prompt
