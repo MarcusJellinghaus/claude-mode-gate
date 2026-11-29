@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Dependabot gives Claude Code its own PR, with a cooldown — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `.github/dependabot.yml` (keys already confirmed), CHANGELOG
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `ci(dependabot): separate Claude Code PR and a 5-day cooldown`
+- [x] Implementation: `.github/dependabot.yml` (keys already confirmed), CHANGELOG
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `ci(dependabot): separate Claude Code PR and a 5-day cooldown`
 
 ### Step 7: Launcher warning when Claude Code differs from the pin — [step_7.md](./steps/step_7.md)
 
