@@ -61,9 +61,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 7: Launcher warning when Claude Code differs from the pin — [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: version warning in `claude.bat` and `claude.sh`, CHANGELOG
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `chore(launcher): warn when Claude Code differs from the pin`
+- [x] Implementation: version warning in `claude.bat` and `claude.sh`, CHANGELOG
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `chore(launcher): warn when Claude Code differs from the pin`
 
 ### Step 8: Drop the old `.mcp-file-access` types rule — [step_8.md](./steps/step_8.md)
 
