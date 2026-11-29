@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: OpenSSF Scorecard workflow — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `.github/workflows/scorecard.yml` (verbatim copy of mcp-coder's) and add the CHANGELOG bullet
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared: `ci(security): add OpenSSF Scorecard workflow`
+- [x] Implementation: create `.github/workflows/scorecard.yml` (verbatim copy of mcp-coder's) and add the CHANGELOG bullet
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared: `ci(security): add OpenSSF Scorecard workflow`
 
 ### Step 2: `docs/repo-settings.md` and design.md — [step_2.md](./steps/step_2.md)
 

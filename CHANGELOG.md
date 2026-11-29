@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OpenSSF Scorecard (`.github/workflows/scorecard.yml`, copied from mcp-coder) runs weekly, on a push to `main` and on branch protection changes; it publishes the score and uploads its SARIF results to code scanning. It is not a required check.
 - `claude.bat` and `claude.sh` warn, without stopping, when the Claude Code they start differs from the version pinned in `package.json`, and name the fix (`claude install <version>`). Claude Code clears the screen as it starts, so the warning stays until a key is pressed or for 5 s. `CLAUDE_EXE` (`claude.bat`) and `CLAUDE_BIN` (`claude.sh`) override the binary, and `tests/launcher.test.ts` runs each platform's launcher with a fake binary: a differing, a matching and a missing version.
 - Dependabot opens a separate PR for `@anthropic-ai/claude-code` and proposes npm updates only after they have been out for 5 days.
 - `npm run check` and CI run `claude plugin validate --strict` and `claude plugin test` on `plugin/` (`npm run plugin:validate`, `npm run plugin:test`) with the pinned Claude Code; a placeholder kit test gives `plugin:test` a test to run.
