@@ -103,7 +103,7 @@ Modified:
 5. `/gate-check` report and `exitCode`.
 6. The `PluginState` contract and the type-level test.
 7. Wiring core in `register.ts`: `loadDeps`, `transact`, `session.end`, the `gate-on` and `gate-status` handlers with their `.catch`, `failureText`, the kit harness and the repo-structure grep checks. The race test and its mirror come first.
-8. Remaining wiring: `session.start`, the `gate-off` and `gate-check` handlers, the harness `seed` option and the other kit tests, plus README and CHANGELOG.
+8. Remaining wiring: `session.start`, the `gate-off` and `gate-check` handlers, the harness `seed` option and call log, and the other kit tests, plus README and CHANGELOG.
 9. The `docs/design.md` updates and the contract findings in `docs/mods-api-notes.md`.
 
 ## Proposed texts for the items "decided test-first"

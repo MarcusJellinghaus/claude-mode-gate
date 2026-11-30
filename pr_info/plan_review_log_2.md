@@ -75,3 +75,20 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_7.md` drops the `seed` text; `step_8.md` adds the `seed` option as a harness extension (WHERE, prompt and a Tests subsection) and re-checks step 7's test 4 once `session.start` is wired; `summary.md` step 8 line names the `seed` option.
 
 **Status**: committed
+
+## Round 5 — 2026-11-30
+
+**Findings**:
+
+- Round 4 changes verified: `seed` appears only in step 8, fits the engine types, and works because tests 2 and 3 are separate kit tests.
+- 1: step 8 tests 3, 5 and 7 assert on `fs.*`, `settings.read`, `session.root` and `command.register` calls (and their order), which step 7's harness does not record.
+- 2: the sign that the kit fired `session.start` by itself ("a `state.set` before the first `$` call") can never occur, since the first `$` call loads the plugins.
+- 3: step 8 test 8 (lazy load must not overwrite) needs the same kit abilities as step 7's race test but had no forced-miss fallback.
+
+**Decisions**: accept all three as plan improvements.
+
+**User decisions**: none.
+
+**Changes**: `step_8.md` adds an ordered call log next to `seed` and points tests 3, 5 and 7 at it, replaces the `session.start` sign with an observable one, and gives test 8 the forced-miss path; `step_7.md` makes the forced-miss option take the competing value as a parameter; `summary.md` step 8 line names the call log.
+
+**Status**: committed
