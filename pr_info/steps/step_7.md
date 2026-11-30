@@ -83,14 +83,14 @@ So no stale copy taken before the reset is written back.
 
 ### `plugin/tests/harness.ts`
 
-One helper wires the test's `on`. It answers `session.root`, `settings.read`, `fs.exists`, `fs.read` and `command.register` (recording each spec), plus `env.get` through `mock.env`, and the `next(e)` bottoms of `session.start` and `session.end`. It records each `state.set` of `gate`, then returns `next(e)`, so the kit still stores the write and tests can see the state. Only the forced-miss fallback answers `{ isSet: false, version }` instead. A `seed` option (a partial `GateState`) lets a test start from keys nothing in this issue writes (`assignments`, `pending`, `seenIds`, `logFailing`): the recorder rewrites the first write of `gate` with `next({ ...e, value: { ...e.value, ...seed } })` and passes every later write through unchanged, so the seed cannot come back after a reset. The engine types allow this ("`value` is a hook's to rewrite"). Step 8 uses it; this step's tests do not. Each answer can be overridden: held, rejecting, left unanswered, or answered per call with different file content. Answers use the `{ value }` wrapper. `$.command.run` passes `origin` and `presentation`, and `session.end` passes `reason`, `sessionId` and `resume`. Step 8 reuses it unchanged where it can.
+One helper wires the test's `on`. It answers `session.root`, `settings.read`, `fs.exists`, `fs.read` and `command.register` (recording each spec), plus `env.get` with its own hook that records each `e.name` and answers `{ value }` from a variables map (not `mock.env`: it registers a plain `env.get` hook, a second one on the test's `on` throws, and it cannot report the names asked for), and the `next(e)` bottoms of `session.start` and `session.end`. It records each `state.set` of `gate`, then returns `next(e)`, so the kit still stores the write and tests can see the state. Only the forced-miss fallback answers `{ isSet: false, version }` instead. A `seed` option (a partial `GateState`) lets a test start from keys nothing in this issue writes (`assignments`, `pending`, `seenIds`, `logFailing`): the recorder rewrites the first write of `gate` with `next({ ...e, value: { ...e.value, ...seed } })` and passes every later write through unchanged, so the seed cannot come back after a reset. The engine types allow this ("`value` is a hook's to rewrite"). Step 8 uses it; this step's tests do not. Each answer can be overridden: held, rejecting, left unanswered, or answered per call with different file content. Answers use the `{ value }` wrapper. `$.command.run` passes `origin` and `presentation`, and `session.end` passes `reason`, `sessionId` and `resume`. Step 8 reuses it unchanged where it can.
 
 ### `plugin/tests/gate.test.ts`, in this order
 
 1. **The race test and its mirror** (see ALGORITHM). These are the first wiring tests. The fallback, used only if the kit cannot hold an `fs.read` or run two `$.command.run` calls at once, is a forced-miss test: a `state.set` hook lets a competing write through `next` on the first call and answers `{ isSet: false, version }` for ours, and the test checks that `update` retries on the fresh value and converges.
 2. **Command output:** `/gate-on git-write` returns the `commands.ts` message as `{ text }`, and the recorded state holds the new `active`.
 3. **`.catch` for `gate-on` and `gate-status`:** leave `session.root` unanswered. Each handler returns its failure `{ text }`, and `active` and `config` are unchanged.
-4. **Unset `headless` reads as false:** with no `session.start` run, `/gate-on git-write` with origin `{ kind: "sdk" }` switches `git-write` on (the recorded state holds it in `active`). Step 2's pure `mayToggle` rows stay as they are.
+4. **Unset `headless` reads as false:** with no `session.start` run, `/gate-on git-write` with origin `{ kind: "sdk" }` switches `git-write` on (the recorded state holds it in `active`). Step 2's pure `mayToggle` rows stay as they are. If the kit fires `session.start` by itself, test this case on the pure level instead (`gateOn(withConfig(undefined, cfg), "git-write", "sdk")` switches it on) and note it in the test; owner decision A stays for the normal path.
 
 ### `tests/repo-structure.test.ts`
 
@@ -109,7 +109,7 @@ Each check below that fails means: write one line to `pr_info/.blocked.txt` nami
 - `update` converges in the race test (or in the forced-miss fallback). Never replace it with a hand-written `set(…, { ifVersion })` loop.
 - The forced-miss fallback can be set up when the race cannot. If neither can, the issue asks for a live check under After merge.
 - The kit passes the given `origin` through `$.command.run`. If every kit `/gate-on` is refused, the kit is ignoring it.
-- The kit raises `command.run` for a command that no `session.start` registered. If it does not, move the command registration of step 8's `session.start` into this step.
+- The kit raises `command.run` for a command that no `session.start` registered. If it does not, write one line to `pr_info/.blocked.txt` naming it, and stop (the harness answers `command.register`, so moving the registration here would not change what the kit raises).
 
 ## Checks
 

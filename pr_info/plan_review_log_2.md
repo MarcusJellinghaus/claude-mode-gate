@@ -41,3 +41,21 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_9.md` items 1 and 2 (exact spans, `root()` replaces the `cwd()` sentence); `step_7.md` harness `seed` option (first write of `gate` only); `step_8.md` tests 2 and 3 seed and assert those keys, with a fallback to step 1's pure rows.
 
 **Status**: committed
+
+## Round 3 — 2026-11-30
+
+**Findings**:
+
+- Round 2 changes verified: the `seed` rewrite fits the engine's `state.set` hook types (the value is a hook's to rewrite), and step 9 items 1 and 2 no longer overlap.
+- 1: step 8 test 7 must check the five `env.get` names, but `mock.env` cannot report them and a second plain `env.get` hook throws.
+- 2: step 8 test 3 seeds only the first write, so a second `session.end` in the same test starts from a reset state; "empties `active`" was vacuous too.
+- 3: step 7's fallback (move the registration) cannot help, because the harness, not the kit, answers `command.register`.
+- 4: step 7 test 4 lacked the issue's fallback for a kit that fires `session.start` by itself.
+
+**Decisions**: accept all four as plan improvements. For step 8 test 1 the engineer pointed the pure fallback at step 1's `start` rows (it checks the initial state), not at `gateOn`; accepted.
+
+**User decisions**: none.
+
+**Changes**: `step_7.md` harness answers `env.get` with its own recording hook, test 4 fallback, the `command.run` precondition now blocks; `step_8.md` test 1 fallback, test 3 split per reason with a profile switched on first, test 7 asserts the recorded names.
+
+**Status**: committed
