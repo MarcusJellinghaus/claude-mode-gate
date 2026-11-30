@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+pr_info/steps/step_6.md:57 — low — `versionPasses(found)` runs outside the try/catch. If another plugin answers `$.session.version()` with `null` or something that is not an object, `found.base` throws before the warning and before the `$.command.register` loop. The hook's `.catch` then writes the state without registering any command and without a warning. Fix: treat any answer that is not an object as `undefined` inside the first try, or run the classification inside it.
+pr_info/steps/step_6.md:90 — low — The new design.md Security model row says "CI's floor job (Step 7) proves the floor". That job does not exist until Step 7's commit, and "Step 7" is a plan reference that should not reach the permanent docs. Fix: add that clause in Step 7, which already edits design.md, and drop the step reference.
+pr_info/steps/step_6.md:70 — low — The passing-version kit test checks that `h.uiLogs` is empty right after `session.start` resolves. Because `$.ui.log` returns no promise, a wrongly logged warning may be recorded only after that check, so this negative test can pass when it should fail. Fix: assert the empty log after one more awaited round trip, such as a later `$.command.run`, or note that the classifier's table is the real guard for that case.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 57), classify the version inside the first try. Treat any `$.session.version()` answer that is not an object, including `null`, as `undefined` before `versionPasses` reads `found.base`. That way a bad answer still logs the warning and still runs the `$.command.register` loop.
+- In pr_info/steps/step_6.md (around line 90), remove the clause "CI's floor job (Step 7) proves the floor" from the design.md Security model row. Instead, have Step 7, which already edits design.md, add a clause saying CI's floor job proves the floor, with no reference to a plan step.
+- In pr_info/steps/step_6.md (around line 70), change the passing-version kit test so it checks that `h.uiLogs` is empty only after one more awaited round trip (for example a later `$.command.run`), not right after `session.start` resolves.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
