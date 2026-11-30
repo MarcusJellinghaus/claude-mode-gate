@@ -39,3 +39,17 @@ applied
 applied, not verified. I removed the null/non-object check at plugin/hooks/register.ts:90-94. A one-line comment now says a null answer throws in versionPasses and lands in the existing catch. I kept the versionAnswer option and the null/42 tests. Bash is disabled here, so I could not run npm run plugin:test and can't confirm they pass. Reasoning through the code, both should still pass: null throws inside the try, and 42 fails the check, so both give the "unknown" warning and versionOk: false.
 applied, not verified. In plugin/tests/harness.ts:39 the option is now version?: … | "unanswered", the check at line 123 matches, and plugin/tests/gate.test.ts:246 passes version: "unanswered". No other code used version: null.
 applied, not verified. claude.bat:14-25 and claude.sh:13-23 now check for node first. If it is missing, they print WARNING: Node.js not found, so the Claude Code version is not checked. mode-gate needs Claude Code <range from plugin.json>. Fix: install Node.js and put it on PATH. and pause as before. The range is read from plugin.json with findstr (cmd) and sed (sh), since node can't be used. I also updated the CHANGELOG launcher entry. Nothing is formatted, checked or committed: Bash is disabled, so npm run format and npm run check must run before the commit.
+
+## Round 3 — 2026-11-30
+
+**Findings**:
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
