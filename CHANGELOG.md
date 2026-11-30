@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- `npm run lint:fast` runs oxlint (default rules, any warning fails) in milliseconds, before ESLint in `npm run check`, in CI (not a required check) and in the skills and agents that run lint.
+- `typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s time limit that kills the tool and its children and fails with exit 124, and the full output of every run in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log`, which a failure names. A hung gate no longer stalls `npm run check`, an agent or CI.
+- `npm run lint:fast` runs oxlint (its correctness rules, set in `.oxlintrc.json`; any finding fails) in milliseconds, before ESLint in `npm run check`, in CI (not a required check) and in the skills and agents that run lint.
 - `@typescript-eslint/no-misused-promises` no longer checks hook callbacks passed as arguments in `plugin/hooks/register.ts`: checking them against the overloads of `on(...)` made ESLint run without end.
 - [docs/repo-settings.md](docs/repo-settings.md) records the live repo settings as read back in #13: the `main` ruleset with its 16 required checks, CodeQL default setup, the security and merge settings, what is not set, and the known limits. The design.md open item on repo setup is closed.
 - OpenSSF Scorecard (`.github/workflows/scorecard.yml`, copied from mcp-coder) runs weekly, on a push to `main` and on branch protection changes; it publishes the score and uploads its SARIF results to code scanning. It is not a required check.

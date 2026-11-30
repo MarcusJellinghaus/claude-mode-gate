@@ -10,9 +10,9 @@
   },
   "scripts": {
     "types:lay": "node scripts/lay-types.mjs --force",
-    "typecheck": "node scripts/lay-types.mjs && tsc --noEmit",
-    "lint:fast": "oxlint --deny-warnings",
-    "lint": "eslint . --max-warnings 0",
+    "typecheck": "node scripts/lay-types.mjs && node scripts/run-tool.mjs tsc -- tsc --noEmit",
+    "lint:fast": "node scripts/run-tool.mjs oxlint -- oxlint --deny-warnings",
+    "lint": "node scripts/run-tool.mjs eslint -- eslint . --max-warnings 0",
     "format:check": "prettier --check .",
     "format": "prettier --write --list-different .",
     "test": "vitest run",

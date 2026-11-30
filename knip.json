@@ -14,6 +14,6 @@
     "tests/**/*.ts",
     "scripts/**/*.mjs"
   ],
-  "ignoreDependencies": ["claude-code"],
+  "ignoreDependencies": ["claude-code", "oxlint"],
   "ignoreUnresolved": ["claude-code", "claude-code-tools", "claude-code-mcp"]
 }
