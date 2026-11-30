@@ -104,7 +104,7 @@ Modified:
 6. The `PluginState` contract and the type-level test.
 7. Wiring core in `register.ts`: `loadDeps`, `transact`, `session.end`, the `gate-on` and `gate-status` handlers with their `.catch`, `failureText`, and the kit harness. The race test and its mirror come first.
 8. Remaining wiring: `session.start`, the `gate-off` and `gate-check` handlers, the other kit tests, the repo-structure grep checks, the knip cleanup, plus README and CHANGELOG.
-9. The `docs/design.md` updates.
+9. The `docs/design.md` updates and the contract findings in `docs/mods-api-notes.md`.
 
 ## Proposed texts for the items "decided test-first"
 

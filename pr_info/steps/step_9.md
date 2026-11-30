@@ -1,8 +1,8 @@
-# Step 9: docs/design.md updates
+# Step 9: docs/design.md and docs/mods-api-notes.md updates
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_9.md`). This step only changes docs and has no tests of its own: `npm run docs:lint` and `npm run check:docs` are its gates. Edit `docs/design.md` with `edit_file`, one change at a time. Keep each change short and in the file's style, and do not restate what the code says. Run `npm run format` and `npm run check`. Commit once with `git_commit` and `paths`, using `docs(design): state the update rule, origin allowlist, contract copy and known limits of the gate state`.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_9.md`). This step only changes docs and has no tests of its own: `npm run docs:lint` and `npm run check:docs` are its gates. Edit `docs/design.md` and `docs/mods-api-notes.md` with `edit_file`, one change at a time. Keep each change short and in the file's style, and do not restate what the code says. Run `npm run format` and `npm run check`. Commit once with `git_commit` and `paths`, using `docs(design): state the update rule, origin allowlist, contract copy and known limits of the gate state`.
 
 ## WHERE
 

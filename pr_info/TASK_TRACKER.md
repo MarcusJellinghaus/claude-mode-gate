@@ -87,7 +87,7 @@ See [step_8.md](./steps/step_8.md)
 - [ ] Quality checks — fix all issues
 - [ ] Commit message prepared
 
-### Step 9: docs/design.md updates
+### Step 9: docs/design.md and docs/mods-api-notes.md updates
 
 See [step_9.md](./steps/step_9.md)
 
