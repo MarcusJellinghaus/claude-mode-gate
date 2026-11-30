@@ -35,8 +35,8 @@ export interface HarnessOptions {
   competing?: GateState;
   // Merged into the first write of `gate` only, so a reset cannot bring it back.
   seed?: Partial<GateState>;
-  // The answer to $.session.version(); null leaves it unanswered, so the call rejects.
-  version?: { version: string; base?: string } | null;
+  // The answer to $.session.version(); "unanswered" leaves it to the kit, so the call rejects.
+  version?: { version: string; base?: string } | "unanswered";
   // Answers $.session.version() with this value instead of `version`, as another plugin could.
   versionAnswer?: null | number | string;
 }
@@ -120,7 +120,7 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     // Not the declared shape on purpose: checkVersion must treat it as no version.
     const value = versionAnswer as unknown as { version: string };
     on("session.version", () => ({ value }));
-  } else if (version !== null) on("session.version", () => ({ value: version }));
+  } else if (version !== "unanswered") on("session.version", () => ({ value: version }));
   on("ui.log", (_$, e) => {
     h.uiLogs.push(e.text);
     wake();

@@ -86,12 +86,8 @@ async function checkVersion($: EngineInterface): Promise<boolean> {
   try {
     // The engine requires `$` calls spelled in full, so no optional call: a build without
     // $.session.version throws synchronously here, inside the try.
-    const answer: unknown = await $.session.version();
-    // Another plugin may answer with null or a non-object: no version, so the warning and the start still run.
-    found =
-      typeof answer === "object" && answer !== null
-        ? (answer as { version: string; base?: string })
-        : undefined;
+    found = await $.session.version();
+    // A null answer from another plugin throws in versionPasses and lands in the catch below.
     ok = versionPasses(found);
   } catch {
     found = undefined;

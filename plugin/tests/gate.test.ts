@@ -243,7 +243,7 @@ test("a version below the floor warns, stores versionOk false and still starts",
 });
 
 test("a rejected version call warns with unknown and stores versionOk false", async ($, on) => {
-  const h = harness(on, { version: null });
+  const h = harness(on, { version: "unanswered" });
   await $.session.start(begin());
   expect(await h.loggedAt(0)).toContain("unknown");
   expect(h.gate()?.versionOk).toBe(false);

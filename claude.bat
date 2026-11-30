@@ -11,13 +11,25 @@ REM CLAUDE_EXE from the environment overrides the default (tests use a fake bina
 if not defined CLAUDE_EXE set "CLAUDE_EXE=C:\Users\%USERNAME%\.local\bin\claude.exe"
 set "CLAUDE_HAVE="
 for /f "tokens=1" %%v in ('"!CLAUDE_EXE!" --version 2^>nul') do set "CLAUDE_HAVE=%%v"
-REM Exit 0 means no pause; any other code pauses, a missing node (9009) included.
+where node >nul 2>&1
+if errorlevel 1 goto :no_node
+REM Exit 0 means no pause; any other code pauses.
 node scripts\claude-version.mjs "!CLAUDE_HAVE!"
+if "!errorlevel!"=="0" goto :version_checked
+goto :version_pause
+
+:no_node
+REM Without node the floor comes from plugin.json's engines line: its sixth "-separated token.
+set "CLAUDE_FLOOR=the floor in plugin.json"
+for /f tokens^=6^ delims^=^" %%f in ('findstr /c:"claude-code" plugin\.claude-plugin\plugin.json 2^>nul') do set "CLAUDE_FLOOR=%%f"
+echo WARNING: Node.js not found, so the Claude Code version is not checked. mode-gate needs Claude Code !CLAUDE_FLOOR!. Fix: install Node.js and put it on PATH.
+
+:version_pause
 REM Claude Code clears the screen as it starts: hold the warning for a key or 5 s.
-if not "!errorlevel!"=="0" (
-    echo Press a key to continue ^(continuing in 5 s^).
-    timeout /t 5 >nul 2>&1
-)
+echo Press a key to continue ^(continuing in 5 s^).
+timeout /t 5 >nul 2>&1
+
+:version_checked
 
 REM === Step 1: Tool env discovery ===
 set "TOOL_VENV_SCRIPTS="
