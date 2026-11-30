@@ -5,7 +5,12 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["plugin/hooks/policy.ts", "plugin/hooks/config.ts", "plugin/hooks/commands.ts"],
+      include: [
+        "plugin/hooks/policy.ts",
+        "plugin/hooks/config.ts",
+        "plugin/hooks/commands.ts",
+        "plugin/hooks/engine-version.ts",
+      ],
       reporter: ["text", "lcov"],
       // The policy and the config parser are the security boundary: each file must reach the bar on its own.
       thresholds: { lines: 95, functions: 95, branches: 95, statements: 95, perFile: true },

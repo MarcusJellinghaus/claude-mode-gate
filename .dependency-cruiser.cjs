@@ -9,6 +9,13 @@ module.exports = {
       to: {},
     },
     {
+      name: "engine-version-is-pure",
+      comment: "engine-version.ts is the pure Claude Code version check: it may import nothing.",
+      severity: "error",
+      from: { path: "^plugin/hooks/engine-version\\.ts$" },
+      to: {},
+    },
+    {
       name: "no-import-of-register",
       comment: "register.ts is the wiring entry point. Nothing may import it, not even tests.",
       severity: "error",
