@@ -101,8 +101,19 @@ describe("GATES", () => {
 
   it("are all npm scripts, and `npm run check` runs them through check.mjs", () => {
     expect(scripts["check"]).toBe("node scripts/check.mjs");
-    expect(scripts["lint"]).toBe("eslint . --max-warnings 0");
+    expect(scripts["lint"]).toBe("node scripts/run-tool.mjs eslint -- eslint . --max-warnings 0");
     for (const gate of GATES) expect(Object.keys(scripts)).toContain(gate);
+  });
+
+  it("run oxlint as a fast first pass directly before ESLint", () => {
+    expect(scripts["lint:fast"]).toBe("node scripts/run-tool.mjs oxlint -- oxlint --deny-warnings");
+    expect(GATES.indexOf("lint:fast")).toBe(GATES.indexOf("lint") - 1);
+  });
+
+  it("type-check through run-tool.mjs after laying the engine types", () => {
+    expect(scripts["typecheck"]).toBe(
+      "node scripts/lay-types.mjs && node scripts/run-tool.mjs tsc -- tsc --noEmit",
+    );
   });
 
   it("run claude plugin validate and test on plugin/ with the pinned Claude Code", () => {

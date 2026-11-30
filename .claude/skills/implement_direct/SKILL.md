@@ -8,6 +8,7 @@ allowed-tools:
   - mcp__mcp-workspace__github_issue_set_status
   - mcp__mcp-workspace__read_file
   - "Bash(npm run format)"
+  - "Bash(npm run lint:fast)"
   - "Bash(npm run lint)"
   - "Bash(npm run test)"
   - "Bash(npm run typecheck)"
@@ -52,7 +53,7 @@ If no issue number is provided:
 
 5. **Run quality checks**
    - `npm run typecheck` — fix all issues
-   - `npm run lint` — fix all issues
+   - `npm run lint:fast`, then `npm run lint` — fix all issues
    - `npm run test` — fix all failures
 
 6. **Format code**

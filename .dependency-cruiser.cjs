@@ -54,6 +54,19 @@ module.exports = {
       from: { path: "^plugin/hooks/config\\.ts$" },
       to: { pathNot: "^plugin/hooks/(builtin-profiles|policy)\\.ts$" },
     },
+    {
+      name: "commands-imports-only-policy-and-config",
+      comment: "commands.ts is pure: it may import only types from policy.ts and config.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/commands\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(policy|config)\\.ts$" },
+    },
+    {
+      name: "commands-imports-only-types",
+      severity: "error",
+      from: { path: "^plugin/hooks/commands\\.ts$" },
+      to: { dependencyTypesNot: ["type-only"] },
+    },
   ],
   options: {
     tsConfig: { fileName: "tsconfig.json" },

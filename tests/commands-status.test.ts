@@ -1,0 +1,163 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { statusText, withConfig } from "../plugin/hooks/commands";
+import type { GateState } from "../plugin/hooks/commands";
+import type { Issue, LoadResult } from "../plugin/hooks/config";
+import { failedResult, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+
+const PATH = "/home/me/.config/mode-gate/config.json";
+const BASELINE = "Baseline: 3 allow, 1 ask, 1 deny rules";
+const LOADED = `Config: ${PATH} (loaded)`;
+const NO_WARNINGS = "Warnings: none";
+
+const config = okResult({
+  profiles: {
+    "git-write": gitWrite,
+    review: { ...gitWrite, name: "review", description: "Review only" },
+  },
+});
+
+const status = (
+  active: string[] = [],
+  result: LoadResult = config,
+  extra: Partial<GateState> = {},
+): string => statusText(withConfig({ active, started: true, ...extra }, result));
+
+const text = (...parts: string[]): string => parts.join("\n");
+
+const broken: Issue = { severity: "error", source: "user", path: "", message: "invalid JSON" };
+const badRule: Issue = {
+  severity: "error",
+  source: "user",
+  path: "profiles.x.allow[0]",
+  message: "unknown tool",
+};
+
+describe("statusText: active profiles", () => {
+  it("prints the pinned /gate-status output", () => {
+    const pinned = readFileSync("tests/fixtures/readme-gate-status.txt", "utf8");
+    expect(status(["git-write"], okResult())).toBe(pinned);
+  });
+
+  it("lists several active profiles in switch-on order", () => {
+    expect(status(["review", "git-write"])).toBe(
+      text(
+        BASELINE,
+        "Active profiles: review (Review only), git-write (Commit and push with git)",
+        LOADED,
+        NO_WARNINGS,
+      ),
+    );
+  });
+
+  it("says none when nothing is active", () => {
+    expect(status()).toBe(text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS));
+  });
+
+  it.each(["old", "constructor", "__proto__"])("shows %s as not defined", (name) => {
+    expect(status([name])).toBe(
+      text(BASELINE, `Active profiles: ${name} (not defined)`, LOADED, NO_WARNINGS),
+    );
+  });
+});
+
+describe("statusText: config state", () => {
+  it("shows a failed config with its errors", () => {
+    const failed = failedResult({ errors: [broken, badRule], configPath: PATH });
+    expect(status(["git-write"], failed)).toBe(
+      text(
+        "Baseline: empty (config failed)",
+        "Active profiles: git-write (not defined)",
+        `Config: ${PATH} (failed)`,
+        "Error: user: invalid JSON",
+        "Error: user profiles.x.allow[0]: unknown tool",
+        NO_WARNINGS,
+      ),
+    );
+  });
+
+  it("shows an unknown path when the failed config has none", () => {
+    const failed = failedResult({ errors: [broken] });
+    expect(status([], failed)).toBe(
+      text(
+        "Baseline: empty (config failed)",
+        "Active profiles: none",
+        "Config: unknown path (failed)",
+        "Error: user: invalid JSON",
+        NO_WARNINGS,
+      ),
+    );
+  });
+
+  it("shows a config that is not set up", () => {
+    expect(status([], notSetUpResult())).toBe(
+      text(
+        "Baseline: none (not set up — run /gate-setup)",
+        "Active profiles: none",
+        `Config: ${PATH} (not set up — run /gate-setup)`,
+        NO_WARNINGS,
+      ),
+    );
+  });
+});
+
+describe("statusText: warnings", () => {
+  const rows: [string, Issue, string][] = [
+    [
+      "a warning with a path",
+      { severity: "warning", source: "project", path: "profiles.x", message: "is a proposal" },
+      "Warning: project profiles.x: is a proposal",
+    ],
+    [
+      "a file-level warning",
+      { severity: "warning", source: "user", path: "", message: "file has a BOM" },
+      "Warning: user: file has a BOM",
+    ],
+    [
+      "an unknown MODE_GATE_PROFILES name",
+      {
+        severity: "warning",
+        source: "env",
+        path: "env.MODE_GATE_PROFILES",
+        message: "unknown profile `nope`",
+      },
+      "Warning: env env.MODE_GATE_PROFILES: unknown profile `nope`",
+    ],
+  ];
+
+  it.each(rows)("renders %s", (_name, issue, expected) => {
+    expect(status([], okResult({ warnings: [issue] }))).toBe(
+      text(BASELINE, "Active profiles: none", LOADED, expected),
+    );
+  });
+
+  it("lists warnings after the errors of a failed config", () => {
+    const warning = rows[0]?.[1];
+    if (warning === undefined) throw new Error("missing row");
+    const failed = failedResult({ errors: [broken], warnings: [warning], configPath: PATH });
+    expect(status([], failed)).toBe(
+      text(
+        "Baseline: empty (config failed)",
+        "Active profiles: none",
+        `Config: ${PATH} (failed)`,
+        "Error: user: invalid JSON",
+        "Warning: project profiles.x: is a proposal",
+      ),
+    );
+  });
+});
+
+describe("statusText: the log flag", () => {
+  it("adds log: failing as the last line", () => {
+    expect(status([], config, { logFailing: true })).toBe(
+      text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS, "log: failing"),
+    );
+  });
+
+  it.each([false, undefined])("adds nothing for logFailing %s", (logFailing) => {
+    const extra = logFailing === undefined ? {} : { logFailing };
+    expect(status([], config, extra)).toBe(
+      text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS),
+    );
+  });
+});

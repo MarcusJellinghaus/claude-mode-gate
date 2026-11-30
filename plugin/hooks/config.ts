@@ -66,7 +66,7 @@ export function parseRule(raw: string): ParsedRule {
 
 type Severity = "error" | "warning";
 type Source = "builtin" | "user" | "project" | "env";
-interface Issue {
+export interface Issue {
   severity: Severity;
   source: Source;
   path: string;
@@ -593,7 +593,7 @@ export interface LoadDeps {
 }
 
 // Plain JSON throughout: the result is stored in `$.state`.
-type LoadResult =
+export type LoadResult =
   | {
       ok: true;
       setUp: true;

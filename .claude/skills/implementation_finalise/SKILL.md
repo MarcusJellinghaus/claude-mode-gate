@@ -39,7 +39,7 @@ If the task contains "commit message" (case-insensitive):
 If any code changes were made during this process:
 
 - Run `npm run typecheck` (fix all type errors)
-- Run `npm run lint` (fix all errors)
+- Run `npm run lint:fast`, then `npm run lint` (fix all errors)
 - Run `npm run test` (fix all failures)
 - Run `npm run check` once at the end — the full gate must pass
 

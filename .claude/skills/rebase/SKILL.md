@@ -16,6 +16,7 @@ allowed-tools:
   - "Bash(git push --force-with-lease *)"
   - "Bash(npm run format)"
   - mcp__mcp-workspace__get_base_branch
+  - "Bash(npm run lint:fast)"
   - "Bash(npm run lint)"
   - "Bash(npm run test)"
   - "Bash(npm run typecheck)"
@@ -72,7 +73,7 @@ If the base branch is not `main` or `master`, ask the user to confirm before pro
    - Verify no conflict markers remain
    - `git add <file>`
    - `git rebase --continue`
-5. Run code checks: `npm run test`, `npm run lint`, `npm run typecheck`
+5. Run code checks: `npm run test`, `npm run lint:fast`, `npm run lint`, `npm run typecheck`
 6. Fix any issues from merge
 7. Report summary
 8. Repeat the Branch Moved Check against the same `PRE_SHA`. If it stops: do not push, and print `git reset --hard <PRE_SHA>` for the human to run.

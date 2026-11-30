@@ -2,5 +2,6 @@
   "name": "mode-gate",
   "version": "0.0.0",
   "author": { "name": "Marcus Jellinghaus" },
+  "types": "./types/index.d.ts",
   "description": "A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest."
 }

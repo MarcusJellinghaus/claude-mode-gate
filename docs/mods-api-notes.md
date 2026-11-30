@@ -213,7 +213,7 @@ module did not load, so a launcher check is the only reliable signal).
   object narrowing on event keys (`{ tool: 'Bash' }`, `{ command: 'quote' }`).
   A repeat registration of the same pattern and matcher throws.
 
-### 10. The engine provides the API types; a mod needs only its own `PluginState` contract - CONFIRMED (conditional)
+### 10. The engine provides the API types; a mod needs only its own `PluginState` contract - CONFIRMED (contract must be self-contained)
 
 The engine writes `claude-code` types; "there is no command to run". A mod "that
 keeps values in `$.state` has a fourth file, `types/index.d.ts`: its type
@@ -224,6 +224,20 @@ value types from `'../types'`". Without `$.state` use no contract file is needed
 (line 7729). The `$.state` `plugin` and `key` must be literals in source, and
 only the owning plugin writes a value. Note `types/index.d.ts` is also the
 contract for a noun a plugin adds to `$` in `engine.create`.
+
+The probes of 2026-11-30 (#6, decision 6) found:
+
+- `claude plugin validate` refuses a `$.state` key that no valid contract
+  declares ("is not declared"); a `PluginState` augmentation in a `.ts` file
+  does not count. It reads `./types/index.d.ts` even when `plugin.json` has no
+  `types` entry, and refuses `export {};`.
+- With `skipLibCheck: true` the contract is not checked: an unresolved name in
+  it silently becomes `any`. With `skipLibCheck: false` the engine's types clash
+  with `@types/node` (TS2403 on `URL`, `crypto`, `TextEncoder` and others), so
+  it cannot be turned off.
+- So this repo keeps its value types in checked `.ts` files, and the contract
+  holds a copy, guarded by an `expectTypeOf` equality test, instead of
+  importing from `'../types'`.
 
 ### 11. `$.fs.stat(path, {resolve: true})` returns `realPath` - CONFIRMED
 

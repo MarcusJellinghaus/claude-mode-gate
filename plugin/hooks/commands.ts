@@ -1,0 +1,285 @@
+import type { Issue, LoadResult } from "./config";
+import type { Profile } from "./policy";
+
+// Pure: no `$`, no I/O. The shape of `$.state` key `gate`, plain JSON, written only through `update`.
+export interface GateState {
+  config?: LoadResult;
+  active: string[];
+  started: boolean;
+  headless?: boolean;
+  logFailing?: boolean;
+  seenIds?: string[];
+  assignments?: Record<string, unknown>;
+  pending?: Record<string, unknown>;
+}
+
+type LoadedGate = GateState & { config: LoadResult };
+
+const initial = (): GateState => ({ active: [], started: false });
+
+// One function for every session.start path: a full start, a hot reload and a rejected load.
+// A hot reload keeps the session's state and its config; only headless follows the new start.
+export function start(
+  gate: GateState | undefined,
+  config: LoadResult | undefined,
+  headless: boolean,
+): GateState {
+  const base = gate ?? initial();
+  if (base.started || config === undefined) return { ...base, headless };
+  return { ...base, config, active: [], started: true, headless };
+}
+
+// Built from a whitelist, so a key added to GateState is dropped on reset unless kept here.
+export function reset(gate: GateState | undefined): GateState {
+  const kept: GateState = { active: [], started: true };
+  if (gate?.logFailing !== undefined) kept.logFailing = gate.logFailing;
+  if (gate?.headless !== undefined) kept.headless = gate.headless;
+  return kept;
+}
+
+const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;
+
+// The lazy load: a stored config wins, so config edits apply only after a reset.
+// A loaded gate comes back as the same object, so the writer can tell nothing changed.
+export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
+  if (isLoaded(gate)) return gate;
+  return { ...(gate ?? initial()), config };
+}
+
+// The one reader of the loader's not-set-up signal.
+export function notSetUp(result: LoadResult): boolean {
+  return result.ok && !result.setUp;
+}
+
+export interface Outcome {
+  gate: GateState;
+  message: string;
+}
+
+// What a command's .catch shows: the handler failed before or during its one write.
+export function failureText(command: string): string {
+  return `mode-gate: /${command} failed, nothing changed.`;
+}
+
+// `all` is /gate-off's keyword and `baseline` a top-level key; neither can name a profile.
+const RESERVED: readonly string[] = ["all", "baseline"];
+const NOT_SET_UP = "Not set up: run /gate-setup";
+
+export function parseNames(args: string): string[] {
+  return [...new Set(args.split(/\s+/).filter((name) => name !== ""))];
+}
+
+// An allowlist: an origin not known today is refused. A headless sdk run keeps its starting profiles.
+export function mayToggle(kind: string, headless: boolean | undefined): boolean {
+  return kind === "composer" || kind === "bridge" || (kind === "sdk" && headless !== true);
+}
+
+function refusal(command: string, kind: string, headless: boolean | undefined): string {
+  const origin = kind === "sdk" && headless === true ? "headless run" : `origin ${kind}`;
+  return `Not switched: /${command} works only from the prompt (${origin}). Nothing changed.`;
+}
+
+// Own keys only, so `constructor` or `__proto__` never resolve through the prototype chain.
+function findProfile(profiles: Record<string, Profile>, name: string): Profile | undefined {
+  // eslint-disable-next-line security/detect-object-injection -- guarded by Object.hasOwn
+  return Object.hasOwn(profiles, name) ? profiles[name] : undefined;
+}
+
+function line(label: string, names: readonly string[]): string | undefined {
+  return names.length === 0 ? undefined : `${label}: ${names.join(", ")}`;
+}
+
+function lines(...parts: (string | undefined)[]): string {
+  return parts.filter((part) => part !== undefined).join("\n");
+}
+
+const namesOrNone = (names: readonly string[]): string =>
+  names.length === 0 ? "none" : names.join(", ");
+
+function summary(p: Profile): string[] {
+  const raws = (list: Profile["allow"]) => list.map((r) => r.raw);
+  const parts = [
+    line(`${p.name} allows`, raws(p.allow)),
+    line(`${p.name} asks`, raws(p.ask)),
+    line(`${p.name} denies`, raws(p.deny)),
+  ].filter((part) => part !== undefined);
+  return parts.length === 0 ? [`${p.name} adds no rules`] : parts;
+}
+
+function classify(
+  names: readonly string[],
+  profiles: Record<string, Profile>,
+): { found: Profile[]; unknown: string[]; reserved: string[] } {
+  const found: Profile[] = [];
+  const unknown: string[] = [];
+  const reserved: string[] = [];
+  for (const name of names) {
+    const profile = findProfile(profiles, name);
+    if (RESERVED.includes(name)) reserved.push(name);
+    else if (profile) found.push(profile);
+    else unknown.push(name);
+  }
+  return { found, unknown, reserved };
+}
+
+function proposalNote(names: readonly string[]): string | undefined {
+  if (names.length === 0) return undefined;
+  return `${names.join(", ")}: project profiles in .mode-gate.json are proposals; copy them into your user config to use them.`;
+}
+
+function gateOnText(
+  gate: GateState,
+  args: string,
+  config: Extract<LoadResult, { ok: true }>["config"],
+): Outcome {
+  const { profiles, proposals } = config;
+  const available = `Available: ${namesOrNone(Object.keys(profiles))}`;
+  const names = parseNames(args);
+  if (names.length === 0)
+    return { gate, message: lines("Usage: /gate-on <profile>...", available) };
+  const { found, unknown, reserved } = classify(names, profiles);
+  if (unknown.length > 0 || reserved.length > 0) {
+    const proposed = unknown.filter((name) => Object.hasOwn(proposals, name));
+    const message = lines(
+      line("Unknown", unknown),
+      line("Reserved", reserved),
+      available,
+      proposalNote(proposed),
+      "Nothing switched on.",
+    );
+    return { gate, message };
+  }
+  const added = found.filter((p) => !gate.active.includes(p.name));
+  const already = found.filter((p) => gate.active.includes(p.name)).map((p) => p.name);
+  const active = [...gate.active, ...added.map((p) => p.name)];
+  const message = lines(
+    line(
+      "Switched on",
+      added.map((p) => p.name),
+    ),
+    ...added.flatMap(summary),
+    line("Already active", already),
+    line("Active", active),
+  );
+  return { gate: { ...gate, active }, message };
+}
+
+// All-or-nothing: any bad name leaves `active` as it was.
+export function gateOn(gate: LoadedGate, args: string, kind: string): Outcome {
+  if (!mayToggle(kind, gate.headless))
+    return { gate, message: refusal("gate-on", kind, gate.headless) };
+  const result = gate.config;
+  if (notSetUp(result)) return { gate, message: NOT_SET_UP };
+  if (!result.ok)
+    return { gate, message: "Config failed to load, nothing switched on. Run /gate-check." };
+  return gateOnText(gate, args, result.config);
+}
+
+const OFF_USAGE = "Usage: /gate-off <profile>... | all";
+
+const activeLine = (active: readonly string[]): string => `Active: ${namesOrNone(active)}`;
+
+function allOff(gate: LoadedGate): Outcome {
+  const was = line("Switched off", gate.active) ?? "Nothing was active";
+  return { gate: { ...gate, active: [] }, message: lines(was, activeLine([])) };
+}
+
+// A name in `active` is always known, so a profile dropped from the config can still be switched off.
+function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
+  const { active, config } = gate;
+  const profiles = config.ok ? config.config.profiles : {};
+  const unknown = names.filter((n) => !active.includes(n) && !findProfile(profiles, n));
+  if (unknown.length > 0) {
+    const message = lines(line("Unknown", unknown), activeLine(active), "Nothing switched off.");
+    return { gate, message };
+  }
+  const off = names.filter((n) => active.includes(n));
+  const rest = active.filter((n) => !off.includes(n));
+  const message = lines(
+    line("Switched off", off),
+    line(
+      "Not active",
+      names.filter((n) => !active.includes(n)),
+    ),
+    activeLine(rest),
+  );
+  return { gate: { ...gate, active: rest }, message };
+}
+
+// All-or-nothing like gateOn; it changes only `active`.
+export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
+  if (!mayToggle(kind, gate.headless))
+    return { gate, message: refusal("gate-off", kind, gate.headless) };
+  if (notSetUp(gate.config) && gate.active.length === 0)
+    return { gate, message: "Nothing is active (not set up — run /gate-setup)" };
+  const names = parseNames(args);
+  const usage = { gate, message: lines(OFF_USAGE, activeLine(gate.active)) };
+  if (names.length === 0) return usage;
+  if (names.includes("all")) return names.length === 1 ? allOff(gate) : usage;
+  return gateOffText(gate, names);
+}
+
+function issueLine(label: "Error" | "Warning", issue: Issue): string {
+  const where = issue.path === "" ? issue.source : `${issue.source} ${issue.path}`;
+  return `${label}: ${where}: ${issue.message}`;
+}
+
+function baselineLine(result: LoadResult): string {
+  if (notSetUp(result)) return "Baseline: none (not set up — run /gate-setup)";
+  if (!result.ok) return "Baseline: empty (config failed)";
+  const { allow, ask, deny } = result.config.baseline;
+  return `Baseline: ${String(allow.length)} allow, ${String(ask.length)} ask, ${String(deny.length)} deny rules`;
+}
+
+function activeProfiles(gate: LoadedGate): string {
+  const profiles = gate.config.ok ? gate.config.config.profiles : {};
+  const describe = (name: string): string =>
+    `${name} (${findProfile(profiles, name)?.description ?? "not defined"})`;
+  return `Active profiles: ${namesOrNone(gate.active.map(describe))}`;
+}
+
+function configState(result: LoadResult): string {
+  if (notSetUp(result)) return "not set up — run /gate-setup";
+  return result.ok ? "loaded" : "failed";
+}
+
+// The same text for every origin; it never shows per-profile source files.
+export function statusText(gate: LoadedGate): string {
+  const result = gate.config;
+  const errors = result.ok ? [] : result.errors.map((i) => issueLine("Error", i));
+  const warnings = result.warnings.map((i) => issueLine("Warning", i));
+  return lines(
+    baselineLine(result),
+    activeProfiles(gate),
+    `Config: ${result.configPath ?? "unknown path"} (${configState(result)})`,
+    ...errors,
+    ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
+    gate.logFailing === true ? "log: failing" : undefined,
+  );
+}
+
+interface Report {
+  text: string;
+  exitCode: number;
+}
+
+// Validates a fresh load without applying it: no state, no origin check.
+export function checkReport(result: LoadResult): Report {
+  const path = result.configPath ?? "unknown path";
+  const warnings = result.warnings.map((i) => issueLine("Warning", i));
+  if (notSetUp(result))
+    return {
+      text: lines(`Config: ${path} (not set up — run /gate-setup)`, ...warnings),
+      exitCode: 0,
+    };
+  if (!result.ok) {
+    const errors = result.errors.map((i) => issueLine("Error", i));
+    return { text: lines(`Config: ${path} (failed)`, ...errors, ...warnings), exitCode: 1 };
+  }
+  const text = lines(
+    `Config: ${path} (valid)`,
+    ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
+    line("Proposals", Object.keys(result.config.proposals)),
+  );
+  return { text, exitCode: 0 };
+}

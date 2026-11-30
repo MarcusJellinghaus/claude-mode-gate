@@ -1,0 +1,330 @@
+import type { PromptOrigin, SessionEndInput } from "claude-code";
+import { expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
+import { USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+
+// Holds the first fs.read, which is /gate-status's: it starts first and reads the user config.
+function heldFirstRead(): {
+  held: ReturnType<typeof hold>;
+  read: (p: string, n: number) => Promise<string>;
+} {
+  const held = hold();
+  const read = async (path: string, call: number): Promise<string> => {
+    if (call === 0) await held.wait();
+    return path === USER_CONFIG ? "{}" : `missing ${path}`;
+  };
+  return { held, read };
+}
+
+test("a /gate-on that lands while /gate-status loads its config is kept", async ($, on) => {
+  const { held, read } = heldFirstRead();
+  const h = harness(on, { read });
+  const status = $.command.run(run("gate-status"));
+  await held.reached;
+  await $.command.run(run("gate-on", "git-write"));
+  held.release();
+  await status;
+  expect(h.gate()?.active).toEqual(["git-write"]);
+  expect(h.gate()?.config).toBeDefined();
+});
+
+test("a reset that lands while /gate-status loads its config is kept", async ($, on) => {
+  const { held, read } = heldFirstRead();
+  const h = harness(on, { read });
+  const status = $.command.run(run("gate-status"));
+  await held.reached;
+  await $.command.run(run("gate-on", "git-write"));
+  await $.session.end(clear);
+  const afterReset = h.writes.length;
+  expect(h.gate()?.active).toEqual([]);
+  expect(h.gate()?.config).toBeUndefined();
+  held.release();
+  await status;
+  expect(h.gate()?.active).toEqual([]);
+  expect(h.writes.slice(afterReset).filter((g) => g.active.includes("git-write"))).toEqual([]);
+});
+
+// Forced miss: a competing write lands first, so update must retry on the value that stands.
+test("a missed write is retried on the fresh value and keeps both writes", async ($, on) => {
+  const competing = { active: ["other"], started: true, headless: false };
+  const h = harness(on, { competing });
+  const result = await $.command.run(run("gate-on", "git-write"));
+  expect(h.writes[0]).toEqual(competing);
+  expect(h.log.filter((c) => c === "state.set gate")).toHaveLength(2);
+  expect(h.gate()).toMatchObject({ ...competing, active: ["other", "git-write"] });
+  expect(h.gate()?.config).toBeDefined();
+  expect(result.text).toMatch(/\nActive: other, git-write$/);
+});
+
+for (const command of ["gate-on", "gate-off"]) {
+  test(`a refused /${command} writes no state`, async ($, on) => {
+    const h = harness(on);
+    await $.session.start(begin(false));
+    const before = h.writes.length;
+    const result = await $.command.run(run(command, "git-write", "sdk"));
+    expect(result.text).toMatch(/^Not switched: /);
+    expect(h.writes).toHaveLength(before);
+  });
+}
+
+test("a /gate-status with the config already stored writes no state", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  const before = h.writes.length;
+  await $.command.run(run("gate-status"));
+  expect(h.writes).toHaveLength(before);
+});
+
+test("/gate-on returns its message and stores the new active list", async ($, on) => {
+  const h = harness(on);
+  const result = await $.command.run(run("gate-on", "git-write"));
+  expect(result.text).toMatch(/^Switched on: git-write\n/);
+  expect(result.text).toContain("Active: git-write");
+  expect(h.gate()?.active).toEqual(["git-write"]);
+});
+
+for (const command of ["gate-on", "gate-status"]) {
+  test(`/${command} fails closed and writes nothing when its load throws`, async ($, on) => {
+    const h = harness(on, { root: null });
+    const result = await $.command.run(run(command, "git-write"));
+    expect(result.text).toBe(`mode-gate: /${command} failed, nothing changed.`);
+    expect(h.writes).toEqual([]);
+  });
+}
+
+// Owner decision A: with no session.start, headless is unset and reads as false.
+test("an sdk /gate-on switches on while headless is unset", async ($, on) => {
+  const h = harness(on);
+  await $.command.run(run("gate-on", "git-write", "sdk"));
+  expect(h.gate()?.active).toEqual(["git-write"]);
+  expect(h.gate()?.headless).toBeUndefined();
+});
+
+const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check"];
+const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
+const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
+const BROKEN = { [USER_CONFIG]: "{" };
+
+for (const isInteractive of [true, false]) {
+  test(`session.start (isInteractive ${String(isInteractive)}) stores the initial state`, async ($, on) => {
+    const h = harness(on);
+    await $.session.start(begin(isInteractive));
+    const g = h.gate();
+    expect(Object.keys(g ?? {}).sort()).toEqual(["active", "config", "headless", "started"]);
+    expect(g?.active).toEqual([]);
+    expect(g?.started).toBe(true);
+    expect(g?.config?.ok).toBe(true);
+    expect(g?.headless).toBe(!isInteractive);
+  });
+}
+
+test("a second session.start keeps the session's state and updates headless", async ($, on) => {
+  const seed = { assignments: { a: "1" }, pending: { p: "1" } };
+  const h = harness(on, { seed });
+  await $.session.start(begin(true));
+  await $.command.run(run("gate-on", "git-write"));
+  await $.session.start(begin(false));
+  expect(h.gate()).toMatchObject({ ...seed, active: ["git-write"], started: true, headless: true });
+  expect(h.commands.map((c) => c.name)).toEqual([...NAMES, ...NAMES]);
+});
+
+const other: SessionEndInput = { ...clear, reason: "other" };
+for (const end of [clear, other]) {
+  test(`a session.end (${end.reason}) resets the state without reading a file`, async ($, on) => {
+    const seed = {
+      assignments: { a: "1" },
+      pending: { p: "1" },
+      seenIds: ["t1"],
+      logFailing: true,
+    };
+    const h = harness(on, { seed });
+    await $.session.start(begin());
+    await $.command.run(run("gate-on", "git-write"));
+    const before = h.log.length;
+    await $.session.end(end);
+    expect(h.gate()).toEqual({ active: [], started: true, logFailing: true, headless: false });
+    const during = h.log.slice(before);
+    expect(during).toContain("state.set gate");
+    expect(during.filter((c) => c.startsWith("fs.") || c.startsWith("settings."))).toEqual([]);
+    await $.command.run(run("gate-status"));
+    expect(h.log.slice(before)).toContain(`fs.read ${USER_CONFIG}`);
+  });
+}
+
+test("no profile switched on before a reset is active after it", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "git-write"));
+  await $.session.end(clear);
+  const status = await $.command.run(run("gate-status"));
+  expect(h.gate()?.active).toEqual([]);
+  expect(status.text).toContain("Active profiles: none");
+});
+
+test("session.start registers the four commands as immediate", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  expect(h.commands.map((c) => c.name)).toEqual(NAMES);
+  for (const c of h.commands) {
+    expect(c.immediate).toBe(true);
+    expect(c.description).not.toBe("");
+  }
+  const hinted = h.commands.filter((c) => c.argumentHint !== undefined).map((c) => c.name);
+  expect(hinted).toEqual(["gate-on", "gate-off"]);
+});
+
+const startLoads: [string, Parameters<typeof harness>[1]][] = [
+  ["resolves", {}],
+  ["rejects", { root: null }],
+  ["has ok false", { files: BROKEN }],
+];
+for (const [outcome, options] of startLoads) {
+  test(`the commands are registered before the first write when the load ${outcome}`, async ($, on) => {
+    const h = harness(on, options);
+    await $.session.start(begin());
+    const registered = h.log.flatMap((c, i) => (c.startsWith("command.register") ? [i] : []));
+    expect(registered).toHaveLength(4);
+    expect(h.log.indexOf("state.set gate")).toBeGreaterThan(Math.max(...registered));
+  });
+}
+
+test("a load that rejects at session.start stores headless only", async ($, on) => {
+  const h = harness(on, { root: null });
+  await $.session.start(begin(false));
+  expect(h.gate()).toEqual({ active: [], started: false, headless: true });
+});
+
+test("a load with ok false at session.start completes the start", async ($, on) => {
+  const h = harness(on, { files: BROKEN });
+  await $.session.start(begin());
+  expect(h.gate()?.started).toBe(true);
+  expect(h.gate()?.config?.ok).toBe(false);
+});
+
+test("a rejected command.register still stores headless and passes the start on", async ($, on) => {
+  const h = harness(on, { register: false });
+  const result = await $.session.start(begin(false));
+  expect(result).toEqual({ cwd: begin().cwd });
+  expect(h.gate()).toEqual({ active: [], started: false, headless: true });
+});
+
+const loaders: [string, (engine: Engine) => Promise<unknown>][] = [
+  ["session.start", ($) => $.session.start(begin())],
+  [
+    "a lazy load",
+    async ($) => {
+      await $.session.end(clear);
+      return $.command.run(run("gate-status"));
+    },
+  ],
+  ["/gate-check", ($) => $.command.run(run("gate-check"))],
+];
+for (const [name, load] of loaders) {
+  test(`${name} reads the five names, both settings and the session root`, async ($, on) => {
+    const h = harness(on, { root: "/r2" });
+    await load($);
+    expect(h.envNames).toEqual(FIVE);
+    expect(h.log).toContain("settings.read project");
+    expect(h.log).toContain("settings.read local");
+    const root = h.log.indexOf("session.root");
+    expect(root).toBeGreaterThan(-1);
+    expect(h.log.indexOf("fs.exists /r2/.mode-gate.json")).toBeGreaterThan(root);
+  });
+
+  // With HOME, USERPROFILE and XDG_CONFIG_HOME untrusted there is no user file to look for.
+  test(`${name} trusts none of the five names when a settings read rejects`, async ($, on) => {
+    const h = harness(on, { settings: null });
+    await load($);
+    expect(h.log).toContain("fs.exists /repo/.mode-gate.json");
+    expect(h.log).not.toContain(`fs.exists ${USER_CONFIG}`);
+  });
+
+  test(`${name} reads a missing file as undefined`, async ($, on) => {
+    const h = harness(on, { files: {} });
+    await load($);
+    expect(h.log).toContain(`fs.exists ${USER_CONFIG}`);
+    expect(h.log.filter((c) => c.startsWith("fs.read"))).toEqual([]);
+  });
+}
+
+test("a lazy load that finishes last keeps the config stored before it", async ($, on) => {
+  const held = hold();
+  const [a, b] = [userFile(["Read", "Edit"]), userFile(["Read"])];
+  const read = async (_path: string, call: number): Promise<string> => {
+    if (call === 0) await held.wait();
+    return call === 1 ? b : a;
+  };
+  const h = harness(on, { read });
+  await $.session.end(clear);
+  const first = $.command.run(run("gate-status"));
+  await held.reached;
+  expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
+  held.release();
+  expect((await first).text).toMatch(/^Baseline: 1 allow/);
+  const stored = h.writes.flatMap((g) => (g.config?.ok === true ? [g.config] : []));
+  // The held load finds B stored, so it changes nothing and writes nothing.
+  expect(stored.map((c) => c.config.baseline.allow.length)).toEqual([1]);
+  expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
+});
+
+test("/gate-off returns its message and stores the new active list", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "git-write"));
+  const result = await $.command.run(run("gate-off", "git-write"));
+  expect(result.text).toBe("Switched off: git-write\nActive: none");
+  expect(h.gate()?.active).toEqual([]);
+});
+
+const ORIGINS: PromptOrigin[] = [
+  { kind: "composer" },
+  { kind: "sdk" },
+  { kind: "plugin", name: "x" },
+  { kind: "not-yet-known" } as unknown as PromptOrigin,
+];
+test("/gate-status and /gate-check show the same output for every origin", async ($, on) => {
+  harness(on);
+  await $.session.start(begin(false));
+  const outputs: unknown[] = [];
+  for (const origin of ORIGINS) {
+    const status = await $.command.run({ ...run("gate-status"), origin });
+    const check = await $.command.run({ ...run("gate-check"), origin });
+    outputs.push([status.text, check.text, check.exitCode]);
+  }
+  expect(outputs).toEqual(ORIGINS.map(() => outputs[0]));
+});
+
+for (const [command, exitCode] of [
+  ["gate-off", undefined],
+  ["gate-check", 1],
+] as const) {
+  test(`/${command} fails closed and writes nothing when its load throws`, async ($, on) => {
+    const h = harness(on, { root: null });
+    const result = await $.command.run(run(command, "git-write"));
+    expect(result.text).toBe(`mode-gate: /${command} failed, nothing changed.`);
+    expect(result.exitCode).toBe(exitCode);
+    expect(h.writes).toEqual([]);
+  });
+}
+
+const exits: [string, Record<string, string>, number][] = [
+  ["a user file with an error", BROKEN, 1],
+  ["a valid user file", { [USER_CONFIG]: "{}" }, 0],
+  ["no user file", {}, 0],
+];
+for (const [name, files, exitCode] of exits) {
+  test(`/gate-check exits ${String(exitCode)} for ${name}`, async ($, on) => {
+    harness(on, { files });
+    expect((await $.command.run(run("gate-check"))).exitCode).toBe(exitCode);
+  });
+}
+
+test("a user file edited after the load changes /gate-status only after a reset", async ($, on) => {
+  let content = "{}";
+  harness(on, { read: () => Promise.resolve(content) });
+  await $.session.start(begin());
+  content = userFile(["Read"]);
+  expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 0 allow/);
+  await $.session.end(clear);
+  expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
+});

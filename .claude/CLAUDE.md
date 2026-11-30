@@ -65,7 +65,7 @@ Don't assert JavaScript, TypeScript or Node behaviour you haven't run. Probe it:
 
 ### Skills, agents and knowledge base
 
-`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, pylint and ruff → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
+`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, ruff → `npm run lint:fast`, pylint → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
 
 ### Obsidian knowledge base
 
@@ -93,6 +93,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | Command                   | Gate                                                                                                                                                                                                                                                                                     |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run typecheck`       | Lays the engine's types if missing or from another version (`npm run types:lay` forces it), with the pinned Claude Code devDependency (run `npm ci` after a bump), then `tsc --noEmit`, strict mode plus noUncheckedIndexedAccess, exactOptionalPropertyTypes and more; scripts included |
+| `npm run lint:fast`       | oxlint with its correctness rules (`.oxlintrc.json`), in milliseconds. Run it first: it catches plain mistakes before the slower ESLint run                                                                                                                                              |
 | `npm run lint`            | ESLint, type-aware `strictTypeChecked` rules and eslint-plugin-security's recommended rules; any warning fails                                                                                                                                                                           |
 | `npm run format:check`    | Prettier (`npm run format` fixes and lists only the files it changed)                                                                                                                                                                                                                    |
 | `npm run arch`            | dependency-cruiser architecture rules; fails when a source file is not cruised                                                                                                                                                                                                           |
@@ -111,11 +112,13 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. `npm run test:mutation` is not: it is slow and runs in CI, so it asks. Run `npm run check` before every commit.
 
+`typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s limit, after which the tool is killed and the gate fails with exit 124, and the full output in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log` (the newest 20 per tool are kept). A failure ends with `<tool>: <result>, log: <path>`; read that log with `read_file`. A gate that hangs is a bug to report, not one to wait out.
+
 ## Testing strategy
 
 The strategy is layered. Cheap, deterministic gates run first, and the security boundary gets the strictest checks.
 
-1. **Static analysis.** Strict TypeScript and type-aware ESLint catch type errors, unhandled promises (`no-floating-promises` matters here: an unhandled promise skips the fail-closed `.catch`) and non-exhaustive `switch` statements over verdicts or modes. Prettier keeps formatting out of reviews.
+1. **Static analysis.** oxlint runs first as a fast pass without type information. Strict TypeScript and type-aware ESLint catch type errors, unhandled promises (`no-floating-promises` matters here: an unhandled promise skips the fail-closed `.catch`) and non-exhaustive `switch` statements over verdicts or modes. Prettier keeps formatting out of reviews.
 2. **Architecture checks.** dependency-cruiser enforces the structure in "Architecture rules" below. knip removes dead code, which in a security gate is also attack surface.
 3. **Unit tests (vitest).** `policy.ts` is pure, so it is tested with tables: one row per case, with the call, the active rule sets, the guard results, Claude Code's verdict and the expected decision. Cover at least:
    - every rule in the decision order, and the order itself (the first match wins);
@@ -143,6 +146,8 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/register.ts` is thin wiring that calls `policy.ts`. Nothing imports it.
 - The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
 - `plugin/hooks/config.ts` may import only `policy.ts` and `builtin-profiles.ts`.
+- `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts.
+- `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
 - Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`).
