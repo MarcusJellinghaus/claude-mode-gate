@@ -2,11 +2,11 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_9.md`). This step only changes docs and has no tests of its own: `npm run docs:lint` and `npm run check:docs` are its gates. Edit `docs/design.md` with `edit_file`, one change at a time. Keep each change short and in the file's style, and do not restate what the code says. Run `npm run format` and `npm run check`. Commit once with `git_commit` and `paths`, using `docs(design): state the update rule, origin allowlist and known limits of the gate state`.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_9.md`). This step only changes docs and has no tests of its own: `npm run docs:lint` and `npm run check:docs` are its gates. Edit `docs/design.md` with `edit_file`, one change at a time. Keep each change short and in the file's style, and do not restate what the code says. Run `npm run format` and `npm run check`. Commit once with `git_commit` and `paths`, using `docs(design): state the update rule, origin allowlist, contract copy and known limits of the gate state`.
 
 ## WHERE
 
-`docs/design.md` only. Line numbers are from `main` before #12 and #56 and will have moved, so find each place by the quoted text.
+`docs/design.md` and `docs/mods-api-notes.md` (item 12). Line numbers are from `main` before #12 and #56 and will have moved, so find each place by the quoted text.
 
 ## WHAT (each item is one edit)
 
@@ -25,6 +25,11 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_9
     - A refused `claude -p "/gate-on x"` exits 0 (only `/gate-check` sets `exitCode`), so a script cannot see the refusal.
     - If the `session.start` `.catch`'s own write also fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` in `claude -p` would be accepted.
     - `$.session.root()` can change mid-session (`/cd`, a worktree move), but `logDir` and the proposals stay cached in `gate.config` until the next reset.
+11. **The TypeScript bullet** in Code structure ("The mod only needs its own `PluginState` contract"). Add: the contract must be self-contained, so it holds a copy of the `gate` state types; `skipLibCheck` stays on, so the contract is not checked itself, and `tests/commands-types.test.ts` keeps the copy equal to `commands.ts`.
+12. **`docs/mods-api-notes.md`, claim 10.** After the quoted "The module imports its value types from `'../types'`", add the findings of the 2026-11-30 probes (#6 decision 6):
+    - `claude plugin validate` refuses a `$.state` key no valid contract declares ("is not declared"); a `PluginState` augmentation in a `.ts` file does not count. It reads `./types/index.d.ts` even when `plugin.json` has no `types` entry, and refuses `export {};`.
+    - With `skipLibCheck: true` the contract is not checked: an unresolved name in it silently becomes `any`. With `skipLibCheck: false` the engine's types clash with `@types/node` (TS2403 on `URL`, `crypto`, `TextEncoder` and others), so it cannot be turned off.
+    - So this repo keeps its value types in checked `.ts` files and the contract holds a copy, guarded by an `expectTypeOf` equality test, instead of importing from `'../types'`.
 
 ## Checks
 

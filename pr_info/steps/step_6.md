@@ -9,6 +9,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_6
 - `plugin/types/index.d.ts`: replace #12's placeholder (`export {};`, which `plugin:validate` rejects).
 - `plugin/.claude-plugin/plugin.json`: add `"types": "./types/index.d.ts"`.
 - New `tests/commands-types.test.ts`.
+- `.claude/CLAUDE.md` and `docs/architecture/architecture.md`, under "Architecture rules" / "Rules", after the `commands.ts` rule, add: "`plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ)."
+- `docs/architecture/architecture.md`, Modules table: the `plugin/types/` role becomes "The engine's `PluginState` contract: a self-contained, test-checked copy of the `gate` state types".
 
 A probe on 2026-11-30 ran this exact contract, the `types` entry, a `$.state.set` of `gate` and the test: `plugin:validate` passed ("declares state: mode-gate.gate"), as did `typecheck`, `check:manifests` and `deadcode` (knip needs no entry for the contract).
 

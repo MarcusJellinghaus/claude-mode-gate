@@ -60,7 +60,10 @@ Two helpers and six hooks.
   - the Events row for `session.start`;
   - the Draft 04 "Impact on the drafts" row;
   - the `session.start` `.catch` exception in Failure and Security model;
-  - the known limits for Draft 13's `SECURITY.md`.
+  - the known limits for Draft 13's `SECURITY.md`;
+  - the contract copy in the TypeScript bullet.
+- `docs/mods-api-notes.md` claim 10 gets the contract findings of the 2026-11-30 probes (step 9).
+- `.claude/CLAUDE.md` and `docs/architecture/architecture.md` get the contract-copy rule (step 6).
 
 ## Simplifications chosen (all requirements kept)
 
@@ -88,9 +91,8 @@ Modified:
 - `plugin/types/index.d.ts`, `plugin/.claude-plugin/plugin.json`
 - `plugin/tests/smoke.test.ts` (comment, or removed)
 - `vitest.config.ts`, `stryker.config.json`, `.dependency-cruiser.cjs`, `knip.json` (entry added in step 1, removed in step 8), `.gitattributes`
-- `tsconfig.json`, only if `plugin/types` is not already in `include` (step 6)
 - `tests/repo-structure.test.ts` (grep checks)
-- `docs/architecture/architecture.md`, `.claude/CLAUDE.md`, `docs/design.md`, `README.md`, `CHANGELOG.md`
+- `docs/architecture/architecture.md`, `.claude/CLAUDE.md`, `docs/design.md`, `docs/mods-api-notes.md`, `README.md`, `CHANGELOG.md`
 
 ## Steps (one commit each)
 
