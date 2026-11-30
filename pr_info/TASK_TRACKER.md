@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md).
 
-- [ ] Implementation: `tests/claude-version.test.ts` first, then `scripts/claude-version.mjs` (`parseVersion`, `atLeast`, `floorOf`, `launcherVerdict`, `main`)
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/claude-version.test.ts` first, then `scripts/claude-version.mjs` (`parseVersion`, `atLeast`, `floorOf`, `launcherVerdict`, `main`)
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `engines` in `plugin.json` and the `check:manifests` rule
 
