@@ -61,8 +61,11 @@ const COMMANDS: readonly CommandSpec[] = [
 ### `plugin/tests/gate.test.ts`, after step 7's tests
 
 1. **Initial state:** `session.start` with `isInteractive` true, and again with false, gives `active` `[]`, `started` true, `config` set and `headless` equal to `!isInteractive`. No other key is present. That an unset `headless` reads as false is tested by step 7's kit test and step 2's `mayToggle` rows, not here.
-2. **Hot reload:** a second `session.start` keeps `active` (switched on through `/gate-on`), updates `headless` and registers the commands again.
-3. **Reset:** `session.end` with reason `clear` and with one other reason empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds`. `started` becomes true and `logFailing` and `headless` are kept. No `fs.*` or `settings.read` call is seen during the reset, and the next `/gate-status` reloads the config.
+2. **Hot reload:** the harness `seed` puts `assignments` and `pending` into the first `session.start`'s write. A second `session.start` keeps `active` (switched on through `/gate-on`), `assignments` and `pending`, updates `headless` and registers the commands again.
+3. **Reset:** the harness `seed` puts `assignments`, `pending`, `seenIds` and `logFailing` into the first `session.start`'s write. `session.end` with reason `clear` and with one other reason empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds`. `started` becomes true and `logFailing` and `headless` are kept. No `fs.*` or `settings.read` call is seen during the reset, and the next `/gate-status` reloads the config.
+
+   Fallback for tests 2 and 3: if the kit refuses the `seed` rewrite, drop the seeded keys from both tests and note in the test that step 1's pure `start` and `reset` rows cover them.
+
 4. **Resumed session:** no profile switched on before the reset is active after it.
 5. **Command registration:** the four commands are registered with `immediate: true`, a description, and an `argumentHint` on `gate-on` and `gate-off`. They are registered before any `fs.*` call, also when the load rejects or resolves with `ok: false`.
 6. **Failed starts:**

@@ -25,3 +25,19 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_1.md`, `step_7.md`, `step_8.md`, `step_9.md`, `summary.md` updated; `Decisions.md` created.
 
 **Status**: committed
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+- Round 1 fixes verified correct and consistent; the step 6 contract copy still matches the sources.
+- 1: step 9 item 2 adds a `$.session.root()` sentence but leaves the State bullet's `$.session.cwd()` sentence, so `docs/design.md` would name both.
+- 2: step 8 tests 2 and 3 cannot set up `assignments`, `pending`, `seenIds` or `logFailing` (nothing in #6 writes them), so parts pass vacuously and the hot-reload criterion is not fully checked.
+
+**Decisions**: accept both as plan improvements.
+
+**User decisions**: none.
+
+**Changes**: `step_9.md` items 1 and 2 (exact spans, `root()` replaces the `cwd()` sentence); `step_7.md` harness `seed` option (first write of `gate` only); `step_8.md` tests 2 and 3 seed and assert those keys, with a fallback to step 1's pure rows.
+
+**Status**: committed
