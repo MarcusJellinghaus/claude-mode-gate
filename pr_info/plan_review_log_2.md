@@ -123,3 +123,25 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: probe (reverted, tree clean): `plugin:validate --strict` passed with the step 6 contract and `types` entry and the stub `register.ts` ("declares state: mode-gate.gate", no warning). `step_6.md` line 15 records it; no fallback needed.
 
 **Status**: committed
+
+## Round 8 — 2026-11-30
+
+**Findings**:
+
+- Contract, engine API, gates and step 9 anchors re-checked with no issue.
+- 1: no test checks the #6 criterion that a handler returns the message from the last `fn` call; the miss-causing tests check only the stored state and a later `/gate-status`.
+
+**Decisions**: ask the owner whether to apply it or end the review here.
+
+**User decisions**: the owner asked to cap the review rather than loop further, and chose to apply this finding and end after round 8 (no round 9).
+
+**Changes**: `step_8.md` test 8 asserts that the held `/gate-status` returns text built from config B, on the main and the forced-miss path.
+
+**Status**: committed
+
+## Final Status
+
+- **Rounds:** 8. Commits: `8cf3240`, `724cc4f`, `1fd00e3`, `d065f48`, `d4ab93e`, `e06b033`, `6bf9b36`, plus this round's commit.
+- **Owner decisions:** option A for the unset-`headless` kit test (round 1); end the review after round 8 (round 8).
+- **Outcome:** no critical findings in any round; the design agreed before the review (step 6's checked-copy contract, issue #6 decision 6) is unchanged. Changes were test-feasibility and step-balancing fixes in steps 7–9.
+- **Plan state:** steps 1–5 done; steps 6–9 reviewed and ready. Issue #6 still has `status-06f-blocked:implementation-blocked`; the status label must be changed before implementation resumes at step 6.
