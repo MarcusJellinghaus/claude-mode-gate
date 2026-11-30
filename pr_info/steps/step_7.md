@@ -76,6 +76,7 @@ Four check contexts: `typecheck (floor)`, `lint (floor)`, `plugin:validate (floo
   - Commands table, `typecheck` and `plugin:validate` rows: locally with the pinned Claude Code; CI also runs them on the floor.
   - Testing strategy item 6: `claude plugin validate --strict` and `claude plugin test` run with the pinned version in `npm run check` and CI; CI also runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the floor in `plugin.json` (`floor-checks`, not required).
 - `docs/design.md`, Assumptions (the supported-versions line from Step 2): add how CI checks the range: the gates on the pin, and the four version-dependent gates on the floor on every push.
+- `docs/design.md`, Security model row "Claude Code below the floor, or the module refused" (from Step 6): append "CI's floor job proves the floor on every push."
 - `docs/repo-settings.md`, Known limits:
   - The four `(floor)` checks are not required (owner decision).
   - The floor job installs with `npm install` on purpose; OpenSSF Scorecard's Pinned-Dependencies check flags it, and that is accepted.
