@@ -108,3 +108,18 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_8.md` call log also records each `state.set` of `gate`; test 5 checks all four `command.register` entries come before the first `gate` write; test 8's forced-miss path starts from an unset `gate` with no reset.
 
 **Status**: committed
+
+## Round 7 — 2026-11-30
+
+**Findings**:
+
+- Round 6 changes verified: test 5's order check holds in both failure cases, test 3's window ends at a recorded write, and test 8's forced-miss path matches `StateSetResult`; every #6 acceptance criterion maps to a test.
+- 1: the earlier `plugin:validate` probe had a `$.state.set` of `gate` in the module; step 6 ships the contract while `register.ts` is still the stub, so validate with a declared but unused key was unchecked.
+
+**Decisions**: accept; settle it by probe instead of adding an untested fallback.
+
+**User decisions**: none.
+
+**Changes**: probe (reverted, tree clean): `plugin:validate --strict` passed with the step 6 contract and `types` entry and the stub `register.ts` ("declares state: mode-gate.gate", no warning). `step_6.md` line 15 records it; no fallback needed.
+
+**Status**: committed

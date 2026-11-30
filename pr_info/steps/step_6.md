@@ -12,7 +12,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_6
 - `.claude/CLAUDE.md` and `docs/architecture/architecture.md`, under "Architecture rules" / "Rules", after the `commands.ts` rule, add: "`plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ)."
 - `docs/architecture/architecture.md`, Modules table: the `plugin/types/` role becomes "The engine's `PluginState` contract: a self-contained, test-checked copy of the `gate` state types".
 
-A probe on 2026-11-30 ran this exact contract, the `types` entry, a `$.state.set` of `gate` and the test: `plugin:validate` passed ("declares state: mode-gate.gate"), as did `typecheck`, `check:manifests` and `deadcode` (knip needs no entry for the contract).
+A probe on 2026-11-30 ran this exact contract, the `types` entry, a `$.state.set` of `gate` and the test: `plugin:validate` passed ("declares state: mode-gate.gate"), as did `typecheck`, `check:manifests` and `deadcode` (knip needs no entry for the contract). A second probe on 2026-11-30 ran the same contract and `types` entry while `register.ts` was still the stub (no state use): `plugin:validate --strict` passed and still listed "declares state: mode-gate.gate", so this step needs no state write in the module.
 
 ## WHY A COPY
 
