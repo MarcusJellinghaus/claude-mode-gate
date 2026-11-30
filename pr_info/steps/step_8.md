@@ -2,11 +2,12 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`) test-first. It finishes the wiring that step 7 began in `plugin/hooks/register.ts` and reuses step 7's `loadDeps`, `transact`, `GATE_REF` and `plugin/tests/harness.ts`. Use the mcp-workspace tools for every file and git operation. Write the kit tests first, then the wiring. Run `npm run format`, `npm run check` and `npm run plugin:test`. Commit once with `git_commit` and `paths`, using `feat(register): wire session start, /gate-off and /gate-check`.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`) test-first. It finishes the wiring that step 7 began in `plugin/hooks/register.ts` and reuses step 7's `loadDeps`, `transact`, `GATE_REF` and `plugin/tests/harness.ts`, which it extends with a `seed` option. Use the mcp-workspace tools for every file and git operation. Write the kit tests first, then the wiring. Run `npm run format`, `npm run check` and `npm run plugin:test`. Commit once with `git_commit` and `paths`, using `feat(register): wire session start, /gate-off and /gate-check`.
 
 ## WHERE
 
 - `plugin/hooks/register.ts`: `COMMANDS`, the `session.start` hook and the `command.run` hooks for `gate-off` and `gate-check`.
+- `plugin/tests/harness.ts`: the `seed` option (see Tests).
 - `plugin/tests/gate.test.ts`: the tests below, after step 7's.
 - `plugin/tests/smoke.test.ts`: remove it once `gate.test.ts` has tests, or else drop its "Draft 12 adds the wiring tests" comment.
 - `README.md`: a short "Commands" list (one line per command), and a new status line replacing "design stage, nothing is built yet". `CHANGELOG.md`: an entry under "Unreleased" for the four commands. Both go in this commit, which makes the commands visible to the user.
@@ -58,6 +59,10 @@ const COMMANDS: readonly CommandSpec[] = [
 
 ## Tests
 
+### `plugin/tests/harness.ts`: the `seed` option
+
+Step 7's harness stays as it is, plus one option. A `seed` option (a partial `GateState`) lets a test start from keys nothing in this issue writes (`assignments`, `pending`, `seenIds`, `logFailing`): the recorder rewrites the first write of `gate` with `next({ ...e, value: { ...e.value, ...seed } })` and passes every later write through unchanged, so the seed cannot come back after a reset. The engine types allow this ("`value` is a hook's to rewrite"). Tests 2 and 3 use it.
+
 ### `plugin/tests/gate.test.ts`, after step 7's tests
 
 1. **Initial state:** `session.start` with `isInteractive` true, and again with false, gives `active` `[]`, `started` true, `config` set and `headless` equal to `!isInteractive`. No other key is present. That an unset `headless` reads as false is tested by step 7's kit test and step 2's `mayToggle` rows, not here. If the kit fires `session.start` by itself, test the initial state on the pure level instead (step 1's `start(undefined, cfg, headless)` rows, for `headless` true and false) and note it in the test.
@@ -80,6 +85,8 @@ const COMMANDS: readonly CommandSpec[] = [
 12. **Config edits:** a user file changed after the load does not change `/gate-status` until a `session.end` reset.
 
 Step 7's `tests/repo-structure.test.ts` grep checks must still pass with the new hooks.
+
+Step 7's test 4 must still pass now that `session.start` is wired. If it fails because the kit raised a `session.start` by itself (a recorded `state.set` before the test's first `$` call), apply test 4's pure-level fallback.
 
 ## Checks
 

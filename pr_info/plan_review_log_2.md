@@ -59,3 +59,19 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_7.md` harness answers `env.get` with its own recording hook, test 4 fallback, the `command.run` precondition now blocks; `step_8.md` test 1 fallback, test 3 split per reason with a profile switched on first, test 7 asserts the recorded names.
 
 **Status**: committed
+
+## Round 4 — 2026-11-30
+
+**Findings**:
+
+- Round 3 changes verified: the harness registers each event once (seed and forced miss are options on the one `state.set` recorder), test 3 fits `reset`, and the `command.run` precondition is right to block.
+- 1: step 7 test 4's fallback cannot show up until step 8 wires `session.start`, and step 8 did not re-check it.
+- 2: step 7 built the harness `seed` option although no step 7 test uses it (KISS, test-first).
+
+**Decisions**: accept both as plan improvements.
+
+**User decisions**: none.
+
+**Changes**: `step_7.md` drops the `seed` text; `step_8.md` adds the `seed` option as a harness extension (WHERE, prompt and a Tests subsection) and re-checks step 7's test 4 once `session.start` is wired; `summary.md` step 8 line names the `seed` option.
+
+**Status**: committed
