@@ -92,3 +92,19 @@ Supervised plan review of `pr_info/steps/` after the step 6 redesign (contract a
 **Changes**: `step_8.md` adds an ordered call log next to `seed` and points tests 3, 5 and 7 at it, replaces the `session.start` sign with an observable one, and gives test 8 the forced-miss path; `step_7.md` makes the forced-miss option take the competing value as a parameter; `summary.md` step 8 line names the call log.
 
 **Status**: committed
+
+## Round 6 — 2026-11-30
+
+**Findings**:
+
+- Round 5 changes verified: the call log lives in step 8, the new `session.start` sign is observable, and test 8's main path fits `withConfig`; the new hooks do not trip `check:catch`, knip or `arch`.
+- 1: test 8's forced-miss path ran after a reset, so the forced miss fired on the reset's write and the test would see config A, not B.
+- 2: the call log did not record `gate` writes, so test 5's order check ("registered before the state starts") could not be made and was vacuous when the load rejects.
+
+**Decisions**: accept both as plan improvements, with the reviewer's preferred fixes.
+
+**User decisions**: none.
+
+**Changes**: `step_8.md` call log also records each `state.set` of `gate`; test 5 checks all four `command.register` entries come before the first `gate` write; test 8's forced-miss path starts from an unset `gate` with no reset.
+
+**Status**: committed
