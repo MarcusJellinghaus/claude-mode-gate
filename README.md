@@ -2,7 +2,14 @@
 
 A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-**Status:** design stage, nothing is built yet. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+**Status:** in development. The config loader and the commands below work; the permission gate itself is not wired yet, so switching a profile changes no tool decision. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+
+## Commands
+
+- `/gate-on <profile>...` switches profiles on, from the prompt only.
+- `/gate-off <profile>... | all` switches profiles off, from the prompt only.
+- `/gate-status` shows the baseline, the active profiles and the config state.
+- `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
 
 ## Goals
 

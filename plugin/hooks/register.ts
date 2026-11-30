@@ -1,13 +1,43 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
 // Every gating hook must have a .catch handler that fails closed.
-import type { EngineInterface, Register } from "claude-code";
+import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
-import { failureText, gateOn, reset, statusText, withConfig } from "./commands";
+import {
+  checkReport,
+  failureText,
+  gateOff,
+  gateOn,
+  reset,
+  start,
+  statusText,
+  withConfig,
+} from "./commands";
 import type { GateState, Outcome } from "./commands";
 import { loadConfig } from "./config";
 import type { LoadDeps } from "./config";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
+
+const COMMANDS: readonly CommandSpec[] = [
+  {
+    name: "gate-on",
+    description: "Switch permission profiles on",
+    argumentHint: "<profile>...",
+    immediate: true,
+  },
+  {
+    name: "gate-off",
+    description: "Switch permission profiles off",
+    argumentHint: "<profile>... | all",
+    immediate: true,
+  },
+  {
+    name: "gate-status",
+    description: "Show the baseline, active profiles and config",
+    immediate: true,
+  },
+  { name: "gate-check", description: "Validate the config without applying it", immediate: true },
+];
 
 type Untrusted = LoadDeps["untrustedEnv"];
 const ALL_UNTRUSTED: Untrusted = [
@@ -63,6 +93,21 @@ async function transact(
 }
 
 export const register: Register = (on) => {
+  // A load that rejects still completes the start's write; only a failed registration reaches .catch.
+  on("session.start", async ($, e, next) => {
+    for (const spec of COMMANDS) await $.command.register(spec);
+    const config = await loadDeps($)
+      .then(loadConfig)
+      .catch(() => undefined);
+    await transact($, (g) => ({ gate: start(g, config, !e.isInteractive), message: "" }));
+    return next(e);
+  }).catch(($, e, next) =>
+    transact($, (g) => ({ gate: start(g, undefined, !e.isInteractive), message: "" })).then(
+      () => next(e),
+      () => next(e),
+    ),
+  );
+
   on("session.end", async ($, e, next) => {
     await transact($, (g) => ({ gate: reset(g), message: "" }));
     return next(e);
@@ -74,6 +119,12 @@ export const register: Register = (on) => {
     return { text };
   }).catch(() => ({ text: failureText("gate-on") }));
 
+  on("command.run", { command: "gate-off" }, async ($, e) => {
+    const config = await loadConfig(await loadDeps($));
+    const text = await transact($, (g) => gateOff(withConfig(g, config), e.args, e.origin.kind));
+    return { text };
+  }).catch(() => ({ text: failureText("gate-off") }));
+
   on("command.run", { command: "gate-status" }, async ($) => {
     const config = await loadConfig(await loadDeps($));
     const text = await transact($, (g) => {
@@ -82,4 +133,9 @@ export const register: Register = (on) => {
     });
     return { text };
   }).catch(() => ({ text: failureText("gate-status") }));
+
+  // Validates a fresh load and writes no state.
+  on("command.run", { command: "gate-check" }, async ($) =>
+    checkReport(await loadConfig(await loadDeps($))),
+  ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
 };

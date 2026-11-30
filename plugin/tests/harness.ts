@@ -1,4 +1,11 @@
-import type { CommandRunInput, CommandSpec, On, SessionEndInput, Settings } from "claude-code";
+import type {
+  CommandRunInput,
+  CommandSpec,
+  On,
+  SessionEndInput,
+  SessionStartInput,
+  Settings,
+} from "claude-code";
 import type { GateState } from "../hooks/commands";
 
 // Answers the `$` calls the kit leaves to the test, beneath the plugin. Not a *.test.ts, so the kit does not run it.
@@ -17,11 +24,16 @@ export interface HarnessOptions {
   files?: Readonly<Record<string, string>>;
   // Overrides fs.read per call (POSIX `path`, `call` from 0): hold it, reject it, or vary the content.
   read?: (path: string, call: number) => Promise<string>;
-  settings?: Readonly<Partial<Record<Source, Settings>>>;
+  // null leaves settings.read unanswered, so every read rejects.
+  settings?: Readonly<Partial<Record<Source, Settings>>> | null;
   // null leaves session.root unanswered, so the kit's bottom hook throws.
   root?: string | null;
+  // false leaves command.register unanswered, so the registration rejects.
+  register?: boolean;
   // Forced miss: the first write of `gate` lets this value land through `next`, then misses ours.
   competing?: GateState;
+  // Merged into the first write of `gate` only, so a reset cannot bring it back.
+  seed?: Partial<GateState>;
 }
 
 export interface Harness {
@@ -29,43 +41,74 @@ export interface Harness {
   commands: CommandSpec[];
   // Every value of `gate` handed to the kit's store, in order.
   writes: GateState[];
+  // The calls answered, in order: `fs.read <path>`, `settings.read <source>`, `state.set gate`, ...
+  log: string[];
   gate: () => GateState | undefined;
 }
 
 export function harness(on: On, options: HarnessOptions = {}): Harness {
   const env = new Map(Object.entries(options.env ?? { HOME }));
   const files = new Map(Object.entries(options.files ?? { [USER_CONFIG]: "{}" }));
-  const settings = new Map(Object.entries(options.settings ?? {}));
-  const { root = ROOT, competing } = options;
+  const { root = ROOT, register = true, competing, seed } = options;
   const read =
     options.read ?? ((path: string) => Promise.resolve(files.get(path) ?? `missing ${path}`));
-  const h: Harness = { envNames: [], commands: [], writes: [], gate: () => h.writes.at(-1) };
+  const h: Harness = {
+    envNames: [],
+    commands: [],
+    writes: [],
+    log: [],
+    gate: () => h.writes.at(-1),
+  };
   let reads = 0;
   let missed = competing === undefined;
+  let seeded = seed === undefined;
 
   on("env.get", (_$, e) => {
     h.envNames.push(e.name);
     return { value: env.get(e.name) };
   });
-  on("settings.read", (_$, e) => ({
-    value: e.source === undefined ? {} : (settings.get(e.source) ?? {}),
-  }));
-  on("fs.exists", (_$, e) => ({ value: files.has(posix(e.path)) }));
-  on("fs.read", async (_$, e) => ({ value: await read(posix(e.path), reads++) }));
-  if (root !== null) on("session.root", () => ({ value: root }));
-  on("command.register", (_$, e) => {
-    h.commands.push(e);
-    return { value: { command: e.name } };
+  if (options.settings !== null) {
+    const settings = new Map(Object.entries(options.settings ?? {}));
+    on("settings.read", (_$, e) => {
+      h.log.push(`settings.read ${String(e.source)}`);
+      return { value: e.source === undefined ? {} : (settings.get(e.source) ?? {}) };
+    });
+  }
+  on("fs.exists", (_$, e) => {
+    h.log.push(`fs.exists ${posix(e.path)}`);
+    return { value: files.has(posix(e.path)) };
   });
+  on("fs.read", async (_$, e) => {
+    h.log.push(`fs.read ${posix(e.path)}`);
+    return { value: await read(posix(e.path), reads++) };
+  });
+  if (root !== null)
+    on("session.root", () => {
+      h.log.push("session.root");
+      return { value: root };
+    });
+  if (register)
+    on("command.register", (_$, e) => {
+      h.log.push(`command.register ${e.name}`);
+      h.commands.push(e);
+      return { value: { command: e.name } };
+    });
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
   on("session.end", (_$, e) => ({ sessionId: e.sessionId }));
   on("state.set", { plugin: "mode-gate", key: "gate" }, async (_$, e, next) => {
+    h.log.push("state.set gate");
     if (!missed && competing !== undefined) {
       missed = true;
       h.writes.push(competing);
       const landed = await next({ ...e, value: competing });
       if (landed.value === undefined) return landed;
       return { value: { isSet: false, version: landed.value.version } };
+    }
+    if (!seeded) {
+      seeded = true;
+      const value = { ...e.value, ...seed };
+      h.writes.push(value);
+      return next({ ...e, value });
     }
     h.writes.push(e.value);
     return next(e);
@@ -106,3 +149,7 @@ export function run(
 }
 
 export const clear: SessionEndInput = { reason: "clear", sessionId: "s1", resume: { id: "s1" } };
+
+export function begin(isInteractive = true): SessionStartInput {
+  return { cwd: ROOT, surface: null, isInteractive };
+}
