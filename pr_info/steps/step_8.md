@@ -9,8 +9,6 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8
 - `plugin/hooks/register.ts`: `COMMANDS`, the `session.start` hook and the `command.run` hooks for `gate-off` and `gate-check`.
 - `plugin/tests/gate.test.ts`: the tests below, after step 7's.
 - `plugin/tests/smoke.test.ts`: remove it once `gate.test.ts` has tests, or else drop its "Draft 12 adds the wiring tests" comment.
-- `knip.json`: remove the step 1 `commands.ts` entry if `npm run deadcode` passes without it.
-- `tests/repo-structure.test.ts`: grep checks (see Tests).
 - `README.md`: a short "Commands" list (one line per command), and a new status line replacing "design stage, nothing is built yet". `CHANGELOG.md`: an entry under "Unreleased" for the four commands. Both go in this commit, which makes the commands visible to the user.
 
 ## WHAT
@@ -62,7 +60,7 @@ const COMMANDS: readonly CommandSpec[] = [
 
 ### `plugin/tests/gate.test.ts`, after step 7's tests
 
-1. **Initial state:** `session.start` with `isInteractive` true, and again with false, gives `active` `[]`, `started` true, `config` set and `headless` equal to `!isInteractive`. No other key is present. That an unset `headless` reads as false is tested only by step 2's `mayToggle` rows, not here.
+1. **Initial state:** `session.start` with `isInteractive` true, and again with false, gives `active` `[]`, `started` true, `config` set and `headless` equal to `!isInteractive`. No other key is present. That an unset `headless` reads as false is tested by step 7's kit test and step 2's `mayToggle` rows, not here.
 2. **Hot reload:** a second `session.start` keeps `active` (switched on through `/gate-on`), updates `headless` and registers the commands again.
 3. **Reset:** `session.end` with reason `clear` and with one other reason empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds`. `started` becomes true and `logFailing` and `headless` are kept. No `fs.*` or `settings.read` call is seen during the reset, and the next `/gate-status` reloads the config.
 4. **Resumed session:** no profile switched on before the reset is active after it.
@@ -73,18 +71,12 @@ const COMMANDS: readonly CommandSpec[] = [
    - a rejecting `command.register` still stores `headless`, and the hook returns `next(e)`.
 7. **Loader inputs:** exactly the five `env.get` names; `settings.read` with `project` and `local`; all five names untrusted when a read rejects; a missing file read as `undefined`; and `session.root` as `cwd`. Check each in `session.start`, in a lazy load (`/gate-status` after a reset) and in `/gate-check`.
 8. **Lazy load does not overwrite:** after a reset, start a first `/gate-status` and hold its first `fs.read` (user file A). Run a second `/gate-status` whose load reads a different user file B and let it finish, so `gate.config` holds B. Release the first load. `gate.config` still holds B, checked through the recorded `state.set` values and the next `/gate-status` output.
-9. **Command output:** `/gate-off` returns the `commands.ts` message as `{ text }` and the state holds the new `active`. `/gate-status` and `/gate-check` give the same output for every origin in step 2's `it.each` origin list (including `sdk` with `headless` true and `not-a-kind-yet`).
+9. **Command output:** `/gate-off` returns the `commands.ts` message as `{ text }` and the state holds the new `active`. `/gate-status` and `/gate-check` give the same output for a short list of full `PromptOrigin` objects defined in `plugin/tests/gate.test.ts`: `{ kind: "composer" }`, `{ kind: "sdk" }` after a `session.start` with `isInteractive` false (so `headless` is true), `{ kind: "plugin", name: "x" }`, and one unknown kind cast through `unknown`. The kit tests cannot import the vitest fixture `refusedKinds`, and its bare strings are not valid origins. The full origin list stays a pure-level concern (step 2's rows), since `statusText` and `checkReport` take no origin.
 10. **`.catch` for `gate-off` and `gate-check`:** leave `session.root` unanswered. The handler returns the failure `{ text }` (with `exitCode` 1 for `/gate-check`), and `active` and `config` are unchanged.
 11. **`/gate-check` exit codes:** `exitCode` is 1 for a user file with an error, 0 for a valid file and 0 when not set up.
 12. **Config edits:** a user file changed after the load does not change `/gate-status` until a `session.end` reset.
 
-### `tests/repo-structure.test.ts`
-
-Grep checks that `plugin/hooks/register.ts`:
-
-- is the only file under `plugin/hooks/` with a runtime `import { … } from "claude-code"`, and that import names only `update`;
-- has no `$.state.set`, `$.store` or `$.tool.register`;
-- uses the `"mode-gate"` and `"gate"` literals only in `GATE_REF`.
+Step 7's `tests/repo-structure.test.ts` grep checks must still pass with the new hooks.
 
 ## Checks
 

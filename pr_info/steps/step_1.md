@@ -20,7 +20,7 @@ Each check below that fails means: write one line to `pr_info/.blocked.txt` nami
 - `vitest.config.ts`: add `plugin/hooks/commands.ts` to `coverage.include`.
 - `stryker.config.json`: add `plugin/hooks/commands.ts` to `mutate`.
 - `.dependency-cruiser.cjs`: two rules, following the data-file rules.
-- `knip.json`: add `plugin/hooks/commands.ts` to `entry`, but only if `npm run deadcode` reports it (step 8 removes it).
+- `knip.json`: not needed. `npm run deadcode` passed without a `commands.ts` entry, so none was added.
 - `docs/architecture/architecture.md`: a Modules row and a Rules bullet. `.claude/CLAUDE.md`: an "Architecture rules" bullet.
 
 **Export rule (every step):** knip reports an export that only its own file uses, because `knip.json` does not set `ignoreExportsUsedInFile`. So every new export must have a named user outside its file in the same step: a test, a fixture, or another module. Keep everything else internal (the root `tsconfig.json` emits no declarations, so an exported function may use an internal type). `npm run deadcode` must then pass at every step.
@@ -84,7 +84,7 @@ withConfig(g, config): base = g ?? { active: [], started: false }; return base.c
 - `reset` from a full state (every field set) empties `active` and leaves out `config`, `assignments`, `pending` and `seenIds` (checked with `Object.keys`). It sets `started` to true and keeps `logFailing` and `headless`. `reset(undefined)` gives `{ active: [], started: true }`.
 - `withConfig(undefined, c)` gives `{ active: [], started: false, config: c }`. It never changes `started`, and it never overwrites an existing `config` (the newer one wins).
 - `notSetUp` is true for the not-set-up result and false for an ok and a failed result.
-- An unset `headless` reads as false. Step 2's `mayToggle` rows own that case (`sdk` with `headless` unset is allowed) and are its only test. This step only checks that nothing sets `headless` except `start`.
+- An unset `headless` reads as false. Step 2's `mayToggle` rows own that case at the pure level (`sdk` with `headless` unset is allowed), and step 7 adds one kit test. This step only checks that nothing sets `headless` except `start`.
 
 `tests/commands-fixtures.ts` provides:
 

@@ -90,8 +90,8 @@ Modified:
 - `plugin/hooks/register.ts`
 - `plugin/types/index.d.ts`, `plugin/.claude-plugin/plugin.json`
 - `plugin/tests/smoke.test.ts` (comment, or removed)
-- `vitest.config.ts`, `stryker.config.json`, `.dependency-cruiser.cjs`, `knip.json` (entry added in step 1, removed in step 8), `.gitattributes`
-- `tests/repo-structure.test.ts` (grep checks)
+- `vitest.config.ts`, `stryker.config.json`, `.dependency-cruiser.cjs`, `.gitattributes`
+- `tests/repo-structure.test.ts` (grep checks, step 7)
 - `docs/architecture/architecture.md`, `.claude/CLAUDE.md`, `docs/design.md`, `docs/mods-api-notes.md`, `README.md`, `CHANGELOG.md`
 
 ## Steps (one commit each)
@@ -102,8 +102,8 @@ Modified:
 4. `/gate-status` text and fixture.
 5. `/gate-check` report and `exitCode`.
 6. The `PluginState` contract and the type-level test.
-7. Wiring core in `register.ts`: `loadDeps`, `transact`, `session.end`, the `gate-on` and `gate-status` handlers with their `.catch`, `failureText`, and the kit harness. The race test and its mirror come first.
-8. Remaining wiring: `session.start`, the `gate-off` and `gate-check` handlers, the other kit tests, the repo-structure grep checks, the knip cleanup, plus README and CHANGELOG.
+7. Wiring core in `register.ts`: `loadDeps`, `transact`, `session.end`, the `gate-on` and `gate-status` handlers with their `.catch`, `failureText`, the kit harness and the repo-structure grep checks. The race test and its mirror come first.
+8. Remaining wiring: `session.start`, the `gate-off` and `gate-check` handlers, the other kit tests, plus README and CHANGELOG.
 9. The `docs/design.md` updates and the contract findings in `docs/mods-api-notes.md`.
 
 ## Proposed texts for the items "decided test-first"
