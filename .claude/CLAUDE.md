@@ -112,7 +112,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. `npm run test:mutation` is not: it is slow and runs in CI, so it asks. Run `npm run check` before every commit.
 
-`typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s limit, after which the tool is killed and the gate fails with exit 124, and the full output in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log`. A failure ends with `<tool>: <result>, log: <path>`; read that log with `read_file`. A gate that hangs is a bug to report, not one to wait out.
+`typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s limit, after which the tool is killed and the gate fails with exit 124, and the full output in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log` (the newest 20 per tool are kept). A failure ends with `<tool>: <result>, log: <path>`; read that log with `read_file`. A gate that hangs is a bug to report, not one to wait out.
 
 ## Testing strategy
 

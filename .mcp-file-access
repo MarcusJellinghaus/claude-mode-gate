@@ -10,3 +10,5 @@ read-write  /.scratch/
 # Gitignored, but needed for reading: the engine's types and dependency sources
 read-only   /plugin/.claude-plugin/types/
 read-only   /node_modules/
+# Gitignored tool logs that scripts/run-tool.mjs writes; a failing gate names one
+read-only   /logs/

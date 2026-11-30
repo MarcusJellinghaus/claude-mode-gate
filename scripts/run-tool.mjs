@@ -3,7 +3,7 @@
 // Usage: node scripts/run-tool.mjs <tool> [--timeout=<seconds>] -- <command...>
 import { Buffer } from "node:buffer";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
@@ -14,10 +14,14 @@ import { fileURLToPath } from "node:url";
  *   run: (command: string, timeoutMs: number) => Promise<ToolRun>,
  *   now: () => Date,
  *   write: (path: string, text: string) => void,
+ *   list: (dir: string) => string[],
+ *   remove: (path: string) => void,
  *   print: (line: string) => void,
  * }} Deps
  */
 
+const LOG_DIR = "logs";
+const KEEP_LOGS = 20;
 const DEFAULT_TIMEOUT_SECONDS = 120;
 // The exit code coreutils `timeout` uses.
 const TIMED_OUT_EXIT = 124;
@@ -34,7 +38,23 @@ const pad = (n) => String(n).padStart(2, "0");
 export function logPath(tool, at) {
   const date = `${String(at.getFullYear())}${pad(at.getMonth() + 1)}${pad(at.getDate())}`;
   const time = `${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
-  return `logs/mcp_tools_ts_${tool}_${date}_${time}.log`;
+  return `${LOG_DIR}/mcp_tools_ts_${tool}_${date}_${time}.log`;
+}
+
+/**
+ * @param {string} tool
+ * @param {readonly string[]} names file names in logs/
+ * @returns {string[]} the tool's logs beyond the newest 20; never another tool's or file
+ */
+export function staleLogs(tool, names) {
+  const prefix = `mcp_tools_ts_${tool}_`;
+  // The timestamp in the name sorts oldest first.
+  const logs = names
+    .filter(
+      (name) => name.startsWith(prefix) && /^\d{8}_\d{6}\.log$/.test(name.slice(prefix.length)),
+    )
+    .toSorted();
+  return logs.slice(0, Math.max(0, logs.length - KEEP_LOGS));
 }
 
 /**
@@ -94,6 +114,11 @@ export async function runTool(argv, deps) {
   } catch (error) {
     logged = false;
     deps.print(`${tool}: could not write ${path}: ${String(error)}`);
+  }
+  try {
+    for (const name of staleLogs(tool, deps.list(LOG_DIR))) deps.remove(`${LOG_DIR}/${name}`);
+  } catch (error) {
+    deps.print(`${tool}: could not remove old logs: ${String(error)}`);
   }
   if (run.timedOut || run.status !== 0) {
     deps.print(`${tool}: ${result}${logged ? `, log: ${path}` : ""}`);
@@ -176,6 +201,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       run: runCommand,
       now: () => new Date(),
       write: writeLog,
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- always LOG_DIR
+      list: (dir) => readdirSync(dir),
+      remove: (path) => {
+        rmSync(path);
+      },
       print: (line) => {
         console.error(line);
       },
