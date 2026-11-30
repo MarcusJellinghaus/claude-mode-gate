@@ -15,6 +15,7 @@ import {
 import type { GateState, Outcome } from "./commands";
 import { loadConfig } from "./config";
 import type { LoadDeps } from "./config";
+import { versionPasses, versionWarning } from "./engine-version";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -78,6 +79,34 @@ async function loadDeps($: EngineInterface): Promise<LoadDeps> {
   };
 }
 
+// Reads the engine version, warns once when it is below the floor or unknown, and returns whether it passed.
+async function checkVersion($: EngineInterface): Promise<boolean> {
+  let found: { version: string; base?: string } | undefined;
+  let ok: boolean;
+  try {
+    // The engine requires `$` calls spelled in full, so no optional call: a build without
+    // $.session.version throws synchronously here, inside the try.
+    const answer: unknown = await $.session.version();
+    // Another plugin may answer with null or a non-object: no version, so the warning and the start still run.
+    found =
+      typeof answer === "object" && answer !== null
+        ? (answer as { version: string; base?: string })
+        : undefined;
+    ok = versionPasses(found);
+  } catch {
+    found = undefined;
+    ok = false;
+  }
+  if (!ok) {
+    try {
+      $.ui.log(versionWarning(found));
+    } catch {
+      // Only a synchronous throw lands here; the state write must still happen.
+    }
+  }
+  return ok;
+}
+
 // The one writer of `gate`: update hands `step` the value it writes over, retrying on a miss.
 // A step that hands back the value it was given changes nothing, so it writes nothing:
 // a refused switch or a status with the config stored fires no `state.set`.
@@ -100,11 +129,15 @@ async function transact(
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
   on("session.start", async ($, e, next) => {
+    const versionOk = await checkVersion($);
     for (const spec of COMMANDS) await $.command.register(spec);
     const config = await loadDeps($)
       .then(loadConfig)
       .catch(() => undefined);
-    await transact($, (g) => ({ gate: start(g, config, !e.isInteractive), message: "" }));
+    await transact($, (g) => ({
+      gate: start(g, config, !e.isInteractive, versionOk),
+      message: "",
+    }));
     return next(e);
   }).catch(($, e, next) =>
     transact($, (g) => ({ gate: start(g, undefined, !e.isInteractive), message: "" })).then(

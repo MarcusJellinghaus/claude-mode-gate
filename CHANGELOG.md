@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- At session start the mod checks its Claude Code version against the floor, stores the result as `versionOk` in `gate` (kept across `/clear`) and warns in the transcript when it is below the floor or unknown.
 - `plugin.json` declares the supported Claude Code range as `engines["claude-code"]`: `>=2.1.326`, with no upper bound. `check:manifests` fails when it is missing, not `>=<major>.<minor>.<patch>`, below 2.1.323 (the first version that honours `engines`) or above the version pinned in `package.json`.
 - Four commands, registered at session start: `/gate-on <profile>...` and `/gate-off <profile>... | all` switch profiles for the session (from the prompt only, all or nothing), `/gate-status` shows the baseline, the active profiles and the config, and `/gate-check` validates the config without applying it (exit code 1 on an error). The session's state lives in `$.state` key `gate`, written only through `update`; the config loads at session start or on the first command, and an edit applies after `/clear` or another session end, which also switches every profile off. A handler that fails changes nothing and says so. Kit tests in `plugin/tests/gate.test.ts` replace the placeholder smoke test.
 

@@ -1,6 +1,7 @@
 import type { PromptOrigin, SessionEndInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
+import { FLOOR } from "../hooks/engine-version";
 import { USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
 // Holds the first fs.read, which is /gate-status's: it starts first and reads the user config.
@@ -110,9 +111,16 @@ for (const isInteractive of [true, false]) {
     const h = harness(on);
     await $.session.start(begin(isInteractive));
     const g = h.gate();
-    expect(Object.keys(g ?? {}).sort()).toEqual(["active", "config", "headless", "started"]);
+    expect(Object.keys(g ?? {}).sort()).toEqual([
+      "active",
+      "config",
+      "headless",
+      "started",
+      "versionOk",
+    ]);
     expect(g?.active).toEqual([]);
     expect(g?.started).toBe(true);
+    expect(g?.versionOk).toBe(true);
     expect(g?.config?.ok).toBe(true);
     expect(g?.headless).toBe(!isInteractive);
   });
@@ -142,7 +150,13 @@ for (const end of [clear, other]) {
     await $.command.run(run("gate-on", "git-write"));
     const before = h.log.length;
     await $.session.end(end);
-    expect(h.gate()).toEqual({ active: [], started: true, logFailing: true, headless: false });
+    expect(h.gate()).toEqual({
+      active: [],
+      started: true,
+      logFailing: true,
+      headless: false,
+      versionOk: true,
+    });
     const during = h.log.slice(before);
     expect(during).toContain("state.set gate");
     expect(during.filter((c) => c.startsWith("fs.") || c.startsWith("settings."))).toEqual([]);
@@ -188,10 +202,10 @@ for (const [outcome, options] of startLoads) {
   });
 }
 
-test("a load that rejects at session.start stores headless only", async ($, on) => {
+test("a load that rejects at session.start stores headless and versionOk only", async ($, on) => {
   const h = harness(on, { root: null });
   await $.session.start(begin(false));
-  expect(h.gate()).toEqual({ active: [], started: false, headless: true });
+  expect(h.gate()).toEqual({ active: [], started: false, headless: true, versionOk: true });
 });
 
 test("a load with ok false at session.start completes the start", async ($, on) => {
@@ -206,6 +220,48 @@ test("a rejected command.register still stores headless and passes the start on"
   const result = await $.session.start(begin(false));
   expect(result).toEqual({ cwd: begin().cwd });
   expect(h.gate()).toEqual({ active: [], started: false, headless: true });
+});
+
+const BELOW = { version: "2.1.300", base: "2.1.300" };
+
+test("a version at the floor stores versionOk true and logs nothing", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  expect(h.gate()?.versionOk).toBe(true);
+  await $.command.run(run("gate-status"));
+  expect(h.uiLogs).toEqual([]);
+});
+
+test("a version below the floor warns, stores versionOk false and still starts", async ($, on) => {
+  const h = harness(on, { version: BELOW });
+  await $.session.start(begin());
+  const warning = await h.loggedAt(0);
+  expect(warning).toContain("2.1.300");
+  expect(warning).toContain(FLOOR);
+  expect(h.gate()?.versionOk).toBe(false);
+  expect(h.gate()?.started).toBe(true);
+});
+
+test("a rejected version call warns with unknown and stores versionOk false", async ($, on) => {
+  const h = harness(on, { version: null });
+  await $.session.start(begin());
+  expect(await h.loggedAt(0)).toContain("unknown");
+  expect(h.gate()?.versionOk).toBe(false);
+  expect(h.gate()?.started).toBe(true);
+});
+
+test("the version warning comes before a registration that rejects", async ($, on) => {
+  const h = harness(on, { version: BELOW, register: false });
+  await $.session.start(begin());
+  expect(await h.loggedAt(0)).toContain("2.1.300");
+});
+
+test("each session.start below the floor warns again", async ($, on) => {
+  const h = harness(on, { version: BELOW });
+  await $.session.start(begin());
+  await $.session.start(begin());
+  expect(await h.loggedAt(1)).toContain("2.1.300");
+  expect(h.uiLogs).toHaveLength(2);
 });
 
 const loaders: [string, (engine: Engine) => Promise<unknown>][] = [

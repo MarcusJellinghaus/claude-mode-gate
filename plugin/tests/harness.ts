@@ -7,6 +7,7 @@ import type {
   Settings,
 } from "claude-code";
 import type { GateState } from "../hooks/commands";
+import { FLOOR } from "../hooks/engine-version";
 
 // Answers the `$` calls the kit leaves to the test, beneath the plugin. Not a *.test.ts, so the kit does not run it.
 
@@ -34,6 +35,8 @@ export interface HarnessOptions {
   competing?: GateState;
   // Merged into the first write of `gate` only, so a reset cannot bring it back.
   seed?: Partial<GateState>;
+  // The answer to $.session.version(); null leaves it unanswered, so the call rejects.
+  version?: { version: string; base?: string } | null;
 }
 
 export interface Harness {
@@ -44,20 +47,37 @@ export interface Harness {
   // The calls answered, in order: `fs.read <path>`, `settings.read <source>`, `state.set gate`, ...
   log: string[];
   gate: () => GateState | undefined;
+  // Every $.ui.log text, in order.
+  uiLogs: string[];
+  // Resolves with the n-th $.ui.log text (from 0) once it is recorded; $.ui.log returns no promise to await.
+  loggedAt: (n: number) => Promise<string>;
 }
 
 export function harness(on: On, options: HarnessOptions = {}): Harness {
   const env = new Map(Object.entries(options.env ?? { HOME }));
   const files = new Map(Object.entries(options.files ?? { [USER_CONFIG]: "{}" }));
   const { root = ROOT, register = true, competing, seed } = options;
+  const { version = { version: FLOOR, base: FLOOR } } = options;
   const read =
     options.read ?? ((path: string) => Promise.resolve(files.get(path) ?? `missing ${path}`));
+  let waiters: { n: number; resolve: (text: string) => void }[] = [];
+  const wake = (): void => {
+    const ready = waiters.filter((w) => h.uiLogs.length > w.n);
+    waiters = waiters.filter((w) => h.uiLogs.length <= w.n);
+    for (const w of ready) w.resolve(h.uiLogs[w.n] ?? "");
+  };
   const h: Harness = {
     envNames: [],
     commands: [],
     writes: [],
     log: [],
     gate: () => h.writes.at(-1),
+    uiLogs: [],
+    loggedAt: (n) =>
+      new Promise((resolve) => {
+        waiters.push({ n, resolve });
+        wake();
+      }),
   };
   let reads = 0;
   let missed = competing === undefined;
@@ -93,6 +113,12 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
       h.commands.push(e);
       return { value: { command: e.name } };
     });
+  if (version !== null) on("session.version", () => ({ value: version }));
+  on("ui.log", (_$, e) => {
+    h.uiLogs.push(e.text);
+    wake();
+    return { value: undefined };
+  });
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
   on("session.end", (_$, e) => ({ sessionId: e.sessionId }));
   on("state.set", { plugin: "mode-gate", key: "gate" }, async (_$, e, next) => {

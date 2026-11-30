@@ -67,9 +67,9 @@ See [step_5.md](./steps/step_5.md).
 
 See [step_6.md](./steps/step_6.md).
 
-- [ ] Implementation: `plugin/tests/harness.ts` and `plugin/tests/gate.test.ts` first, then `checkVersion` in `plugin/hooks/register.ts`; docs in SECURITY.md, CHANGELOG.md, `docs/design.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `plugin/tests/harness.ts` and `plugin/tests/gate.test.ts` first, then `checkVersion` in `plugin/hooks/register.ts`; docs in SECURITY.md, CHANGELOG.md, `docs/design.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: the `floor-checks` CI job
 
