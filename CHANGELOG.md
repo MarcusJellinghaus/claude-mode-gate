@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A daily workflow, `claude-code-latest.yml` (also run by hand), runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the latest Claude Code release, so a breaking release shows before users update. Its four checks are not required.
 - CI runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the Claude Code floor in `plugin.json` on every push (`floor-checks`, not required checks).
 - At session start the mod checks its Claude Code version against the floor, stores the result as `versionOk` in `gate` (kept across `/clear`) and warns in the transcript when it is below the floor or unknown.
 - `plugin.json` declares the supported Claude Code range as `engines["claude-code"]`: `>=2.1.326`, with no upper bound. `check:manifests` fails when it is missing, not `>=<major>.<minor>.<patch>`, below 2.1.323 (the first version that honours `engines`) or above the version pinned in `package.json`.

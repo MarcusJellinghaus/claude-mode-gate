@@ -1,0 +1,39 @@
+name: Claude Code latest
+
+# Daily: the version-dependent gates on the newest Claude Code release, so a breaking
+# release shows before users update. Not a required check; a failure is reported by GitHub's
+# normal notification. Its own file because ci.yml's schedule also starts the mutation tests.
+
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # npm install (not npm ci, which refuses a package.json that disagrees with the lock) sets
+  # the pin to the latest release in this checkout only. Each row resolves latest itself and
+  # prints it, so a release landing mid-run shows in the logs.
+  latest-checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ["typecheck", "lint", "plugin:validate", "plugin:test"]
+    name: ${{ matrix.check }} (latest)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the latest Claude Code
+        run: |
+          LATEST=$(npm view @anthropic-ai/claude-code version)
+          echo "Claude Code latest: $LATEST"
+          npm install --save-dev --save-exact "@anthropic-ai/claude-code@$LATEST"
+      - run: npm run types:lay
+      - name: Run ${{ matrix.check }}
+        run: npm run ${{ matrix.check }}

@@ -83,9 +83,9 @@ See [step_7.md](./steps/step_7.md).
 
 See [step_8.md](./steps/step_8.md).
 
-- [ ] Implementation: `.github/workflows/claude-code-latest.yml`; docs in `.claude/CLAUDE.md`, `docs/design.md`, `docs/repo-settings.md`, CHANGELOG.md
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `.github/workflows/claude-code-latest.yml`; docs in `.claude/CLAUDE.md`, `docs/design.md`, `docs/repo-settings.md`, CHANGELOG.md
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
