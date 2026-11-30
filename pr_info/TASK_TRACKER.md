@@ -75,9 +75,9 @@ See [step_6.md](./steps/step_6.md).
 
 See [step_7.md](./steps/step_7.md).
 
-- [ ] Implementation: `floor-checks` job in `.github/workflows/ci.yml`; docs in `.claude/CLAUDE.md`, `docs/design.md`, `docs/repo-settings.md`, CHANGELOG.md
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `floor-checks` job in `.github/workflows/ci.yml`; docs in `.claude/CLAUDE.md`, `docs/design.md`, `docs/repo-settings.md`, CHANGELOG.md
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: the daily `claude-code-latest.yml` workflow
 

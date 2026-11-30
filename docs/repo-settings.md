@@ -92,6 +92,8 @@ Decided in #13:
 ## Known limits
 
 - `plugin:validate` and `plugin:test` are not required checks (owner decision).
+- The four floor checks, `typecheck (floor)`, `lint (floor)`, `plugin:validate (floor)` and `plugin:test (floor)`, are not required (owner decision).
+- The floor job installs with `npm install`, not `npm ci`, on purpose: it sets the pin to the floor in its checkout. OpenSSF Scorecard's Pinned-Dependencies check flags that; it is accepted.
 - Auto-merge is allowed: a PR with auto-merge on would merge once the 16 required checks pass, even with `plugin:validate` red. Nothing turns it on today.
 - `secret-scan`, `link-check` and `check-forbidden-folders` have skipped same-name twins on a PR, which may let a required check pass; GitHub does not document which same-name run counts.
 - `unit-tests (Node 24, …)` runs for real on both `push` and `pull_request`: a same-name pair with the same ambiguity.
