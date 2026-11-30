@@ -11,6 +11,8 @@ export interface GateState {
   seenIds?: string[];
   assignments?: Record<string, unknown>;
   pending?: Record<string, unknown>;
+  // True only when the session.start version check passed.
+  versionOk?: boolean;
 }
 
 type LoadedGate = GateState & { config: LoadResult };
@@ -18,15 +20,18 @@ type LoadedGate = GateState & { config: LoadResult };
 const initial = (): GateState => ({ active: [], started: false });
 
 // One function for every session.start path: a full start, a hot reload and a rejected load.
-// A hot reload keeps the session's state and its config; only headless follows the new start.
+// A hot reload keeps the session's state and its config; headless and versionOk follow the new start.
+// versionOk is written only when given: the session.start .catch omits it.
 export function start(
   gate: GateState | undefined,
   config: LoadResult | undefined,
   headless: boolean,
+  versionOk?: boolean,
 ): GateState {
   const base = gate ?? initial();
-  if (base.started || config === undefined) return { ...base, headless };
-  return { ...base, config, active: [], started: true, headless };
+  const checked = versionOk === undefined ? {} : { versionOk };
+  if (base.started || config === undefined) return { ...base, headless, ...checked };
+  return { ...base, config, active: [], started: true, headless, ...checked };
 }
 
 // Built from a whitelist, so a key added to GateState is dropped on reset unless kept here.
@@ -34,6 +39,7 @@ export function reset(gate: GateState | undefined): GateState {
   const kept: GateState = { active: [], started: true };
   if (gate?.logFailing !== undefined) kept.logFailing = gate.logFailing;
   if (gate?.headless !== undefined) kept.headless = gate.headless;
+  if (gate?.versionOk !== undefined) kept.versionOk = gate.versionOk;
   return kept;
 }
 

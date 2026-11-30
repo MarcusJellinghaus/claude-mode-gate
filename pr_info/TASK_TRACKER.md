@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md).
 
 See [step_5.md](./steps/step_5.md).
 
-- [ ] Implementation: `tests/commands-state.test.ts` first, then `plugin/hooks/commands.ts` (`start`, `reset`) and `plugin/types/index.d.ts`; `docs/design.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/commands-state.test.ts` first, then `plugin/hooks/commands.ts` (`start`, `reset`) and `plugin/types/index.d.ts`; `docs/design.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: the runtime version check in `session.start`
 
