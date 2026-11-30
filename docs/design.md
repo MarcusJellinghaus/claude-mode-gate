@@ -248,7 +248,7 @@ claude-mode-gate/
     tests/                 kit tests (claude-code/testing)
   examples/                config.json (this repo's baseline and the issues profile)
   tests/                   vitest unit tests, fixtures/
-  docs/                    design.md, mods-api-notes.md
+  docs/                    design.md, mods-api-notes.md, repo-settings.md
   scripts/                 check scripts
 ```
 
@@ -370,7 +370,6 @@ Rows left `open` or `partly verified` and their fallbacks: row 4 (no list of reg
 ## Open items
 
 - The marketplace name.
-- Repo setup: apply the ruleset on `main` (PR and CI required, admins included), CodeQL, action pinning.
 
 ## Prior art
 
