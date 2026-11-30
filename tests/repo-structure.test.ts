@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import vitestConfig from "../vitest.config";
@@ -127,5 +127,39 @@ describe("repo structure", () => {
       plugins: { name: string }[];
     };
     expect(market.plugins.map((p) => p.name)).toContain(plugin.name);
+  });
+});
+
+/** The names of each runtime (not `import type`) import from "claude-code" in a source file. */
+function claudeCodeRuntimeImports(source: string): string[][] {
+  const imports = source.matchAll(/^import\s+\{([^}]*)\}\s+from\s+["']claude-code["']/gm);
+  return [...imports].map((m) =>
+    (m[1] ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter((name) => name !== ""),
+  );
+}
+
+describe("the gate state writer", () => {
+  const register = read("plugin/hooks/register.ts");
+
+  it("has register.ts as the only runtime importer of claude-code, and it imports only update", () => {
+    const hooks = readdirSync("plugin/hooks").filter((file) => file.endsWith(".ts"));
+    const importers = hooks.filter(
+      (file) => claudeCodeRuntimeImports(read(`plugin/hooks/${file}`)).length > 0,
+    );
+    expect(importers).toEqual(["register.ts"]);
+    expect(claudeCodeRuntimeImports(register)).toEqual([["update"]]);
+  });
+
+  it("never writes state, the store or tools directly from register.ts", () => {
+    expect(register).not.toMatch(/\$\.state\.set|\$\.store\b|\$\.tool\.register/);
+  });
+
+  it('uses the "mode-gate" and "gate" literals only in GATE_REF', () => {
+    const literals = register.match(/["'](mode-gate|gate)["']/g) ?? [];
+    expect(literals).toHaveLength(2);
+    expect(register).toMatch(/const GATE_REF = \{ plugin: "mode-gate", key: "gate" \} as const;/);
   });
 });

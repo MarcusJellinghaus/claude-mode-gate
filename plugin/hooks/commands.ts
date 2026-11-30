@@ -48,9 +48,14 @@ export function notSetUp(result: LoadResult): boolean {
   return result.ok && !result.setUp;
 }
 
-interface Outcome {
+export interface Outcome {
   gate: GateState;
   message: string;
+}
+
+// What a command's .catch shows: the handler failed before or during its one write.
+export function failureText(command: string): string {
+  return `mode-gate: /${command} failed, nothing changed.`;
 }
 
 // `all` is /gate-off's keyword and `baseline` a top-level key; neither can name a profile.

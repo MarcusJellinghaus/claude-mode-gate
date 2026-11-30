@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notSetUp, reset, start, withConfig } from "../plugin/hooks/commands";
+import { failureText, notSetUp, reset, start, withConfig } from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
 import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
 
@@ -133,5 +133,11 @@ describe("headless", () => {
   it("is set by start only", () => {
     expect(Object.keys(reset(undefined))).not.toContain("headless");
     expect(Object.keys(withConfig(undefined, okResult()))).not.toContain("headless");
+  });
+});
+
+describe("failureText", () => {
+  it("names the command and says nothing changed", () => {
+    expect(failureText("gate-on")).toBe("mode-gate: /gate-on failed, nothing changed.");
   });
 });
