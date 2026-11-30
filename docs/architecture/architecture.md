@@ -12,7 +12,7 @@ claude-mode-gate is a Claude Code mod: one hooks module that the engine loads fr
 | `plugin/hooks/commands.ts`         | The `gate` state type, its transitions and the command texts. It imports only types from `policy.ts` and `config.ts` |
 | `plugin/hooks/builtin-profiles.ts` | The shipped profile (`git-write`), as rule strings keyed by name                                                     |
 | `plugin/hooks/hooks.json`          | Names the one hooks module                                                                                           |
-| `plugin/types/`                    | Shared type declarations                                                                                             |
+| `plugin/types/`                    | The engine's `PluginState` contract: a self-contained, test-checked copy of the `gate` state types                   |
 | `plugin/.claude-plugin/`           | Plugin manifest; `types/` there is laid by Claude Code and never committed                                           |
 | `plugin/tests/`                    | Kit tests (`claude-code/testing`), run by the engine, never by vitest                                                |
 | `.claude-plugin/`                  | Marketplace manifest; its one plugin's source is `./plugin`                                                          |
@@ -29,6 +29,7 @@ Enforced by `npm run arch` (dependency-cruiser) and `tests/repo-structure.test.t
 - The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
 - `plugin/hooks/config.ts` may import only `policy.ts` and `builtin-profiles.ts`.
 - `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts.
+- `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
 - Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`), checked by `npm run check:catch`.

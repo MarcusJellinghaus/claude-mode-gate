@@ -144,6 +144,7 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
 - `plugin/hooks/config.ts` may import only `policy.ts` and `builtin-profiles.ts`.
 - `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts.
+- `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
 - Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`).
