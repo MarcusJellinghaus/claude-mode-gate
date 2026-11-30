@@ -79,11 +79,16 @@ async function loadDeps($: EngineInterface): Promise<LoadDeps> {
 }
 
 // The one writer of `gate`: update hands `step` the value it writes over, retrying on a miss.
+// A step that hands back the value it was given changes nothing, so it writes nothing:
+// a refused switch or a status with the config stored fires no `state.set`.
 async function transact(
   $: EngineInterface,
   step: (g: GateState | undefined) => Outcome,
 ): Promise<string> {
-  let message = "";
+  const { value } = await $.state.get(GATE_REF);
+  const first = step(value);
+  if (first.gate === value) return first.message;
+  let message = first.message;
   await update($, GATE_REF, (g) => {
     const o = step(g);
     message = o.message;

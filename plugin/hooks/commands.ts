@@ -37,10 +37,13 @@ export function reset(gate: GateState | undefined): GateState {
   return kept;
 }
 
+const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;
+
 // The lazy load: a stored config wins, so config edits apply only after a reset.
+// A loaded gate comes back as the same object, so the writer can tell nothing changed.
 export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
-  const base = gate ?? initial();
-  return { ...base, config: base.config ?? config };
+  if (isLoaded(gate)) return gate;
+  return { ...(gate ?? initial()), config };
 }
 
 // The one reader of the loader's not-set-up signal.

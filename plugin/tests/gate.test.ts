@@ -44,6 +44,37 @@ test("a reset that lands while /gate-status loads its config is kept", async ($,
   expect(h.writes.slice(afterReset).filter((g) => g.active.includes("git-write"))).toEqual([]);
 });
 
+// Forced miss: a competing write lands first, so update must retry on the value that stands.
+test("a missed write is retried on the fresh value and keeps both writes", async ($, on) => {
+  const competing = { active: ["other"], started: true, headless: false };
+  const h = harness(on, { competing });
+  const result = await $.command.run(run("gate-on", "git-write"));
+  expect(h.writes[0]).toEqual(competing);
+  expect(h.log.filter((c) => c === "state.set gate")).toHaveLength(2);
+  expect(h.gate()).toMatchObject({ ...competing, active: ["other", "git-write"] });
+  expect(h.gate()?.config).toBeDefined();
+  expect(result.text).toMatch(/\nActive: other, git-write$/);
+});
+
+for (const command of ["gate-on", "gate-off"]) {
+  test(`a refused /${command} writes no state`, async ($, on) => {
+    const h = harness(on);
+    await $.session.start(begin(false));
+    const before = h.writes.length;
+    const result = await $.command.run(run(command, "git-write", "sdk"));
+    expect(result.text).toMatch(/^Not switched: /);
+    expect(h.writes).toHaveLength(before);
+  });
+}
+
+test("a /gate-status with the config already stored writes no state", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  const before = h.writes.length;
+  await $.command.run(run("gate-status"));
+  expect(h.writes).toHaveLength(before);
+});
+
 test("/gate-on returns its message and stores the new active list", async ($, on) => {
   const h = harness(on);
   const result = await $.command.run(run("gate-on", "git-write"));
@@ -231,7 +262,8 @@ test("a lazy load that finishes last keeps the config stored before it", async (
   held.release();
   expect((await first).text).toMatch(/^Baseline: 1 allow/);
   const stored = h.writes.flatMap((g) => (g.config?.ok === true ? [g.config] : []));
-  expect(stored.map((c) => c.config.baseline.allow.length)).toEqual([1, 1]);
+  // The held load finds B stored, so it changes nothing and writes nothing.
+  expect(stored.map((c) => c.config.baseline.allow.length)).toEqual([1]);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
 });
 

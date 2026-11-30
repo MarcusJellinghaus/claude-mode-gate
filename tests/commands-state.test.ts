@@ -112,6 +112,11 @@ describe("withConfig", () => {
     expect(gate).toStrictEqual(before);
   });
 
+  it("returns a loaded gate as the same object, so the writer can skip it", () => {
+    const before = fullGate({ config: okResult() });
+    expect(withConfig(before, failed)).toBe(before);
+  });
+
   it.each([true, false])("never changes started %s", (started) => {
     expect(withConfig({ active: [], started }, okResult()).started).toBe(started);
   });
