@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `plugin.json` declares the supported Claude Code range as `engines["claude-code"]`: `>=2.1.326`, with no upper bound. `check:manifests` fails when it is missing, not `>=<major>.<minor>.<patch>`, below 2.1.323 (the first version that honours `engines`) or above the version pinned in `package.json`.
 - Four commands, registered at session start: `/gate-on <profile>...` and `/gate-off <profile>... | all` switch profiles for the session (from the prompt only, all or nothing), `/gate-status` shows the baseline, the active profiles and the config, and `/gate-check` validates the config without applying it (exit code 1 on an error). The session's state lives in `$.state` key `gate`, written only through `update`; the config loads at session start or on the first command, and an edit applies after `/clear` or another session end, which also switches every profile off. A handler that fails changes nothing and says so. Kit tests in `plugin/tests/gate.test.ts` replace the placeholder smoke test.
 
 - `typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s time limit that kills the tool and its children and fails with exit 124, and the full output of every run in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log`, which a failure names; the newest 20 per tool are kept, and `.mcp-file-access` exposes `logs/` read-only. A hung gate no longer stalls `npm run check`, an agent or CI.

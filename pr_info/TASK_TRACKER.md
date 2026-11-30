@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md).
 
 See [step_2.md](./steps/step_2.md).
 
-- [ ] Implementation: extend `tests/check-manifests.test.ts`, then `scripts/check-manifests.mjs` (`engineProblems`) and `plugin.json` (`engines`); docs in README.md, CHANGELOG.md, `docs/design.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: extend `tests/check-manifests.test.ts`, then `scripts/check-manifests.mjs` (`engineProblems`) and `plugin.json` (`engines`); docs in README.md, CHANGELOG.md, `docs/design.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: launchers call `scripts/claude-version.mjs`
 

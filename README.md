@@ -4,6 +4,8 @@ A Claude Code mod with switchable permission profiles: a baseline you set up and
 
 **Status:** in development. The config loader and the commands below work; the permission gate itself is not wired yet, so switching a profile changes no tool decision. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
+Requires Claude Code 2.1.326 or newer.
+
 ## Commands
 
 - `/gate-on <profile>...` switches profiles on, from the prompt only.

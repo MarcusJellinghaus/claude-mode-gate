@@ -3,9 +3,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { atLeast, floorOf } from "./claude-version.mjs";
+import { pinnedVersion } from "./lay-types.mjs";
+
+/** The first Claude Code version that honours `engines` in plugin.json. */
+const ENGINES_HONOURED = "2.1.323";
 
 /**
- * @typedef {{ name?: unknown, version?: unknown, description?: unknown, plugins?: unknown }} Manifest
+ * @typedef {{ name?: unknown, version?: unknown, description?: unknown, plugins?: unknown, engines?: unknown, devDependencies?: unknown }} Manifest
  * @typedef {{ plugin?: Manifest | undefined, market?: Manifest | undefined, hooks?: unknown, pkg?: Manifest | undefined }} Manifests
  */
 
@@ -32,6 +37,34 @@ function versionProblems({ plugin, pkg }) {
   return [
     `plugin.json version ${shown(plugin.version)} differs from package.json ${shown(pkg.version)}`,
   ];
+}
+
+/**
+ * A `pkg` that failed to load is reported already, so the pin comparison is skipped.
+ * @param {Manifests} manifests
+ * @returns {string[]}
+ */
+function engineProblems({ plugin, pkg }) {
+  const floor = floorOf(plugin?.engines);
+  if (floor === undefined) {
+    return ['plugin.json: "engines" must set "claude-code" to ">=<major>.<minor>.<patch>"'];
+  }
+  /** @type {string[]} */
+  const problems = [];
+  if (!atLeast(floor, ENGINES_HONOURED)) {
+    problems.push(
+      `plugin.json: Claude Code floor ${floor} is below ${ENGINES_HONOURED}, the first version that honours "engines"`,
+    );
+  }
+  if (pkg !== undefined) {
+    const pin = pinnedVersion(/** @type {{ devDependencies?: Record<string, string> }} */ (pkg));
+    if (pin === undefined || !atLeast(pin, floor)) {
+      problems.push(
+        `plugin.json: Claude Code floor ${floor} is above the version pinned in package.json (${shown(pin)})`,
+      );
+    }
+  }
+  return problems;
 }
 
 /**
@@ -90,6 +123,7 @@ export function findManifestProblems(manifests, moduleExists) {
   return [
     ...pluginProblems(manifests.plugin),
     ...versionProblems(manifests),
+    ...engineProblems(manifests),
     ...marketProblems(manifests),
     ...hooksProblems(manifests.hooks, moduleExists),
   ];
