@@ -250,6 +250,16 @@ test("a rejected version call warns with unknown and stores versionOk false", as
   expect(h.gate()?.started).toBe(true);
 });
 
+for (const versionAnswer of [null, 42]) {
+  test(`a ${String(versionAnswer)} version answer warns with unknown`, async ($, on) => {
+    const h = harness(on, { versionAnswer });
+    await $.session.start(begin());
+    expect(await h.loggedAt(0)).toContain("unknown");
+    expect(h.gate()?.versionOk).toBe(false);
+    expect(h.gate()?.started).toBe(true);
+  });
+}
+
 test("the version warning comes before a registration that rejects", async ($, on) => {
   const h = harness(on, { version: BELOW, register: false });
   await $.session.start(begin());
