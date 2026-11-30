@@ -21,3 +21,17 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+plugin/hooks/register.ts:128 — low — `/gate-off` always calls `loadConfig(await loadDeps($))` before it reads state, even when `gate.config` is already stored. If that call throws (for example `$.session.root` or `$.env.get` rejects), the handler goes to its `.catch`, and the user cannot switch profiles off even though the stored config would be enough. The plan chose to load on every call, but on this revoke path a read that fails should not stop the user from removing permissions. Fix: make `/gate-off` fall back to the stored config, or load only when `gate.config` is absent.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
