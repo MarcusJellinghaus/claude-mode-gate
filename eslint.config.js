@@ -30,6 +30,17 @@ export default tseslint.config(
     },
   },
   {
+    // `on(...)` is overloaded over every engine event, and checking each hook callback
+    // against those overloads makes this check run without end. Hooks return promises by design.
+    files: ["plugin/hooks/register.ts"],
+    rules: {
+      "@typescript-eslint/no-misused-promises": [
+        "error",
+        { checksVoidReturn: { arguments: false } },
+      ],
+    },
+  },
+  {
     files: ["**/*.{js,cjs,mjs}"],
     ignores: ["scripts/**"],
     ...tseslint.configs.disableTypeChecked,
