@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7.md`) only. Add the job to `.github/workflows/ci.yml` and update the docs. There is no unit test for a workflow; `npm run check` (with `check:pins`) and the CI run are the check. Run `npm run format`, then `npm run check`, commit with `git_commit` and explicit `paths`, push with `git_push`, and check the CI result with `check_branch_status`. One commit. Never raise the floor and never skip or weaken a test.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7.md`) only. Add the job to `.github/workflows/ci.yml` and update the docs. There is no unit test for a workflow; `npm run check` (with `check:pins`) and the CI run are the check. Run `npm run format`, then `npm run check`. Do not commit or push: the implement workflow commits and pushes after the step. The `(floor)` CI results are checked after implementation, not in this step. Never raise the floor and never skip or weaken a test.
 
 ## WHERE
 
@@ -65,10 +65,9 @@ read floor from plugin.json → set it as the exact pin with npm install → lay
 
 Four check contexts: `typecheck (floor)`, `lint (floor)`, `plugin:validate (floor)`, `plugin:test (floor)`.
 
-## After the commit
+## CI result
 
-1. `git_push`.
-2. `check_branch_status` (with a CI timeout long enough for the run). If any `(floor)` job failed, write one line to `pr_info/.blocked.txt` naming the failing gate and the first error, and stop. Do not raise the floor, do not skip a test, do not change the job to pass.
+This step cannot see CI: the workflow commits and pushes after it. The `(floor)` jobs run on that push. If one fails, the fix is never to raise the floor, skip or weaken a test, or change the job to pass: stop and report, and the owner decides (issue #65, Decision 3).
 
 ## Docs
 

@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`) only. Step 7's `floor-checks` job in `ci.yml` is the model: copy its install pattern. Add the new workflow file and update the docs. There is no unit test for a workflow; `npm run check` (with `check:pins`) is the check, and the workflow itself runs after merge. Run `npm run format`, then `npm run check`, and commit with `git_commit` and explicit `paths`. One commit.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_8.md`) only. Step 7's `floor-checks` job in `ci.yml` is the model: copy its install pattern. Add the new workflow file and update the docs. There is no unit test for a workflow; `npm run check` (with `check:pins`) is the check, and the workflow itself runs after merge. Run `npm run format`, then `npm run check`. Do not commit or push: the implement workflow commits and pushes after the step.
 
 ## WHERE
 
