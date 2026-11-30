@@ -11,6 +11,12 @@ const PIN = (
   JSON.parse(readFileSync("package.json", "utf8")) as { devDependencies: Record<string, string> }
 ).devDependencies["@anthropic-ai/claude-code"];
 
+const FLOOR = (
+  JSON.parse(readFileSync("plugin/.claude-plugin/plugin.json", "utf8")) as {
+    engines: Record<string, string>;
+  }
+).engines["claude-code"]?.slice(2);
+
 /** A stand-in for the Claude Code binary that only prints a version. */
 function fakeClaude(version: string): string {
   const dir = mkdtempSync(join(tmpdir(), "launcher-claude-"));
@@ -46,23 +52,36 @@ function launcherOutput(binary: string): string {
 const PAUSE = "Press a key to continue (continuing in 5 s).";
 
 describe(`launcher version warning (${isWindows ? "claude.bat" : "claude.sh"})`, () => {
-  it("warns, then pauses, when the binary differs from the pin", () => {
+  it("warns, then pauses, below the floor", () => {
     const output = launcherOutput(fakeClaude("0.0.1"));
-    const warning = `WARNING: Claude Code 0.0.1 differs from the version pinned in package.json (${String(PIN)}). Fix: claude install ${String(PIN)}`;
+    const warning = `WARNING: Claude Code 0.0.1 is not supported: mode-gate needs ${String(FLOOR)} or newer. Fix: claude install ${String(PIN)}`;
     expect(output).toContain(warning);
     expect(output.indexOf(PAUSE)).toBeGreaterThan(output.indexOf(warning));
   });
 
-  it("stays quiet when the binary matches the pin", () => {
-    const output = launcherOutput(fakeClaude(String(PIN)));
+  it.each([
+    ["the floor", String(FLOOR)],
+    ["the pin", String(PIN)],
+  ])("stays quiet at %s", (_name, version) => {
+    const output = launcherOutput(fakeClaude(version));
     // The tool env check comes after the warning, so the launcher ran past it.
     expect(output).toContain("mcp-workspace");
     expect(output).not.toContain("WARNING:");
+    expect(output).not.toContain("Note:");
     expect(output).not.toContain(PAUSE);
   });
 
-  it("warns when the binary is missing", () => {
+  it("notes a version newer than the pin without pausing", () => {
+    const output = launcherOutput(fakeClaude("999.0.0"));
+    expect(output).toContain(`Note: Claude Code 999.0.0 is newer than ${String(PIN)}`);
+    expect(output).toContain("mcp-workspace");
+    expect(output).not.toContain(PAUSE);
+  });
+
+  it("warns, then pauses, when the binary is missing", () => {
     const missing = join(tmpdir(), "launcher-no-such-dir", isWindows ? "claude.exe" : "claude");
-    expect(launcherOutput(missing)).toContain("WARNING: Claude Code not found differs");
+    const output = launcherOutput(missing);
+    expect(output).toContain("WARNING: Claude Code not found.");
+    expect(output).toContain(PAUSE);
   });
 });

@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md).
 
 See [step_3.md](./steps/step_3.md).
 
-- [ ] Implementation: rewrite `tests/launcher.test.ts` (five cases), then `claude.bat` and `claude.sh`; CHANGELOG.md
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite `tests/launcher.test.ts` (five cases), then `claude.bat` and `claude.sh`; CHANGELOG.md
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `plugin/hooks/engine-version.ts`, the pure runtime classifier
 

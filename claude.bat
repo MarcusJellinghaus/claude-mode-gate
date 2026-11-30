@@ -6,18 +6,15 @@ REM Adapted from mcp-coder's claude.bat: this repo has no Python project env, so
 REM tool env (where mcp-coder / mcp-workspace is installed) is discovered.
 REM Assumes you're running from the project root.
 
-REM === Warn, never stop, when the binary started below differs from the pin ===
+REM === Warn, never stop, when Claude Code is missing or below the floor in plugin.json ===
 REM CLAUDE_EXE from the environment overrides the default (tests use a fake binary).
 if not defined CLAUDE_EXE set "CLAUDE_EXE=C:\Users\%USERNAME%\.local\bin\claude.exe"
-set "CLAUDE_PIN="
 set "CLAUDE_HAVE="
-for /f "delims=" %%v in ('node -p "require('./package.json').devDependencies['@anthropic-ai/claude-code']" 2^>nul') do set "CLAUDE_PIN=%%v"
 for /f "tokens=1" %%v in ('"!CLAUDE_EXE!" --version 2^>nul') do set "CLAUDE_HAVE=%%v"
-set "CLAUDE_HAVE_SHOWN=!CLAUDE_HAVE!"
-if "!CLAUDE_HAVE_SHOWN!"=="" set "CLAUDE_HAVE_SHOWN=not found"
+REM Exit 0 means no pause; any other code pauses, a missing node (9009) included.
+node scripts\claude-version.mjs "!CLAUDE_HAVE!"
 REM Claude Code clears the screen as it starts: hold the warning for a key or 5 s.
-if not "!CLAUDE_HAVE!"=="!CLAUDE_PIN!" (
-    echo WARNING: Claude Code !CLAUDE_HAVE_SHOWN! differs from the version pinned in package.json ^(!CLAUDE_PIN!^). Fix: claude install !CLAUDE_PIN!
+if not "!errorlevel!"=="0" (
     echo Press a key to continue ^(continuing in 5 s^).
     timeout /t 5 >nul 2>&1
 )
