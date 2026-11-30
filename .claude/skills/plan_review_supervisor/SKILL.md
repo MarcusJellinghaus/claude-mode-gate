@@ -7,6 +7,7 @@ allowed-tools:
   - mcp__mcp-workspace__save_file
   - mcp__mcp-workspace__edit_file
   - mcp__mcp-workspace__list_directory
+  - "Bash(npm run lint:fast)"
   - "Bash(npm run lint)"
   - "Bash(npm run test)"
   - "Bash(npm run typecheck)"

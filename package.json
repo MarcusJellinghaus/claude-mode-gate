@@ -11,6 +11,7 @@
   "scripts": {
     "types:lay": "node scripts/lay-types.mjs --force",
     "typecheck": "node scripts/lay-types.mjs && tsc --noEmit",
+    "lint:fast": "oxlint --deny-warnings",
     "lint": "eslint . --max-warnings 0",
     "format:check": "prettier --check .",
     "format": "prettier --write --list-different .",
@@ -42,6 +43,7 @@
     "eslint-plugin-security": "^4.2.1",
     "knip": "^6.48.0",
     "markdownlint-cli2": "^0.24.2",
+    "oxlint": "^1.96.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",

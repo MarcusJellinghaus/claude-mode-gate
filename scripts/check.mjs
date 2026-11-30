@@ -10,6 +10,7 @@ import { stripVTControlCharacters } from "node:util";
 
 export const GATES = [
   "typecheck",
+  "lint:fast",
   "lint",
   "format:check",
   "arch",

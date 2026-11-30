@@ -121,6 +121,7 @@ jobs:
       matrix:
         check:
           - { name: "typecheck", types: true }
+          - { name: "lint:fast" }
           - { name: "lint", types: true }
           - { name: "format:check" }
           - { name: "arch" }

@@ -65,7 +65,7 @@ Don't assert JavaScript, TypeScript or Node behaviour you haven't run. Probe it:
 
 ### Skills, agents and knowledge base
 
-`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, pylint and ruff → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
+`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, ruff → `npm run lint:fast`, pylint → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
 
 ### Obsidian knowledge base
 
@@ -93,6 +93,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | Command                   | Gate                                                                                                                                                                                                                                                                                     |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run typecheck`       | Lays the engine's types if missing or from another version (`npm run types:lay` forces it), with the pinned Claude Code devDependency (run `npm ci` after a bump), then `tsc --noEmit`, strict mode plus noUncheckedIndexedAccess, exactOptionalPropertyTypes and more; scripts included |
+| `npm run lint:fast`       | oxlint with its default rules, in milliseconds; any warning fails. Run it first: it catches plain mistakes before the slower ESLint run                                                                                                                                                  |
 | `npm run lint`            | ESLint, type-aware `strictTypeChecked` rules and eslint-plugin-security's recommended rules; any warning fails                                                                                                                                                                           |
 | `npm run format:check`    | Prettier (`npm run format` fixes and lists only the files it changed)                                                                                                                                                                                                                    |
 | `npm run arch`            | dependency-cruiser architecture rules; fails when a source file is not cruised                                                                                                                                                                                                           |
@@ -115,7 +116,7 @@ These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-a
 
 The strategy is layered. Cheap, deterministic gates run first, and the security boundary gets the strictest checks.
 
-1. **Static analysis.** Strict TypeScript and type-aware ESLint catch type errors, unhandled promises (`no-floating-promises` matters here: an unhandled promise skips the fail-closed `.catch`) and non-exhaustive `switch` statements over verdicts or modes. Prettier keeps formatting out of reviews.
+1. **Static analysis.** oxlint runs first as a fast pass without type information. Strict TypeScript and type-aware ESLint catch type errors, unhandled promises (`no-floating-promises` matters here: an unhandled promise skips the fail-closed `.catch`) and non-exhaustive `switch` statements over verdicts or modes. Prettier keeps formatting out of reviews.
 2. **Architecture checks.** dependency-cruiser enforces the structure in "Architecture rules" below. knip removes dead code, which in a security gate is also attack surface.
 3. **Unit tests (vitest).** `policy.ts` is pure, so it is tested with tables: one row per case, with the call, the active rule sets, the guard results, Claude Code's verdict and the expected decision. Cover at least:
    - every rule in the decision order, and the order itself (the first match wins);

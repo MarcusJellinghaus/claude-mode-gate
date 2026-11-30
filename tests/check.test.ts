@@ -105,6 +105,11 @@ describe("GATES", () => {
     for (const gate of GATES) expect(Object.keys(scripts)).toContain(gate);
   });
 
+  it("run oxlint as a fast first pass directly before ESLint", () => {
+    expect(scripts["lint:fast"]).toBe("oxlint --deny-warnings");
+    expect(GATES.indexOf("lint:fast")).toBe(GATES.indexOf("lint") - 1);
+  });
+
   it("run claude plugin validate and test on plugin/ with the pinned Claude Code", () => {
     expect(scripts["plugin:validate"]).toBe(
       "node scripts/claude.mjs plugin validate plugin --strict",
