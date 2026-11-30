@@ -52,7 +52,7 @@ Two helpers and six hooks.
 
 ### Contracts and docs
 
-- `plugin/types/index.d.ts` declares `PluginState["mode-gate"].gate` as `GateState`, imported from `commands.ts`. `plugin/.claude-plugin/plugin.json` names it in `"types"`. A one-line `expectTypeOf` test, enforced by `npm run typecheck`, makes sure the type is not `any`.
+- `plugin/types/index.d.ts` declares `PluginState["mode-gate"].gate`. The engine requires a self-contained contract (no import), so the file holds a `ModeGate`-prefixed copy of `GateState` and the types it carries; the originals in `commands.ts`, `config.ts` and `policy.ts` stay the ones code imports. `plugin/.claude-plugin/plugin.json` names the file in `"types"`. A one-line `expectTypeOf` test, enforced by `npm run typecheck`, asserts that the declared type equals `GateState`, so a copy that drifts or degrades to `any` fails the build (`skipLibCheck` stays on, so nothing else checks the contract).
 - `docs/design.md` gets these updates:
   - the `update` write rule and the `$.session.root()` sentence;
   - the return shape of `commands.ts` (the new `gate` plus a message);
