@@ -15,7 +15,9 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_4
 
 ```ts
 // Pure: no imports, no `$`. Which Claude Code the mod accepts; the floor equals plugin.json's engines.
-export const FLOOR = "2.1.326";
+// A constant tuple, so the floor needs no parse and has no unreachable "floor unparsable" branch.
+const FLOOR_CORE = [2, 1, 326] as const;
+export const FLOOR = FLOOR_CORE.join(".");
 
 interface EngineVersion {
   // not exported: the shape of $.session.version()'s answer that matters here
@@ -38,13 +40,18 @@ export function versionWarning(found: EngineVersion | undefined): string;
 
 ```text
 core(text): m = /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(text); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
+  (typed as `readonly [number, number, number] | undefined`)
 versionPasses(found): if found undefined → false
-  have = core(found.base ?? found.version); floor = core(FLOOR)
-  if have or floor undefined → false
-  for i in 0..2: if have[i] != floor[i] → return have[i] > floor[i]
-  return true
+  have = core(found.base ?? found.version)
+  if have undefined → false
+  const [major, minor, patch] = have; const [fMajor, fMinor, fPatch] = FLOOR_CORE
+  if major !== fMajor → return major > fMajor
+  if minor !== fMinor → return minor > fMinor
+  return patch >= fPatch
 versionWarning(found): `mode-gate: needs Claude Code ${FLOOR} or newer; this session runs ${found?.version ?? "unknown"}. Update Claude Code.`
 ```
+
+Destructuring the fixed tuples gives plain `number`s, so the comparison compiles under `noUncheckedIndexedAccess` and passes `no-unnecessary-condition` (no index by a loop variable). Every branch is reachable from the test table: major above/below (`3.0.0`, `1.9.999`), minor above/below (`2.2.0`, `2.0.999`), patch above/equal/below.
 
 ## DATA
 

@@ -37,7 +37,7 @@ export interface HarnessOptions {
 export interface Harness {
   // ...existing
   uiLogs: string[]; // every $.ui.log text, in order
-  logged: Promise<string>; // resolves with the first $.ui.log text
+  loggedAt: (n: number) => Promise<string>; // resolves with the n-th $.ui.log text (from 0) once it is recorded
 }
 ```
 
@@ -46,7 +46,7 @@ export interface Harness {
 - In the `session.start` hook, `const versionOk = await checkVersion($);` is the first line, before the `$.command.register` loop. Pass it as the fourth argument of `start` in the hook's `transact`. The `.catch` handler stays as it is (it does not pass `versionOk`).
 - `checkVersion` assigns `$.session` to a `MaybeVersioned` variable and calls `session.version?.()` as a method. Going through the widened type avoids `no-unnecessary-condition` against the pin's types.
 - No new runtime import from `claude-code`, no `"gate"` or `"mode-gate"` string literal in `register.ts` (`tests/repo-structure.test.ts`); the warning text lives in `engine-version.ts`.
-- Harness: default `version` is `{ version: FLOOR, base: FLOOR }` (import `FLOOR` from `../hooks/engine-version`). When `version !== null`, `on("session.version", () => ({ value: version }))`. Always `on("ui.log", (_$, e) => { h.uiLogs.push(e.text); resolveLogged(e.text); return { value: undefined }; })`; the call's result type is `void`.
+- Harness: default `version` is `{ version: FLOOR, base: FLOOR }` (import `FLOOR` from `../hooks/engine-version`). When `version !== null`, `on("session.version", () => ({ value: version }))`. Always `on("ui.log", (_$, e) => { h.uiLogs.push(e.text); wake(); return { value: undefined }; })`; the call's result type is `void`. `loggedAt(n)` returns a promise that resolves with `uiLogs[n]` as soon as `uiLogs.length > n` (at once if already recorded); `wake()` resolves the waiters whose `n` is now recorded. Since `$.ui.log` returns no promise, kit tests wait on `loggedAt(n)` instead of asserting right after `session.start` resolves.
 
 ## ALGORITHM
 
@@ -65,13 +65,13 @@ checkVersion($):
 
 ## Tests (`plugin/tests/gate.test.ts`)
 
-New (wait on `h.logged`, since `$.ui.log` returns no promise):
+New (wait on `h.loggedAt(n)`, since `$.ui.log` returns no promise):
 
 - A passing version: `versionOk` is `true`, `h.uiLogs` is empty.
-- A version below the floor (`{ version: "2.1.300", base: "2.1.300" }`): `await h.logged` names `2.1.300` and `FLOOR`; `versionOk` is `false`; `started` is `true`.
-- A rejected call (`version: null`): `await h.logged` names `unknown`; `versionOk` is `false`; `started` is `true`.
-- A below-floor version with `register: false`: the warning is still logged (the check runs before the registration).
-- Two `session.start`s below the floor log two warnings (a hot reload repeats it).
+- A version below the floor (`{ version: "2.1.300", base: "2.1.300" }`): `await h.loggedAt(0)` names `2.1.300` and `FLOOR`; `versionOk` is `false`; `started` is `true`.
+- A rejected call (`version: null`): `await h.loggedAt(0)` names `unknown`; `versionOk` is `false`; `started` is `true`.
+- A below-floor version with `register: false`: `await h.loggedAt(0)` still gives the warning (the check runs before the registration).
+- Two `session.start`s below the floor log two warnings (a hot reload repeats it): after the second start, `await h.loggedAt(1)` names `2.1.300`, and `h.uiLogs` has length 2.
 
 Changed (today's shape is pinned):
 
@@ -87,7 +87,7 @@ If `npm run plugin:test` cannot answer `session.version` or `ui.log` in the kit 
 - `docs/design.md`:
   - Events table, `session.start` row: first checks the Claude Code version (`$.session.version()`, classified by `engine-version.ts`), stores `versionOk` and warns once via `$.ui.log` when it did not pass; then registers the commands and starts the state.
   - Failure: the check runs in its own try/catch (a build without the call throws synchronously), the warning in another; the `.catch` does not write `versionOk`. A session whose `session.start` never fired (a lazy load) or failed before its write leaves `versionOk` unset without a warning, which counts as not passed. #14 enforces it.
-  - Security model, new row "Claude Code below the floor, or the module refused": below 2.1.323 `engines` is ignored, and a build that lacks an event or export the mod uses refuses the module, so nothing is gated; where the mod still loads, the runtime check stores `versionOk` and warns, and #14 never allows unless it passed. CI's floor job (Step 7) proves the floor.
+  - Security model, new row "Claude Code below the floor, or the module refused": below 2.1.323 `engines` is ignored; a build that does not know an event the mod uses refuses the module (stated by the declarations), and, by reasoning rather than stated, a build that lacks a runtime export the mod imports (`update`) fails the module load; either way nothing is gated; where the mod still loads, the runtime check stores `versionOk` and warns, and #14 never allows unless it passed. CI's floor job (Step 7) proves the floor.
 - `SECURITY.md`: a new heading `## Supported Claude Code versions` (the existing "Supported versions" is about mod releases): 2.1.326 and newer, declared in `plugin.json`; below the floor the mod may not run, and then nothing is gated; where it runs, it checks `$.session.version()` at session start, records the result and warns; it does not defend against other plugins (another plugin can answer `$.session.version()` or rewrite a `ui.log` line). State only what the engine's declarations say.
 - `CHANGELOG.md`: at session start the mod checks its Claude Code version against the floor, stores the result as `versionOk` in `gate` (kept across `/clear`) and warns in the transcript when it is below the floor or unknown.
 
