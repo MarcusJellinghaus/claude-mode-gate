@@ -2,7 +2,14 @@
 export type Verdict = "allow" | "ask" | "deny";
 
 export type Source =
-  "rule" | "guard" | "subagent-bash" | "bash-downgrade" | "malformed" | "claude-code";
+  | "rule"
+  | "guard"
+  | "subagent-bash"
+  | "bash-downgrade"
+  | "malformed"
+  | "claude-code"
+  | "version"
+  | "ceiling";
 
 export type Rule =
   | { tool: string; kind: "whole"; raw: string }
@@ -184,7 +191,7 @@ function isVerdict(value: unknown): value is Verdict {
   return value === "allow" || value === "ask" || value === "deny";
 }
 
-function fromClaude(claude: ClaudeVerdict, verdict: Verdict): Decision {
+export function fromClaude(claude: ClaudeVerdict, verdict: Verdict): Decision {
   return {
     verdict,
     source: "claude-code",

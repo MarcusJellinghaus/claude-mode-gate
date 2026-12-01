@@ -69,6 +69,13 @@ module.exports = {
       to: { pathNot: "^plugin/hooks/(policy|config)\\.ts$" },
     },
     {
+      name: "gate-imports-only-policy",
+      comment: "gate.ts is the pure shared decision path: it may import only policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/gate\\.ts$" },
+      to: { pathNot: "^plugin/hooks/policy\\.ts$" },
+    },
+    {
       name: "commands-imports-only-types",
       severity: "error",
       from: { path: "^plugin/hooks/commands\\.ts$" },

@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `gate.ts` building blocks, `policy.ts` export and gate configs — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `tests/gate-path.test.ts` first rows, new `plugin/hooks/gate.ts` (normalisers, `effectiveCeiling`, `answerOf`, `catchAction`), `policy.ts` exports `fromClaude` and `Source` gains `version` and `ceiling`; add `gate.ts` to vitest coverage, Stryker and dependency-cruiser; update `.claude/CLAUDE.md` and `docs/architecture/architecture.md` (and `knip.json` only if needed)
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): add gate.ts normalisers, ceiling helper, answerOf and catchAction`
+- [x] Implementation: `tests/gate-path.test.ts` first rows, new `plugin/hooks/gate.ts` (normalisers, `effectiveCeiling`, `answerOf`, `catchAction`), `policy.ts` exports `fromClaude` and `Source` gains `version` and `ceiling`; add `gate.ts` to vitest coverage, Stryker and dependency-cruiser; update `.claude/CLAUDE.md` and `docs/architecture/architecture.md` (and `knip.json` only if needed)
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): add gate.ts normalisers, ceiling helper, answerOf and catchAction`
 
 ### Step 5: The shared path — not set up, `decide`, ceiling, reason text — [step_5.md](./steps/step_5.md)
 

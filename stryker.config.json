@@ -5,7 +5,8 @@
     "plugin/hooks/policy.ts",
     "plugin/hooks/config.ts",
     "plugin/hooks/commands.ts",
-    "plugin/hooks/engine-version.ts"
+    "plugin/hooks/engine-version.ts",
+    "plugin/hooks/gate.ts"
   ],
   "reporters": ["clear-text", "progress"],
   "thresholds": { "high": 90, "low": 80, "break": 75 },
