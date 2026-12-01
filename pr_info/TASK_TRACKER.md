@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Live helpers in `commands.ts` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/commands-live.test.ts`, then `dropAllows`, `effectiveSet` and `availableProfiles` in `plugin/hooks/commands.ts`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): add effective set, available profiles and dropAllows helpers`
+- [x] Implementation: `tests/commands-live.test.ts`, then `dropAllows`, `effectiveSet` and `availableProfiles` in `plugin/hooks/commands.ts`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): add effective set, available profiles and dropAllows helpers`
 
 ### Step 3: Starting profiles from `MODE_GATE_PROFILES` — [step_3.md](./steps/step_3.md)
 
