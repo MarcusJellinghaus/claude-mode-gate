@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: The shared path — not set up, `decide`, ceiling, reason text — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: path rows in `tests/gate-path.test.ts`, then `gateDecision` with `notSetUpDecision`, `ceilingStep`, `reasonOf` and `withReason` in `plugin/hooks/gate.ts`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): add the shared gate path with not-set-up, ceiling and reason text`
+- [x] Implementation: path rows in `tests/gate-path.test.ts`, then `gateDecision` with `notSetUpDecision`, `ceilingStep`, `reasonOf` and `withReason` in `plugin/hooks/gate.ts`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): add the shared gate path with not-set-up, ceiling and reason text`
 
 ### Step 6: The version rule — [step_6.md](./steps/step_6.md)
 

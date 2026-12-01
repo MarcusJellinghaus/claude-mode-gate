@@ -1,14 +1,70 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { parseRule } from "../plugin/hooks/config";
 import {
   answerOf,
   callFromToolCall,
   callFromToolCheck,
   catchAction,
   effectiveCeiling,
+  gateDecision,
 } from "../plugin/hooks/gate";
+import type { GateDeps, GateInput } from "../plugin/hooks/gate";
+import type { Call, GuardResult, Rule, RuleSet } from "../plugin/hooks/policy";
 
 const FAILED_DENY = "mode-gate: the gate failed, call denied";
 const FAILED_ASK = "mode-gate: the gate failed, asking";
+const CEILING_DENY = "mode-gate: the organisation's ceiling denies this call";
+const SUBAGENT_TEXT = "mode-gate: a subagent may run only the Bash commands an allow rule holds";
+
+function rule(raw: string): Rule {
+  const parsed = parseRule(raw);
+  if (!parsed.ok) throw new Error(parsed.message);
+  return parsed.rule;
+}
+
+function ruleSet(
+  name: string,
+  lists: { allow?: string[]; ask?: string[]; deny?: string[] } = {},
+): RuleSet {
+  const { allow = [], ask = [], deny = [] } = lists;
+  return { name, allow: allow.map(rule), ask: ask.map(rule), deny: deny.map(rule) };
+}
+
+const bash = (command: string, agentId?: string): Call => ({
+  toolName: "Bash",
+  input: { command },
+  ...(agentId === undefined ? {} : { agentId }),
+});
+
+const read: Call = { toolName: "Read", input: { file_path: "/a" } };
+
+const commitSet = ruleSet("git-write", { allow: ["Bash(git commit *)"] });
+
+interface Overrides extends Partial<Omit<GateInput, "deps">> {
+  sets?: RuleSet[];
+  guards?: GuardResult[];
+  deps?: Partial<GateDeps>;
+}
+
+function input(overrides: Overrides = {}): GateInput {
+  const { sets = [], guards = [], deps = {}, ...rest } = overrides;
+  return {
+    call: bash("git commit -m x"),
+    claude: { decision: "allow" },
+    setUp: true,
+    versionOk: true,
+    headless: false,
+    ...rest,
+    deps: {
+      effectiveSet: () => sets,
+      dropAllows: (s) => s.map((set) => ({ ...set, allow: [] })),
+      guards,
+      redirectHint: () => undefined,
+      availableProfiles: () => [],
+      ...deps,
+    },
+  };
+}
 
 describe("normalisers", () => {
   it("give the same Call from tool.call and tool.check", () => {
@@ -134,5 +190,306 @@ describe("catchAction", () => {
       decision: "ask",
       reason: FAILED_ASK,
     });
+  });
+});
+
+describe("gateDecision", () => {
+  it("downgrades an unruled Bash allow and allows it by an injected rule", () => {
+    expect(gateDecision(input())).toStrictEqual({
+      verdict: "ask",
+      source: "bash-downgrade",
+      message: "mode-gate: no active rule allows this Bash command",
+    });
+    expect(gateDecision(input({ sets: [commitSet] }))).toStrictEqual({
+      verdict: "allow",
+      source: "rule",
+      rule: "Bash(git commit *)",
+      profile: "git-write",
+      message: "mode-gate: allow by rule Bash(git commit *) (git-write)",
+    });
+  });
+});
+
+describe("gateDecision uses its injected parts", () => {
+  it("asks effectiveSet for the call's sets", () => {
+    const effectiveSet = vi.fn((): RuleSet[] => [commitSet]);
+    const call = bash("git commit -m y");
+    expect(gateDecision(input({ call, deps: { effectiveSet } })).verdict).toBe("allow");
+    expect(effectiveSet).toHaveBeenCalledWith(call);
+  });
+
+  it("marks a Bash call with a non-object input malformed", () => {
+    expect(gateDecision(input({ call: { toolName: "Bash", input: "ls" } }))).toStrictEqual({
+      verdict: "ask",
+      source: "malformed",
+      message: "mode-gate: malformed tool input",
+    });
+  });
+
+  it("keeps Claude Code's verdict on a non-Bash call with a non-object input", () => {
+    expect(gateDecision(input({ call: { toolName: "Read", input: "x" } }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+});
+
+describe("gateDecision when the mod is not set up", () => {
+  const notSetUp = (overrides: Overrides = {}): GateInput =>
+    input({ setUp: false, sets: [commitSet], ...overrides });
+
+  it.each([
+    ["main session", {}],
+    ["headless", { headless: true }],
+    ["subagent", { call: bash("git commit -m x", "a1") }],
+  ])("passes Claude Code's allow through (%s)", (_name, overrides: Overrides) => {
+    expect(gateDecision(notSetUp(overrides))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+
+  it("denies on a deny guard", () => {
+    const guards: GuardResult[] = [
+      { kind: "ask", message: "asked" },
+      { kind: "deny", message: "blocked" },
+    ];
+    expect(gateDecision(notSetUp({ guards }))).toStrictEqual({
+      verdict: "deny",
+      source: "guard",
+      message: "mode-gate: blocked",
+    });
+  });
+
+  it("ignores an ask guard", () => {
+    const guards: GuardResult[] = [{ kind: "ask", message: "asked" }];
+    expect(gateDecision(notSetUp({ guards })).source).toBe("claude-code");
+  });
+
+  it("denies under a deny ceiling", () => {
+    expect(gateDecision(notSetUp({ ceiling: "deny" }))).toStrictEqual({
+      verdict: "deny",
+      source: "ceiling",
+      message: CEILING_DENY,
+    });
+  });
+
+  it("passes through under an ask ceiling", () => {
+    expect(gateDecision(notSetUp({ ceiling: "ask" }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+
+  it("asks on an unknown Claude Code decision", () => {
+    expect(gateDecision(notSetUp({ claude: { decision: "maybe" } }))).toStrictEqual({
+      verdict: "ask",
+      source: "claude-code",
+    });
+  });
+
+  it("keeps Claude Code's deny with its reason", () => {
+    expect(
+      gateDecision(notSetUp({ claude: { decision: "deny", reason: "no", rule: "Bash" } })),
+    ).toStrictEqual({ verdict: "deny", source: "claude-code", message: "no", rule: "Bash" });
+  });
+
+  it("never adds a chain", () => {
+    expect(gateDecision(notSetUp({ withChain: true }))).not.toHaveProperty("chain");
+    expect(gateDecision(notSetUp({ withChain: true, ceiling: "deny" }))).not.toHaveProperty(
+      "chain",
+    );
+  });
+});
+
+describe("gateDecision ceiling, set up", () => {
+  it("denies a rule allow under a deny ceiling", () => {
+    expect(gateDecision(input({ sets: [commitSet], ceiling: "deny" }))).toStrictEqual({
+      verdict: "deny",
+      source: "ceiling",
+      message: CEILING_DENY,
+    });
+  });
+
+  it("denies a Claude Code allow pass-through under a deny ceiling", () => {
+    expect(gateDecision(input({ call: read, ceiling: "deny" }))).toStrictEqual({
+      verdict: "deny",
+      source: "ceiling",
+      message: CEILING_DENY,
+    });
+  });
+
+  it("keeps a deny under a deny ceiling", () => {
+    const sets = [ruleSet("p", { deny: ["Bash(git commit *)"] })];
+    expect(gateDecision(input({ sets, ceiling: "deny" })).source).toBe("rule");
+  });
+
+  it.each([
+    ["an unknown question ceiling", { ceiling: "weird" }],
+    ["a null question ceiling", { ceiling: null }],
+    ["an unknown Claude Code ceiling", { claude: { decision: "allow", ceiling: "weird" } }],
+    ["a null Claude Code ceiling", { claude: { decision: "allow", ceiling: null } }],
+  ])("treats %s as deny", (_name, overrides: Overrides) => {
+    expect(gateDecision(input({ sets: [commitSet], ...overrides }))).toStrictEqual({
+      verdict: "deny",
+      source: "ceiling",
+      message: CEILING_DENY,
+    });
+  });
+
+  it("turns a rule allow under an ask ceiling into Claude Code's verdict", () => {
+    const claude = { decision: "allow", reason: "settings allow", rule: "Bash(git *)" };
+    expect(gateDecision(input({ sets: [commitSet], claude, ceiling: "ask" }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+      message: "settings allow",
+      rule: "Bash(git *)",
+    });
+  });
+
+  it("keeps a rule ask under an ask ceiling", () => {
+    const sets = [ruleSet("p", { ask: ["Bash(git commit *)"] })];
+    expect(gateDecision(input({ sets, ceiling: "ask" }))).toStrictEqual({
+      verdict: "ask",
+      source: "rule",
+      rule: "Bash(git commit *)",
+      profile: "p",
+      message: "mode-gate: ask by rule Bash(git commit *) (p)",
+    });
+  });
+
+  it("leaves the decision unchanged under an allow ceiling or none", () => {
+    const plain = gateDecision(input({ sets: [commitSet] }));
+    expect(gateDecision(input({ sets: [commitSet], ceiling: "allow" }))).toStrictEqual(plain);
+    expect(plain.source).toBe("rule");
+  });
+
+  it("falls back to Claude Code's ceiling when the question has none", () => {
+    const claude = { decision: "allow", ceiling: "ask" };
+    expect(gateDecision(input({ sets: [commitSet], claude }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+
+  it("keeps the run's chain when the ceiling changes the decision", () => {
+    const chain = gateDecision(input({ sets: [commitSet], withChain: true })).chain;
+    expect(chain).toHaveLength(1);
+    expect(
+      gateDecision(input({ sets: [commitSet], withChain: true, ceiling: "deny" })),
+    ).toStrictEqual({ verdict: "deny", source: "ceiling", message: CEILING_DENY, chain });
+    expect(
+      gateDecision(input({ sets: [commitSet], withChain: true, ceiling: "ask" })),
+    ).toStrictEqual({ verdict: "allow", source: "claude-code", chain });
+  });
+});
+
+describe("gateDecision for a subagent", () => {
+  it("denies unheld Bash with the hint's text", () => {
+    const redirectHint = vi.fn(() => "run it from the main session");
+    const call = bash("git push", "a1");
+    expect(gateDecision(input({ call, sets: [commitSet], deps: { redirectHint } }))).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: "mode-gate: run it from the main session",
+    });
+    expect(redirectHint).toHaveBeenCalledWith("git push");
+  });
+
+  it("denies Bash without a command and calls the hint with undefined", () => {
+    const redirectHint = vi.fn((): string | undefined => undefined);
+    const call: Call = { toolName: "Bash", input: {}, agentId: "a1" };
+    expect(gateDecision(input({ call, deps: { redirectHint } }))).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: SUBAGENT_TEXT,
+    });
+    expect(redirectHint).toHaveBeenCalledWith(undefined);
+  });
+
+  it("allows Bash an allow rule holds", () => {
+    expect(
+      gateDecision(input({ call: bash("git commit -m x", "a1"), sets: [commitSet] })).verdict,
+    ).toBe("allow");
+  });
+
+  it("treats the same call without agentId as a main-session call", () => {
+    expect(gateDecision(input({ call: bash("git push"), sets: [commitSet] })).source).toBe(
+      "bash-downgrade",
+    );
+  });
+});
+
+describe("gateDecision pass-through", () => {
+  const rows: [string, Overrides][] = [
+    ["a Claude Code ask", { call: read, claude: { decision: "ask" } }],
+    ["a protected ask", { sets: [commitSet], claude: { decision: "ask", setting: "managed" } }],
+    ["a protected hook ask", { sets: [commitSet], claude: { decision: "ask", hook: "h" } }],
+    ["a protected plugin ask", { sets: [commitSet], claude: { decision: "ask", plugin: "x" } }],
+    ["an unmatched non-Bash allow", { call: read, sets: [commitSet] }],
+  ];
+
+  for (const ceiling of [undefined, "allow", "ask"]) {
+    it.each(rows)(`passes %s through (ceiling ${String(ceiling)})`, (_name, overrides) => {
+      const d = gateDecision(input({ ...overrides, ceiling }));
+      expect(d.source).toBe("claude-code");
+      expect(d).not.toHaveProperty("message");
+    });
+  }
+});
+
+describe("gateDecision reasons", () => {
+  it.each<[string, Overrides, string]>([
+    [
+      "a rule deny",
+      { sets: [ruleSet("p", { deny: ["Bash(git commit *)"] })] },
+      "mode-gate: deny by rule Bash(git commit *) (p)",
+    ],
+    [
+      "a baseline rule",
+      { sets: [ruleSet("baseline", { allow: ["Bash(git commit *)"] })] },
+      "mode-gate: allow by rule Bash(git commit *) (baseline)",
+    ],
+    ["a deny guard", { guards: [{ kind: "deny", message: "blocked" }] }, "mode-gate: blocked"],
+    ["an ask guard", { guards: [{ kind: "ask", message: "check" }] }, "mode-gate: check"],
+    ["a Bash downgrade", {}, "mode-gate: no active rule allows this Bash command"],
+    [
+      "malformed input",
+      { call: { toolName: "Bash", input: null } },
+      "mode-gate: malformed tool input",
+    ],
+    ["a subagent's Bash", { call: bash("git push", "a1") }, SUBAGENT_TEXT],
+    ["a ceiling deny", { ceiling: "deny" }, CEILING_DENY],
+  ])("gives %s its text", (_name, overrides, message) => {
+    expect(gateDecision(input(overrides)).message).toBe(message);
+  });
+
+  it("names the baseline for a rule from a set without a name", () => {
+    // Injected sets are not trusted to match their type.
+    const nameless = { ...commitSet, name: undefined } as unknown as RuleSet;
+    expect(gateDecision(input({ sets: [nameless] })).message).toBe(
+      "mode-gate: allow by rule Bash(git commit *) (baseline)",
+    );
+  });
+
+  it("keeps the prefix for a guard without a message", () => {
+    const guards = [{ kind: "deny" }] as unknown as GuardResult[];
+    expect(gateDecision(input({ guards }))).toStrictEqual({
+      verdict: "deny",
+      source: "guard",
+      message: "mode-gate: ",
+    });
+  });
+});
+
+describe("gateDecision withChain", () => {
+  it.each<[string, Overrides]>([
+    ["a rule allow", { sets: [commitSet] }],
+    ["a Bash downgrade", {}],
+    ["a Claude Code pass-through", { call: read }],
+  ])("adds a chain and changes nothing else (%s)", (_name, overrides) => {
+    const { chain, ...rest } = gateDecision(input({ ...overrides, withChain: true }));
+    expect(chain).toBeDefined();
+    expect(rest).toStrictEqual(gateDecision(input(overrides)));
   });
 });
