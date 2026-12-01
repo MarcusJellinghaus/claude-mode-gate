@@ -1,43 +1,70 @@
 // Fail-closed guard: every gating hook registered in plugin/hooks/register.ts must have a .catch handler.
 // Gating events are those that can allow or deny a call (see docs/design.md, "Failure").
-// The registration syntax ($.on("event", ...)) is an assumption until the mods API is verified.
+// A registration is a call to the `on` parameter of `register`: on(event, matcher?, hook).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const GATING_EVENTS = ["tool.call", "tool.check", "prompt.submit", "command.run"];
-const REGISTRATION = /\$\.on\(\s*["']([\w.]+)["']/g;
+const GATING_EVENTS = ["tool.call", "tool.check", "command.run", "agent.spawn"];
+const REGISTRATION = /(?<![\w$.])on\(\s*["']([\w.]+)["']/g;
 
 /**
- * Each registration must contain a .catch( before the next registration or the end of the file.
+ * Returns the index just after the parenthesis that closes the call opened at openIndex.
+ * The count does not skip strings or comments, so an unbalanced parenthesis inside a string
+ * or comment in a hook body would break it. The test on the real register.ts guards this.
+ * @param {string} source
+ * @param {number} openIndex
+ * @returns {number}
+ */
+function callEnd(source, openIndex) {
+  let depth = 0;
+  for (let i = openIndex; i < source.length; i++) {
+    const ch = source.charAt(i);
+    if (ch === "(") depth++;
+    else if (ch === ")" && --depth === 0) return i + 1;
+  }
+  return source.length;
+}
+
+/**
+ * Each gating registration must be followed directly by .catch( after its closing parenthesis.
  * @param {string} source
  * @returns {{ scanned: number, uncaught: string[] }}
  */
 export function findUncaught(source) {
-  const starts = [...source.matchAll(REGISTRATION)].map((m) => ({
-    event: m[1] ?? "",
-    index: m.index,
-  }));
-  const uncaught = starts
-    .filter((start, i) => {
-      if (!GATING_EVENTS.includes(start.event)) return false;
-      const end = starts[i + 1]?.index ?? source.length;
-      return !/\.catch\s*\(/.test(source.slice(start.index, end));
+  const matches = [...source.matchAll(REGISTRATION)];
+  const uncaught = matches
+    .filter((m) => {
+      const event = m[1] ?? "";
+      if (!GATING_EVENTS.includes(event)) return false;
+      const end = callEnd(source, m.index + m[0].indexOf("("));
+      return !/^\s*\.catch\(/.test(source.slice(end));
     })
-    .map((start) => start.event);
-  return { scanned: starts.length, uncaught };
+    .map((m) => m[1] ?? "");
+  return { scanned: matches.length, uncaught };
+}
+
+/**
+ * @param {string} source
+ * @returns {{ code: number, lines: string[] }}
+ */
+export function run(source) {
+  const { scanned, uncaught } = findUncaught(source);
+  if (scanned === 0) return { code: 1, lines: ["check:catch: no registrations found"] };
+  if (uncaught.length > 0) {
+    return {
+      code: 1,
+      lines: uncaught.map((event) => `check:catch: hook for "${event}" has no .catch handler`),
+    };
+  }
+  return { code: 0, lines: [`check:catch: ok (${String(scanned)} registrations scanned)`] };
 }
 
 /** @returns {number} */
 function main() {
-  const { scanned, uncaught } = findUncaught(readFileSync("plugin/hooks/register.ts", "utf8"));
-  if (uncaught.length > 0) {
-    console.error(
-      uncaught.map((event) => `check:catch: hook for "${event}" has no .catch handler`).join("\n"),
-    );
-    return 1;
-  }
-  console.log(`check:catch: ok (${String(scanned)} registrations scanned)`);
-  return 0;
+  const { code, lines } = run(readFileSync("plugin/hooks/register.ts", "utf8"));
+  const print = code === 0 ? console.log : console.error;
+  print(lines.join("\n"));
+  return code;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main());

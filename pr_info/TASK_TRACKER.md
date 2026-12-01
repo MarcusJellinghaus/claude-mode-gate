@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `check:catch` matches the real `on(event, matcher?, hook)` shape — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: rewrite `tests/check-gating-catch.test.ts` rows, then `callEnd`, `findUncaught` and `run(source)` in `scripts/check-gating-catch.mjs`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `fix(scripts): check:catch matches on(event, matcher?, hook) registrations`
+- [x] Implementation: rewrite `tests/check-gating-catch.test.ts` rows, then `callEnd`, `findUncaught` and `run(source)` in `scripts/check-gating-catch.mjs`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `fix(scripts): check:catch matches on(event, matcher?, hook) registrations`
 
 ### Step 2: Live helpers in `commands.ts` — [step_2.md](./steps/step_2.md)
 
