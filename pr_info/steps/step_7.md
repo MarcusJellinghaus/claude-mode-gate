@@ -18,7 +18,7 @@ See `pr_info/steps/summary.md` and issue #14: "The shared path", step 5, the hea
 function headlessStep(
   step: { d: Decision; note?: string },
   input: GateInput,
-): { d: Decision; note?: string };
+): { d: Decision; note?: string; asked?: Verdict }; // asked: the verdict before a conversion, for reasonOf
 // internal too: tested through the message; #8 exports it when it builds profileHint on it
 function profileProbe(input: GateInput): string[]; // names of available profiles that would allow the call
 ```
@@ -37,7 +37,7 @@ headlessStep: if !headless or d.verdict !== "ask" or d.source not in [rule, guar
   denied = { ...d, verdict: "deny" }                              // source unchanged, chain kept
   if versionOk !== true: note = d.source === "version" ? undefined : VERSION_TEXT
   else names = profileProbe(input); note = names.length ? `profiles that would allow it: ${names.join(", ")}` : "no available profile allows this call"
-  return { d: denied, note }
+  return { d: denied, note, asked: d.verdict }                    // reasonOf builds the rule text from `asked`
 profileProbe: versionOk !== true -> []; else deps.availableProfiles(call).filter(p => decide({ call, sets: [...effectiveSet(call), p], guards, claude }).verdict === "allow").map(p => p.name)
 ```
 
@@ -45,11 +45,19 @@ profileProbe: versionOk !== true -> []; else deps.availableProfiles(call).filter
 
 - A converted deny keeps its `source`, `rule`, `profile` and `chain`.
 - Its message is `mode-gate: <source text>. <note>`.
+- The source text comes from the verdict before the conversion. A converted `rule` ask reads `mode-gate: ask by rule <rule> (<profile>). <note>`, not `deny by rule`.
+  - `headlessStep` returns the pre-conversion verdict with the pair, for example `{ d, note, asked: "ask" }`.
+  - `reasonOf` uses that verdict for the `rule` text.
+  - Every other source text does not depend on the verdict.
 - The note never says "run /gate-on".
 
 ## Tests (`tests/gate-path.test.ts`)
 
 - **One row per source** (`rule` ask, `guard` ask, `bash-downgrade`, `malformed`, `version`) with `headless: true` gives `deny`, with the source unchanged.
+- **Converted ask rule:**
+  - Set an ask rule `Bash(git push *)` in the baseline and send `git push origin` with `headless: true`.
+  - The result is `deny`/`rule`, and its message starts with `mode-gate: ask by rule Bash(git push *) (baseline). `.
+  - The message does not contain `deny by rule`.
 - **Profile list:**
   - With an available profile whose allow rule matches, the message names it.
   - With none, it reads `no available profile allows this call`.

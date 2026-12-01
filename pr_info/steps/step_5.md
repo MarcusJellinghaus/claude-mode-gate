@@ -67,7 +67,10 @@ function withReason(d: Decision, text: string, note: string | undefined): Decisi
   - `version`: `Claude Code version check did not pass; the mod's allow rules are off`
   - `ceiling`: `the organisation's ceiling denies this call`
   - `claude-code`: never reached by `withReason`; return `d.message ?? ""` to keep the switch exhaustive.
-- `commandOf` is a small local helper (`policy.ts` does not export its own). It returns a string `command` or `undefined`.
+- `gate.ts` adds three small local helpers. `policy.ts` keeps its own copies private, and none of them is exported.
+  - `commandOf(input)` returns a string `command` or `undefined`.
+  - `isVerdict(value): value is Verdict` is true for `allow`, `ask` or `deny`.
+  - `claudeVerdictOr(claude, fallback: Verdict): Verdict` returns `claude.decision` when `isVerdict` holds, else `fallback`. Both `notSetUpDecision` and `ceilingStep` use it, so the ALGORITHM below reads `claudeVerdictOr(claude, "ask")`.
 - `fromClaude(claude, verdict)` builds every `claude-code` Decision. There is no second copy.
 
 ## ALGORITHM
@@ -84,9 +87,9 @@ The two step functions:
 
 ```text
 notSetUpDecision: guard = guards.find(kind deny) -> { verdict: deny, source: guard, message: guard.message }
-                  else fromClaude(claude, isVerdict(claude.decision) ? claude.decision : "ask")
+                  else fromClaude(claude, claudeVerdictOr(claude, "ask"))
 ceilingStep: c deny and d.verdict !== deny -> { verdict: deny, source: ceiling, chain: d.chain? }
-             c ask and d.verdict === allow and d.source !== claude-code -> { ...fromClaude(claude, claudeVerdictOr("ask")), chain: d.chain? }
+             c ask and d.verdict === allow and d.source !== claude-code -> { ...fromClaude(claude, claudeVerdictOr(claude, "ask")), chain: d.chain? }
              else d
 ```
 

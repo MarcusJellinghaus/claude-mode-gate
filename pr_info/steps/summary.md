@@ -45,7 +45,11 @@ return   d.source === "claude-code" ? d : withReason(d, note)   // "mode-gate: <
   - It matches the real `on(event, matcher?, hook)` shape.
   - It finds each call's end with a plain parenthesis count. It does not skip strings or comments; that limit is stated in a comment and tested on the real `register.ts`.
   - It exports `run(source)`, which fails on zero registrations.
-- **`plugin/tests/harness.ts`:** bottom answers for `tool.check` (default `{ decision: "allow" }`) and `tool.call` (default `{ deny: "bottom: ran" }`, a marker that shows `next(e)` reached the bottom). `classic.*` answers are added only if the first kit probe needs them.
+- **`plugin/tests/harness.ts`:**
+  - A bottom answer for `tool.check` (default `{ decision: "allow" }`).
+  - A bottom `tool.call` hook that only logs and returns `next(e)`. `tool.call` runs ahead of the permission check, so this keeps `tool.check` raised.
+  - A bottom answer for `tool.run` (default `{ result: "bottom: ran" }`, a marker that shows the call got through the permission check).
+  - `classic.*` answers are added only if the first kit probe needs them.
 
 ### Decisions kept from the issue (not repeated in every step)
 
@@ -105,4 +109,4 @@ Follow `.claude/CLAUDE.md`:
 - Run `npm run format`, then `npm run check`, then `git_commit` with explicit `paths`.
 - Use conventional commit messages.
 
-If a precondition named in a step does not hold, write one line to `pr_info/.blocked.txt` and stop, leaving the work uncommitted.
+If a precondition named in a step does not hold, write one line to `pr_info/.blocked.txt` and stop, leaving the work uncommitted. The one exception is a floor-job failure in step 8: it is found only after the push, so the commit stays, `.blocked.txt` is written and the owner is told.

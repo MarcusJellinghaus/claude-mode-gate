@@ -33,9 +33,13 @@ Harness, new `HarnessOptions` fields and log lines:
 
 ```ts
 check?: (e: ToolCheckInput) => ToolCheckResult;   // bottom tool.check; default () => ({ decision: "allow" })
-call?: (e: ToolCallInput) => ToolCallResult;      // bottom tool.call; default () => ({ deny: "bottom: ran" })
-// both push `tool.check <tool>` / `tool.call <tool>` to h.log; add classic.PreToolUse / classic.PermissionRequest answers only if the probe rows need them
+run?: (e: ToolCallInput) => ToolCallResult;       // bottom tool.run; default () => ({ result: "bottom: ran" })
+// the bottom tool.call hook answers nothing itself: it pushes `tool.call <tool>` and returns next(e)
+// tool.check and tool.run push `tool.check <tool>` / `tool.run <tool>` to h.log
+// add classic.PreToolUse / classic.PermissionRequest answers only if the probe rows need them
 ```
+
+Why the bottom `tool.call` calls `next(e)`: the engine types put `tool.call` ahead of the permission check (`index.d.ts:4034`, `:19108`), and `classic.PreToolUse` runs beneath every plugin's `tool.call` hook and above the test's own (`:22098`). A bottom `tool.call` that answered by itself would skip the permission check, so `tool.check` would never be raised. The tool's "execution" is answered at `tool.run`, behind the permission check, so `tool.run <tool>` in `h.log` and the result `bottom: ran` show that the call got through. Probe row 2 confirms this order.
 
 ## HOW
 
@@ -87,7 +91,12 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
 **Probe rows first.** If any of them does not hold, write one line to `pr_info/.blocked.txt` naming the row and what the kit did, and stop.
 
 1. `ceiling`, `approver` and `agentId` set on `$.tool.check` reach the mod's hook. For example, with an allow rule for `Read`, `ceiling: "deny"` gives the ceiling deny text; with `agentId: "a1"` and Bash with no allow rule, the result is a `subagent-bash` deny; without `approver`, a mod ask becomes a deny.
-2. The kit's `$.tool.call({ tool: "Bash", command: "ls" })` raises `tool.check` without `approver`. The mod treats it as headless; for example, a main-session Bash call with no rule comes back denied with the headless message. Also record how the kit handles `classic.PreToolUse` and the ask it sends to `classic.PermissionRequest`. If the bottom throws there, add harness answers for both events and re-run. If it still fails, mark blocked.
+2. Order and headless. Call `$.tool.call({ tool: "Bash", command: "ls" })` with no rule for `ls`, in the main session and with no `agentId`. The mod's `tool.call` gets a `bash-downgrade` ask and returns `next(e)`. The permission check must then raise `tool.check` without `approver`, and the mod's `tool.check` must turn its ask into the headless deny. Expect all of these:
+   - `h.log` has `tool.call Bash`, then `tool.check Bash`, in that order, and no `tool.run Bash`;
+   - the call is refused with the headless reason text (`mode-gate: no active rule allows this Bash command. …`);
+   - the result is not `bottom: ran`.
+
+   A result of `bottom: ran` means the call got through the permission check, so the mod's `tool.check` did not deny it. A `tool.call` ask that passes through is therefore never read as a harness answer. Also record how the kit handles `classic.PreToolUse` and the ask it sends to `classic.PermissionRequest`. If the bottom throws there, add harness answers for both events and run the row again. If the order or the headless deny still does not hold, mark the step blocked and name what the kit did.
 
 **Rows from the acceptance criteria:**
 
@@ -97,14 +106,21 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
 - **Mod answers:**
   - A Bash call with no rule gives an ask with `reason` `mode-gate: no active rule allows this Bash command` and no `rule`.
   - Without `approver`, it is a deny.
-- **`tool.call` matcher:** with a deny rule on `Read`, `$.tool.call({ tool: "Read", file_path: "x" })` reaches the bottom `tool.check` (`h.log` has `tool.check Read`).
+- **`tool.call` matcher:**
+  - Set a deny rule on `Read` and call `$.tool.call({ tool: "Read", file_path: "x" })`.
+  - The mod's `tool.call` does not match `Read`, so the call reaches the permission check: `h.log` has `tool.check Read`.
+  - The mod's `tool.check` then denies it by the rule, so there is no `tool.run Read`.
+  - A `tool.call` deny would have skipped `tool.check`.
 - **`tool.call` results:**
-  - A subagent Bash call (`agentId: "a1"`) with no allow rule gives `{ deny }` with the `mode-gate:` text.
-  - A call the kit's headless `tool.check` passes (Bash with an allow rule) gives the bottom `tool.call` result (`deny: "bottom: ran"`).
+  - A subagent Bash call (`agentId: "a1"`) with no allow rule is refused with the mod's `mode-gate:` subagent text. `h.log` has neither `tool.check Bash` nor `tool.run Bash`.
+  - A call the kit's headless `tool.check` passes (Bash with an allow rule) gives the bottom `tool.run` result `{ result: "bottom: ran" }`, and `h.log` has `tool.run Bash`.
 - **Subagent set:**
   - A subagent Bash call matched only by an active profile's allow rule (after `/gate-on`) gives a `subagent-bash` deny.
   - An active profile's deny rule still denies a subagent call.
-- **No config file** (`files: {}`): a subagent Bash call is not denied.
+- **No config file** (`files: {}`, not set up):
+  - Call `$.tool.call({ tool: "Bash", command: "ls", agentId: "a1" })`. This raises both mod hooks.
+  - The result is the bottom `tool.run` marker `{ result: "bottom: ran" }`, and `h.log` has `tool.check Bash` and then `tool.run Bash`.
+  - Neither mod hook refuses the call.
 - **Fail closed:**
   - Harness `root: null`, no `session.start`, so the lazy load throws.
   - `tool.call` gives `{ deny: "mode-gate: the gate failed, call denied" }`.
@@ -125,7 +141,7 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
 
 1. Push with `git_push`.
 2. Wait for CI with `check_branch_status` (it polls). Read the four floor jobs: `typecheck (floor)`, `lint (floor)`, `plugin:validate (floor)` and `plugin:test (floor)`.
-3. If any fails because of `approver` (a missing or different type on the floor), write one line to `pr_info/.blocked.txt` naming the job and the error, and stop.
+3. If any job fails because of `approver` (a missing or different type on the floor), write one line to `pr_info/.blocked.txt` naming the job and the error. Then tell the owner (#14, "Stop and ask") and stop. This is the one blocked case that comes after the commit was pushed, because the floor jobs run on push only. Every other blocked check in this plan leaves its work uncommitted.
 
 ## Done when
 
