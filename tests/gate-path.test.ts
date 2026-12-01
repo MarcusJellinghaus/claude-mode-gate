@@ -493,3 +493,110 @@ describe("gateDecision withChain", () => {
     expect(rest).toStrictEqual(gateDecision(input(overrides)));
   });
 });
+
+describe.each([false, undefined])("gateDecision with versionOk %s", (versionOk) => {
+  const VERSION_TEXT = "Claude Code version check did not pass; the mod's allow rules are off";
+  const off = (overrides: Overrides = {}): GateInput => input({ versionOk, ...overrides });
+  const askSet = ruleSet("p", { allow: ["Bash(git commit *)"], ask: ["Bash(git commit *)"] });
+  const denySet = ruleSet("p", { allow: ["Bash(git commit *)"], deny: ["Bash(git commit *)"] });
+  const readSet = ruleSet("r", { allow: ["Read"] });
+  const subagent = bash("git commit -m x", "a1");
+
+  it("passes a non-Bash call Claude Code allows through", () => {
+    expect(gateDecision(off({ call: read, sets: [readSet] }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+
+  it("asks for a main-session Bash call an allow rule holds, keeping rule and profile", () => {
+    expect(gateDecision(off({ sets: [commitSet] }))).toStrictEqual({
+      verdict: "ask",
+      source: "version",
+      rule: "Bash(git commit *)",
+      profile: "git-write",
+      message: `mode-gate: ${VERSION_TEXT}`,
+    });
+  });
+
+  it.each<[string, Overrides]>([
+    ["a main-session Bash call", { sets: [commitSet] }],
+    ["a non-Bash call", { call: read, sets: [readSet] }],
+  ])("passes Claude Code's ask through for %s with an allow rule", (_name, overrides) => {
+    expect(gateDecision(off({ ...overrides, claude: { decision: "ask" } }))).toStrictEqual({
+      verdict: "ask",
+      source: "claude-code",
+    });
+  });
+
+  it.each<[string, RuleSet]>([
+    ["an allow rule", commitSet],
+    ["an allow rule and a matching ask rule", askSet],
+  ])("denies a subagent's Bash held by %s, with the version text", (_name, set) => {
+    expect(gateDecision(off({ call: subagent, sets: [set] }))).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: `${SUBAGENT_TEXT}. ${VERSION_TEXT}`,
+    });
+  });
+
+  it("keeps the full run's rule deny for a subagent's Bash", () => {
+    expect(gateDecision(off({ call: subagent, sets: [denySet] }))).toStrictEqual({
+      verdict: "deny",
+      source: "rule",
+      rule: "Bash(git commit *)",
+      profile: "p",
+      message: "mode-gate: deny by rule Bash(git commit *) (p)",
+    });
+  });
+
+  it("denies a subagent's Bash no allow rule holds without the version text", () => {
+    expect(gateDecision(off({ call: subagent }))).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: SUBAGENT_TEXT,
+    });
+  });
+
+  it("downgrades an unruled Bash call and keeps a deny rule", () => {
+    expect(gateDecision(off()).source).toBe("bash-downgrade");
+    const sets = [ruleSet("p", { deny: ["Bash(git commit *)"] })];
+    expect(gateDecision(off({ sets })).verdict).toBe("deny");
+  });
+
+  it("gives tool.call's input shape the same subagent deny", () => {
+    const shape: GateInput = {
+      call: subagent,
+      claude: { decision: "allow" },
+      setUp: true,
+      versionOk,
+      headless: false,
+      deps: input({ sets: [commitSet] }).deps,
+    };
+    expect(gateDecision(shape)).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: `${SUBAGENT_TEXT}. ${VERSION_TEXT}`,
+    });
+  });
+
+  it("takes the chain from the reduced run for the version ask", () => {
+    const d = gateDecision(off({ sets: [commitSet], withChain: true }));
+    expect(d.source).toBe("version");
+    expect(d.chain).toStrictEqual([]);
+  });
+
+  it("takes the chain from the full run for a subagent's rule deny", () => {
+    const d = gateDecision(off({ call: subagent, sets: [denySet], withChain: true }));
+    expect(d.chain).toStrictEqual([
+      { step: 3, cls: "deny", text: "Bash(git commit *)", profile: "p" },
+    ]);
+  });
+
+  it("still passes through when the mod is not set up", () => {
+    expect(gateDecision(off({ setUp: false, sets: [commitSet] }))).toStrictEqual({
+      verdict: "allow",
+      source: "claude-code",
+    });
+  });
+});

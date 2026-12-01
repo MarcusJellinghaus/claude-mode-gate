@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: The version rule — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: version rows in `tests/gate-path.test.ts`, then `versionRule` in `plugin/hooks/gate.ts`, called for a set-up mod
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): turn the mod's allow rules off until the version check passes`
+- [x] Implementation: version rows in `tests/gate-path.test.ts`, then `versionRule` in `plugin/hooks/gate.ts`, called for a set-up mod
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): turn the mod's allow rules off until the version check passes`
 
 ### Step 7: Headless conversion and the profile probe — [step_7.md](./steps/step_7.md)
 

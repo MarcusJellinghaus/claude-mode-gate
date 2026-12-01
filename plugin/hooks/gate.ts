@@ -101,11 +101,42 @@ export function gateDecision(input: GateInput): Decision {
 }
 
 function baseStep(input: GateInput): Step {
+  if (!input.setUp) return { d: notSetUpDecision(input.deps.guards, input.claude) };
+  return versionRule(input);
+}
+
+// Until the version check passes, the mod's allow rules are off; its deny and ask rules and
+// the guards still apply. A full run alongside tells which allow did not apply.
+function versionRule(input: GateInput): Step {
   const { call, claude, deps } = input;
-  if (!input.setUp) return { d: notSetUpDecision(deps.guards, claude) };
   const sets = deps.effectiveSet(call);
   const chain = input.withChain === undefined ? {} : { withChain: input.withChain };
-  return { d: decide({ call, sets, guards: deps.guards, claude, ...chain }) };
+  const run = (s: RuleSet[]): Decision =>
+    decide({ call, sets: s, guards: deps.guards, claude, ...chain });
+  const full = run(sets);
+  if (input.versionOk === true) return { d: full };
+  const reduced = run(deps.dropAllows(sets));
+  if (isBashSubagent(call)) {
+    return full.verdict === "deny" ? { d: full } : { d: reduced, note: VERSION };
+  }
+  if (full.verdict === "allow" && full.source === "rule" && reduced.source === "bash-downgrade") {
+    return { d: versionAsk(full, reduced) };
+  }
+  return { d: reduced };
+}
+
+function versionAsk(full: Decision, reduced: Decision): Decision {
+  return {
+    verdict: "ask",
+    source: "version",
+    ...(full.rule === undefined ? {} : { rule: full.rule }),
+    ...(full.profile === undefined ? {} : { profile: full.profile }),
+    ...(reduced.chain === undefined ? {} : { chain: reduced.chain }),
+  };
+}
+
+function isBashSubagent(call: Call): boolean {
+  return call.agentId !== undefined && call.toolName === "Bash";
 }
 
 // Without a config the mod has no rules: only a deny guard speaks, else Claude Code decides.
