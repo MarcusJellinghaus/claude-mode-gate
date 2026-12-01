@@ -9,6 +9,8 @@ See `pr_info/steps/summary.md` and issue #14: "Hooks in `register.ts` (thin wiri
 ## WHERE
 
 - `plugin/hooks/register.ts`
+- `plugin/hooks/commands.ts`: `export` the existing `LoadedGate` type, now that `register.ts` imports it
+- `knip.json`: if step 4 added `plugin/hooks/gate.ts` to `entry`, remove it again, so knip checks `gate.ts`'s exports once `register.ts` imports the module
 - `plugin/tests/harness.ts`
 - `plugin/tests/tool-hooks.test.ts` (new; `plugin/tests/gate.test.ts` keeps the state tests)
 - `README.md`, `CHANGELOG.md`
@@ -39,7 +41,7 @@ run?: (e: ToolCallInput) => ToolCallResult;       // bottom tool.run; default ()
 // add classic.PreToolUse / classic.PermissionRequest answers only if the probe rows need them
 ```
 
-Why the bottom `tool.call` calls `next(e)`: the engine types put `tool.call` ahead of the permission check (`index.d.ts:4034`, `:19108`), and `classic.PreToolUse` runs beneath every plugin's `tool.call` hook and above the test's own (`:22098`). A bottom `tool.call` that answered by itself would skip the permission check, so `tool.check` would never be raised. The tool's "execution" is answered at `tool.run`, behind the permission check, so `tool.run <tool>` in `h.log` and the result `bottom: ran` show that the call got through. Probe row 2 confirms this order.
+Why the bottom `tool.call` calls `next(e)`: the engine types put `tool.call` ahead of the permission check (`index.d.ts:4034`, `:19108`), and `classic.PreToolUse` runs beneath every plugin's `tool.call` hook and above the test's own (`:22098`). A bottom `tool.call` that answered by itself would skip the permission check, so `tool.check` would never be raised. The tool's "execution" is answered at `tool.run`, behind the permission check, so `tool.run <tool>` in `h.log` shows that the call got through. Probe row 2 confirms this order for a refused call, and probe row 3 for an allowed one. Rows assert `tool.run <tool>` in `h.log`, not the exact `bottom: ran` result, unless probe row 3 shows the result comes back unchanged.
 
 ## HOW
 
@@ -98,6 +100,12 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
 
    A result of `bottom: ran` means the call got through the permission check, so the mod's `tool.check` did not deny it. A `tool.call` ask that passes through is therefore never read as a harness answer. Also record how the kit handles `classic.PreToolUse` and the ask it sends to `classic.PermissionRequest`. If the bottom throws there, add harness answers for both events and run the row again. If the order or the headless deny still does not hold, mark the step blocked and name what the kit did.
 
+3. Run path. Add an allow rule `Bash(ls)` to the baseline and call `$.tool.call({ tool: "Bash", command: "ls" })` in the main session. The mod's `tool.call` returns `next(e)`, and the mod's `tool.check` allows the call by the rule. Expect:
+   - `h.log` has `tool.call Bash`, then `tool.check Bash`, then `tool.run Bash`, in that order;
+   - `$.tool.call` resolves without throwing and is not a `{ deny }`.
+
+   Also record whether the result equals `{ result: "bottom: ran" }`. The engine checks a hook's answer against the tool's output schema (`index.d.ts:18681`), so the kit may reject or wrap a plain-string `result` for Bash. If the result is exactly `{ result: "bottom: ran" }`, later rows may assert it; otherwise they assert only `tool.run Bash` in `h.log`. If `tool.run` is not raised, or `$.tool.call` throws or comes back as a `{ deny }`, mark the step blocked and name what the kit did.
+
 **Rows from the acceptance criteria:**
 
 - **Claude Code deny and pass-through:**
@@ -113,13 +121,13 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
   - A `tool.call` deny would have skipped `tool.check`.
 - **`tool.call` results:**
   - A subagent Bash call (`agentId: "a1"`) with no allow rule is refused with the mod's `mode-gate:` subagent text. `h.log` has neither `tool.check Bash` nor `tool.run Bash`.
-  - A call the kit's headless `tool.check` passes (Bash with an allow rule) gives the bottom `tool.run` result `{ result: "bottom: ran" }`, and `h.log` has `tool.run Bash`.
+  - A call the kit's headless `tool.check` passes (Bash with an allow rule) is not a `{ deny }`, and `h.log` has `tool.run Bash`. Assert the exact `{ result: "bottom: ran" }` only if probe row 3 showed it is reliable.
 - **Subagent set:**
   - A subagent Bash call matched only by an active profile's allow rule (after `/gate-on`) gives a `subagent-bash` deny.
   - An active profile's deny rule still denies a subagent call.
 - **No config file** (`files: {}`, not set up):
   - Call `$.tool.call({ tool: "Bash", command: "ls", agentId: "a1" })`. This raises both mod hooks.
-  - The result is the bottom `tool.run` marker `{ result: "bottom: ran" }`, and `h.log` has `tool.check Bash` and then `tool.run Bash`.
+  - The result is not a `{ deny }`, and `h.log` has `tool.check Bash` and then `tool.run Bash`. Assert the exact `{ result: "bottom: ran" }` only if probe row 3 showed it is reliable.
   - Neither mod hook refuses the call.
 - **Fail closed:**
   - Harness `root: null`, no `session.start`, so the lazy load throws.

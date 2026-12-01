@@ -19,14 +19,17 @@ See `pr_info/steps/summary.md` and issue #14: "Normalisers", "Ceiling helper", "
   - The `commands.ts` bullet gains "and the live helpers (effective set, available profiles, drop allow lists)".
   - The `test:coverage` and `test:mutation` rows name `gate.ts`.
 - `docs/architecture/architecture.md`: a module row and a rule for `gate.ts`, and the `commands.ts` row and rule gain the live helpers.
-- `knip.json`: only if `npm run deadcode` reports `gate.ts` or its exports as unused. Then add `plugin/hooks/gate.ts` to `entry`.
+- `knip.json`: only if `npm run deadcode` reports `gate.ts` or its exports as unused. Then add `plugin/hooks/gate.ts` to `entry`. Step 8 removes it again once `register.ts` imports `gate.ts`.
 
 ## WHAT (`gate.ts`)
 
 ```ts
 import type { Call, Decision, Verdict } from "./policy"; // extensionless; the value imports (decide, fromClaude) come in step 5
 
+// The index signature lets callers pass the tool's own arguments (`command`, `consent`, `requestMeta`, …),
+// so the test rows' object literals pass strict tsc's excess-property check.
 interface ToolCallLike {
+  readonly [key: string]: unknown;
   readonly tool: unknown;
   readonly tool_use_id?: string | undefined;
   readonly agentId?: string | undefined;

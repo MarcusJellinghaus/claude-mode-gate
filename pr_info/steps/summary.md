@@ -34,7 +34,7 @@ return   d.source === "claude-code" ? d : withReason(d, note)   // "mode-gate: <
 ### Changes to existing modules
 
 - **`policy.ts`:** exports `fromClaude`. `Source` gains `version` and `ceiling`. `decide` is unchanged.
-- **`commands.ts`:** three new pure live helpers, `dropAllows(sets)`, `effectiveSet(gate, agentId)` and `availableProfiles(gate, agentId)`, and `LoadedGate` is exported. `start()` applies `config.startProfiles` on the first start. #8 replaces `effectiveSet` later.
+- **`commands.ts`:** three new pure live helpers, `dropAllows(sets)`, `effectiveSet(gate, agentId)` and `availableProfiles(gate, agentId)`. `LoadedGate` is exported in step 8, when `register.ts` imports it. `start()` applies `config.startProfiles` on the first start. #8 replaces `effectiveSet` later.
 - **`register.ts`:**
   - Two new registrations:
     - `on("tool.check", …)` has no matcher. It returns Claude Code's deny first. On a pass-through it returns Claude Code's own object, otherwise `answerOf`.
@@ -65,26 +65,26 @@ return   d.source === "claude-code" ? d : withReason(d, note)   // "mode-gate: <
 
 ## Files created or modified
 
-| Path                                                                 | Change                                                                                                                  | Step          |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `scripts/check-gating-catch.mjs`                                     | modified: new regex, parenthesis scan, `run(source)`, events                                                            | 1             |
-| `tests/check-gating-catch.test.ts`                                   | modified: rows for the `on(` shape                                                                                      | 1             |
-| `plugin/hooks/commands.ts`                                           | modified: `dropAllows`, `effectiveSet`, `availableProfiles`, export `LoadedGate`; `start()` applies start profiles      | 2, 3          |
-| `tests/commands-live.test.ts`                                        | **new**: helper tables                                                                                                  | 2             |
-| `tests/commands-state.test.ts`                                       | modified: start-profile rows                                                                                            | 3             |
-| `plugin/tests/harness.ts`                                            | modified: export `HOME` (3); bottom `tool.check` and `tool.call` answers (8)                                            | 3, 8          |
-| `plugin/tests/gate.test.ts`                                          | modified: `MODE_GATE_PROFILES` kit rows                                                                                 | 3             |
-| `plugin/hooks/policy.ts`                                             | modified: export `fromClaude`; `Source` gains `version`, `ceiling`                                                      | 4             |
-| `plugin/hooks/gate.ts`                                               | **new**: normalisers, ceiling helper, `answerOf`, `catchAction` (4); path (5); version rule (6); headless and probe (7) | 4–7           |
-| `tests/gate-path.test.ts`                                            | **new**: pure tables for `gate.ts`                                                                                      | 4–7           |
-| `vitest.config.ts`, `stryker.config.json`, `.dependency-cruiser.cjs` | modified: add `gate.ts`                                                                                                 | 4             |
-| `docs/architecture/architecture.md`                                  | modified: module rows and rules for `gate.ts` and the `commands.ts` helpers                                             | 4             |
-| `plugin/hooks/register.ts`                                           | modified: `loadedGate`, `tool.check`, `tool.call`                                                                       | 8             |
-| `plugin/tests/tool-hooks.test.ts`                                    | **new**: kit tests of the tool hooks                                                                                    | 8             |
-| `README.md`, `CHANGELOG.md`                                          | modified with the behaviour                                                                                             | 3, 8          |
-| `.claude/CLAUDE.md`                                                  | modified: architecture rules and the coverage and mutation rows (4); testing item 4 (9)                                 | 4, 9          |
-| `docs/design.md`, `docs/mods-api-notes.md`, `SECURITY.md`            | modified                                                                                                                | 9             |
-| `knip.json`                                                          | modified only if knip reports `gate.ts` unused                                                                          | 4 (if needed) |
+| Path                                                                 | Change                                                                                                                         | Step             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `scripts/check-gating-catch.mjs`                                     | modified: new regex, parenthesis scan, `run(source)`, events                                                                   | 1                |
+| `tests/check-gating-catch.test.ts`                                   | modified: rows for the `on(` shape                                                                                             | 1                |
+| `plugin/hooks/commands.ts`                                           | modified: `dropAllows`, `effectiveSet`, `availableProfiles` (2); `start()` applies start profiles (3); export `LoadedGate` (8) | 2, 3, 8          |
+| `tests/commands-live.test.ts`                                        | **new**: helper tables                                                                                                         | 2                |
+| `tests/commands-state.test.ts`                                       | modified: start-profile rows                                                                                                   | 3                |
+| `plugin/tests/harness.ts`                                            | modified: export `HOME` (3); bottom `tool.check` and `tool.call` answers (8)                                                   | 3, 8             |
+| `plugin/tests/gate.test.ts`                                          | modified: `MODE_GATE_PROFILES` kit rows                                                                                        | 3                |
+| `plugin/hooks/policy.ts`                                             | modified: export `fromClaude`; `Source` gains `version`, `ceiling`                                                             | 4                |
+| `plugin/hooks/gate.ts`                                               | **new**: normalisers, ceiling helper, `answerOf`, `catchAction` (4); path (5); version rule (6); headless and probe (7)        | 4–7              |
+| `tests/gate-path.test.ts`                                            | **new**: pure tables for `gate.ts`                                                                                             | 4–7              |
+| `vitest.config.ts`, `stryker.config.json`, `.dependency-cruiser.cjs` | modified: add `gate.ts`                                                                                                        | 4                |
+| `docs/architecture/architecture.md`                                  | modified: module rows and rules for `gate.ts` and the `commands.ts` helpers                                                    | 4                |
+| `plugin/hooks/register.ts`                                           | modified: `loadedGate`, `tool.check`, `tool.call`                                                                              | 8                |
+| `plugin/tests/tool-hooks.test.ts`                                    | **new**: kit tests of the tool hooks                                                                                           | 8                |
+| `README.md`, `CHANGELOG.md`                                          | modified with the behaviour                                                                                                    | 3, 8             |
+| `.claude/CLAUDE.md`                                                  | modified: architecture rules and the coverage and mutation rows (4); testing item 4 (9)                                        | 4, 9             |
+| `docs/design.md`, `docs/mods-api-notes.md`, `SECURITY.md`            | modified                                                                                                                       | 9                |
+| `knip.json`                                                          | `gate.ts` added to `entry` only if knip reports it unused (4); removed again once `register.ts` imports it (8)                 | 4, 8 (if needed) |
 
 `plugin/types/index.d.ts` is unchanged, because `GateState` keeps its shape.
 

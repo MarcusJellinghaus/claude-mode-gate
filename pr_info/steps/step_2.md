@@ -16,7 +16,7 @@ See `pr_info/steps/summary.md` and issue #14, Hooks: "Effective set (live)" and 
 ```ts
 import type { Profile, RuleSet } from "./policy";
 
-export type LoadedGate = GateState & { config: LoadResult }; // already defined; now exported
+type LoadedGate = GateState & { config: LoadResult }; // already defined; stays unexported until step 8, when register.ts imports it (an unused export fails knip)
 
 // The mod's allow rules removed; deny and ask lists kept.
 export function dropAllows<T extends RuleSet>(sets: readonly T[]): T[];
