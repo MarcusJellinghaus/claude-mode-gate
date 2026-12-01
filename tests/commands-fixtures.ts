@@ -1,3 +1,4 @@
+import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { GateState } from "../plugin/hooks/commands";
@@ -17,18 +18,15 @@ function rule(raw: string): Rule {
 
 const rules = (raws: readonly string[]): Rule[] => raws.map(rule);
 
+const builtin = builtinProfiles["git-write"];
+
+// Built from the shipped data, so the pinned /gate-on output fails on any drift.
 export const gitWrite: Profile = {
   name: "git-write",
-  description: "Commit and push with git",
-  delegable: true,
-  allow: rules([
-    "Bash(git add *)",
-    "Bash(git commit *)",
-    "Bash(git checkout -b *)",
-    "Bash(git push)",
-  ]),
-  ask: [],
-  deny: [],
+  ...builtin,
+  allow: rules(builtin.allow),
+  ask: rules(builtin.ask),
+  deny: rules(builtin.deny),
 };
 
 const defaultBaseline: RuleSet = {

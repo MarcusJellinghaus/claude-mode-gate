@@ -50,7 +50,7 @@ The mod guards against **mistakes** (a model that wanders off or picks the wrong
 Three layers:
 
 1. The **baseline** is the `baseline` key of the user file. The mod ships none.
-2. One **built-in profile**, `git-write`, ships with the mod (`plugin/hooks/builtin-profiles.ts`). `examples/config.json` adds this repo's own baseline and an `issues` profile as an example.
+2. One **built-in profile**, `git-write`, ships with the mod (`plugin/hooks/builtin-profiles.ts`). `examples/config.json` holds this repo's own baseline, an `issues` profile, and a `git-write` that replaces the built-in to add the mcp-workspace `git_branch`, `git_commit` and `git_push`.
 3. The **user file** adds profiles and may replace the built-in by reusing its name. The whole definition wins, with no merging.
 
 The user file is JSON at `$XDG_CONFIG_HOME/mode-gate/config.json`, falling back to `~/.config/mode-gate/config.json` on all platforms, Windows included. `MODE_GATE_CONFIG` overrides the path, mainly for tests and headless runs; a `MODE_GATE_CONFIG` that names a missing file is an error, because an explicit path claims that a config exists. The mod reads the environment through `$.env.get("NAME")` with literal names only (`MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`); the home folder is `HOME`, else `USERPROFILE`. An empty-string value counts as unset for `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME` and `USERPROFILE`. The shape is `{ "logDir": "logs", "baseline": { "allow": [], "ask": [], "deny": [] }, "profiles": { "<name>": { "description", "delegable", "allow", "ask", "deny" } } }`. `logDir` is optional (default `logs`). The baseline has no `description` and no `delegable`. A JSON Schema, `mode-gate.schema.json`, ships in the repo, and users reference it with `$schema`.
@@ -69,9 +69,9 @@ A Claude Code Bash allow counts for the mod only once it is in the baseline or a
 
 The path guards (Draft 05) are not rules: the v1 grammar has only whole-tool and Bash rules, so it cannot say "edit tool, but only for this path". Protected paths deny and risky files ask whatever the baseline holds.
 
-**Example.** `examples/config.json` holds this repo's own baseline: the mcp-workspace read and write tools (the server confines writes to the project folder), the GitHub reads, the sixteen `npm run` check scripts as exact rules plus `npm run test -- *`, and Skill, Agent, web fetch and web search. It also holds the `issues` profile for the mcp-workspace GitHub writes.
+**Example.** `examples/config.json` holds this repo's own baseline: the mcp-workspace read and write tools (the server confines writes to the project folder), the GitHub reads (`github_issue_view` among them), nineteen `npm run` scripts as exact rules (not `test:mutation`) plus `npm run test -- *`, and Skill, Agent, web fetch and web search. Its `issues` profile holds the mcp-workspace GitHub writes plus `github_label_list` and `github_subissue_list`, but not `github_issue_set_status`. Its `git-write` replaces the built-in, because this repo commits through `git_commit`, `git_push` and `git_branch`; `git_push_force` and `git_branch_delete` stay out.
 
-Git writes (`add`, `commit`, `push`, `checkout -b`) are in no baseline. The built-in `git-write` profile allows `git add`, `git commit` and `git checkout -b` as prefix rules, and `git push` only in the exact form `git push` (new branches need `git config push.autoSetupRemote true`). The v1 grammar cannot deny `--force` without over-matching (no mid-string `*`), nor allow a push prefix without letting `--force` through, so every other push asks, force pushes and `git push -u origin HEAD` included. Globs in deny and ask rules (see [Later](#later)) would allow a real force-push deny and wider push forms. `git-write` is delegable. All other Bash asks.
+Git writes (`add`, `commit`, `push`, `checkout -b`) are in no baseline. The built-in `git-write` profile allows `git add *`, `git commit -m *` and `git checkout -b *` as prefix rules, and `git push` only in the exact form `git push` (new branches need `git config push.autoSetupRemote true`). The v1 grammar cannot deny `--force` without over-matching (no mid-string `*`), nor allow a push prefix without letting `--force` through, so every other push asks, force pushes and `git push -u origin HEAD` included. Globs in deny and ask rules (see [Later](#later)) would allow a real force-push deny and wider push forms. Commit is `-m` only: `git commit *` would allow `git commit -F <file>`, and the exact `git push` would then send that file to origin. Git refuses `-m` together with `-F`, and `git commit -F msg.txt` and the heredoc form ask. Flags after a prefix (`--amend`, `--no-verify`, `add -f`, `checkout -b … -f`, `--pathspec-from-file=`) are accepted limits. `git-write` is delegable. All other Bash asks.
 
 ### Decision order
 
@@ -251,7 +251,7 @@ claude-mode-gate/
                            log-format.ts, explain.ts, setup.ts, engine-version.ts
     types/                 index.d.ts
     tests/                 kit tests (claude-code/testing)
-  examples/                config.json (this repo's baseline and the issues profile)
+  examples/                config.json (this repo's baseline, the issues profile and a git-write override)
   tests/                   vitest unit tests, fixtures/
   docs/                    design.md, mods-api-notes.md, repo-settings.md
   scripts/                 check scripts
@@ -375,7 +375,6 @@ Rows left `open` or `partly verified` and their fallbacks: row 4 (no list of reg
 - Gate PowerShell like Bash.
 - Replay: an offline command-line tool (`npm run replay`) that re-runs a session transcript against a config and a set of profiles and reports what each call would have been, flagged as an approximation.
 - Project profiles that become usable after per-repo approval, and a command that adopts a proposal into the user config.
-- A typed commit and push tool, so those calls need no Bash.
 - Enforce mode for bypass.
 - A persistent log with arguments, and log rotation to files.
 - A launcher check that the module loaded.
