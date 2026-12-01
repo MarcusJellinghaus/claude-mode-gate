@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Built-in `git-write` profile — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: rewrite `tests/config-data.test.ts` (data checks and `decide` table, seen failing first), build `gitWrite` from the built-in in `tests/commands-fixtures.ts`, set the real rules in `plugin/hooks/builtin-profiles.ts`, update the pinned rules line in `tests/fixtures/readme-gate-on.txt` and `tests/commands-gate-on.test.ts`, and update `docs/design.md` ("Baseline") and `CHANGELOG.md`
-- [ ] Quality checks: `npm run format` and `npm run check` pass — fix all issues
-- [ ] Commit message prepared: `feat(hooks): ship the git-write built-in profile`
+- [x] Implementation: rewrite `tests/config-data.test.ts` (data checks and `decide` table, seen failing first), build `gitWrite` from the built-in in `tests/commands-fixtures.ts`, set the real rules in `plugin/hooks/builtin-profiles.ts`, update the pinned rules line in `tests/fixtures/readme-gate-on.txt` and `tests/commands-gate-on.test.ts`, and update `docs/design.md` ("Baseline") and `CHANGELOG.md`
+- [x] Quality checks: `npm run format` and `npm run check` pass — fix all issues
+- [x] Commit message prepared: `feat(hooks): ship the git-write built-in profile`
 
 ### Step 2: `examples/config.json` with the `issues` profile — [step_2.md](./steps/step_2.md)
 

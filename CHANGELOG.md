@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The built-in `git-write` profile allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. Every other push and `git commit -F` ask. It is delegable. Nothing calls the gate yet.
 - A daily workflow, `claude-code-latest.yml` (also run by hand), runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the latest Claude Code release, so a breaking release shows before users update. Its four checks are not required.
 - CI runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the Claude Code floor in `plugin.json` on every push (`floor-checks`, not required checks).
 - At session start the mod checks its Claude Code version against the floor, stores the result as `versionOk` in `gate` (kept across `/clear`) and warns in the transcript when it is below the floor or unknown.

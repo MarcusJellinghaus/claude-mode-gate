@@ -71,7 +71,7 @@ describe("gateOn: switching on", () => {
       [
         "Switched on: review, git-write",
         "review allows: Bash(gh pr view *)",
-        "git-write allows: Bash(git add *), Bash(git commit *), Bash(git checkout -b *), Bash(git push)",
+        "git-write allows: Bash(git add *), Bash(git commit -m *), Bash(git checkout -b *), Bash(git push)",
         "Active: review, git-write",
       ].join("\n"),
     );
