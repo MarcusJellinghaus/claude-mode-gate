@@ -61,9 +61,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 7: Headless conversion and the profile probe — [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: headless rows in `tests/gate-path.test.ts`, then `headlessStep` and `profileProbe` in `plugin/hooks/gate.ts`, called after the ceiling step
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): turn the mod's asks into denies where nobody can answer`
+- [x] Implementation: headless rows in `tests/gate-path.test.ts`, then `headlessStep` and `profileProbe` in `plugin/hooks/gate.ts`, called after the ceiling step
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): turn the mod's asks into denies where nobody can answer`
 
 ### Step 8: Tool hooks in `register.ts`, harness and kit tests — [step_8.md](./steps/step_8.md)
 

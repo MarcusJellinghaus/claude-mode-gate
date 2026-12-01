@@ -9,7 +9,7 @@ import {
   gateDecision,
 } from "../plugin/hooks/gate";
 import type { GateDeps, GateInput } from "../plugin/hooks/gate";
-import type { Call, GuardResult, Rule, RuleSet } from "../plugin/hooks/policy";
+import type { Call, GuardResult, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
 
 const FAILED_DENY = "mode-gate: the gate failed, call denied";
 const FAILED_ASK = "mode-gate: the gate failed, asking";
@@ -597,6 +597,149 @@ describe.each([false, undefined])("gateDecision with versionOk %s", (versionOk) 
     expect(gateDecision(off({ setUp: false, sets: [commitSet] }))).toStrictEqual({
       verdict: "allow",
       source: "claude-code",
+    });
+  });
+});
+
+describe("gateDecision headless", () => {
+  const VERSION_TEXT = "Claude Code version check did not pass; the mod's allow rules are off";
+  const NO_PROFILE = "no available profile allows this call";
+  const pushAsk = ruleSet("baseline", { ask: ["Bash(git push *)"] });
+  const headless = (overrides: Overrides = {}): GateInput =>
+    input({ headless: true, ...overrides });
+  const profile = (name: string, allow: string[]): Profile => ({
+    ...ruleSet(name, { allow }),
+    description: name,
+    delegable: true,
+  });
+
+  it.each<[string, Overrides, string]>([
+    ["a rule ask", { call: bash("git push origin"), sets: [pushAsk] }, "rule"],
+    ["a guard ask", { guards: [{ kind: "ask", message: "check" }] }, "guard"],
+    ["a Bash downgrade", {}, "bash-downgrade"],
+    ["malformed input", { call: { toolName: "Bash", input: null } }, "malformed"],
+    ["a version ask", { versionOk: false, sets: [commitSet] }, "version"],
+  ])("turns %s into a deny with the source unchanged", (_name, overrides, source) => {
+    expect(gateDecision(input(overrides)).verdict).toBe("ask");
+    const d = gateDecision(headless(overrides));
+    expect(d.verdict).toBe("deny");
+    expect(d.source).toBe(source);
+  });
+
+  it("keeps the ask rule's text for a converted rule ask", () => {
+    const d = gateDecision(headless({ call: bash("git push origin"), sets: [pushAsk] }));
+    expect(d).toMatchObject({ verdict: "deny", source: "rule", rule: "Bash(git push *)" });
+    expect(d.message).toBe(`mode-gate: ask by rule Bash(git push *) (baseline). ${NO_PROFILE}`);
+    expect(d.message).not.toContain("deny by rule");
+  });
+
+  it("keeps the chain of a converted ask", () => {
+    const { chain } = gateDecision(input({ withChain: true }));
+    expect(gateDecision(headless({ withChain: true })).chain).toStrictEqual(chain);
+  });
+
+  it("names the available profiles that would allow the call", () => {
+    const availableProfiles = vi.fn(() => [
+      profile("git-write", ["Bash(git commit *)"]),
+      profile("reader", ["Read"]),
+      profile("git-all", ["Bash(git *)"]),
+    ]);
+    const call = bash("git commit -m x");
+    expect(gateDecision(headless({ call, deps: { availableProfiles } }))).toStrictEqual({
+      verdict: "deny",
+      source: "bash-downgrade",
+      message:
+        "mode-gate: no active rule allows this Bash command. " +
+        "profiles that would allow it: git-write, git-all",
+    });
+    expect(availableProfiles).toHaveBeenCalledWith(call);
+  });
+
+  it("probes each profile on top of the effective set", () => {
+    const availableProfiles = (): Profile[] => [profile("pusher", ["Bash(git push *)"])];
+    const d = gateDecision(
+      headless({ call: bash("git push origin"), sets: [pushAsk], deps: { availableProfiles } }),
+    );
+    expect(d.message).toBe(`mode-gate: ask by rule Bash(git push *) (baseline). ${NO_PROFILE}`);
+  });
+
+  it("says no available profile allows the call when none does", () => {
+    const availableProfiles = (): Profile[] => [profile("reader", ["Read"])];
+    expect(gateDecision(headless({ deps: { availableProfiles } })).message).toBe(
+      `mode-gate: no active rule allows this Bash command. ${NO_PROFILE}`,
+    );
+  });
+
+  it("never tells the user to run /gate-on", () => {
+    const availableProfiles = (): Profile[] => [profile("git-write", ["Bash(git commit *)"])];
+    expect(gateDecision(headless()).message).not.toContain("/gate-on");
+    expect(gateDecision(headless({ deps: { availableProfiles } })).message).not.toContain(
+      "/gate-on",
+    );
+  });
+
+  it.each<[string, Overrides]>([
+    ["a subagent's Bash deny", { call: bash("git push", "a1") }],
+    ["a rule deny", { sets: [ruleSet("p", { deny: ["Bash(git commit *)"] })] }],
+    ["a guard deny", { guards: [{ kind: "deny", message: "blocked" }] }],
+    ["a ceiling deny", { ceiling: "deny" }],
+    ["an allow", { sets: [commitSet] }],
+  ])("adds no profile list to %s", (_name, overrides) => {
+    const availableProfiles = vi.fn(() => [profile("all", ["Bash(git *)"])]);
+    const deps = { availableProfiles };
+    expect(gateDecision(headless({ ...overrides, deps }))).toStrictEqual(
+      gateDecision(input({ ...overrides, deps })),
+    );
+    expect(availableProfiles).not.toHaveBeenCalled();
+  });
+
+  it("converts a rule ask under an ask ceiling", () => {
+    const d = gateDecision(
+      headless({ call: bash("git push origin"), sets: [pushAsk], ceiling: "ask" }),
+    );
+    expect(d).toMatchObject({ verdict: "deny", source: "rule" });
+  });
+
+  it("passes Claude Code's ask through", () => {
+    expect(gateDecision(headless({ call: read, claude: { decision: "ask" } }))).toStrictEqual({
+      verdict: "ask",
+      source: "claude-code",
+    });
+  });
+
+  it("keeps the mod's ask when not headless", () => {
+    expect(gateDecision(input()).verdict).toBe("ask");
+  });
+
+  it("passes Claude Code's ask through when the mod is not set up", () => {
+    expect(
+      gateDecision(headless({ setUp: false, call: read, claude: { decision: "ask" } })),
+    ).toStrictEqual({ verdict: "ask", source: "claude-code" });
+  });
+
+  describe.each([false, undefined])("with versionOk %s", (versionOk) => {
+    const availableProfiles = vi.fn(() => [profile("git-write", ["Bash(git commit *)"])]);
+    const off = (overrides: Overrides = {}): GateInput =>
+      headless({ versionOk, deps: { availableProfiles }, ...overrides });
+
+    it("denies the version ask with the version text once", () => {
+      const d = gateDecision(off({ sets: [commitSet] }));
+      expect(d).toMatchObject({ verdict: "deny", source: "version", rule: "Bash(git commit *)" });
+      expect(d.message).toBe(`mode-gate: ${VERSION_TEXT}`);
+    });
+
+    it("denies a Bash downgrade with its own text and the version text", () => {
+      expect(gateDecision(off())).toStrictEqual({
+        verdict: "deny",
+        source: "bash-downgrade",
+        message: `mode-gate: no active rule allows this Bash command. ${VERSION_TEXT}`,
+      });
+    });
+
+    it("names no profile, even one that would allow the call", () => {
+      availableProfiles.mockClear();
+      expect(gateDecision(off()).message).not.toContain("git-write");
+      expect(availableProfiles).not.toHaveBeenCalled();
     });
   });
 });

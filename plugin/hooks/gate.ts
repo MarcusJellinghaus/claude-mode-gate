@@ -7,6 +7,7 @@ import type {
   GuardResult,
   Profile,
   RuleSet,
+  Source,
   Verdict,
 } from "./policy";
 
@@ -33,9 +34,11 @@ export interface GateInput {
 }
 
 // A step's Decision plus the one extra text its reason may carry. Never returned.
+// `asked` is the verdict before a headless conversion: the rule text names it.
 interface Step {
   d: Decision;
-  note?: string;
+  note?: string | undefined;
+  asked?: Verdict;
 }
 
 const PREFIX = "mode-gate: ";
@@ -44,6 +47,11 @@ const BASH_DOWNGRADE = "no active rule allows this Bash command";
 const MALFORMED = "malformed tool input";
 const VERSION = "Claude Code version check did not pass; the mod's allow rules are off";
 const CEILING = "the organisation's ceiling denies this call";
+const NO_PROFILE = "no available profile allows this call";
+const PROFILES = "profiles that would allow it: ";
+
+// The mod's own asks; Claude Code's asks pass through, headless or not.
+const MOD_ASKS: readonly Source[] = ["rule", "guard", "bash-downgrade", "malformed", "version"];
 
 // The index signature lets callers pass the tool's own arguments (`command`, …) next to the envelope.
 interface ToolCallLike {
@@ -96,8 +104,37 @@ export function gateDecision(input: GateInput): Decision {
   const base = baseStep(input);
   const d = ceilingStep(base.d, effectiveCeiling(input.ceiling, claude.ceiling), claude);
   if (d.source === "claude-code") return d;
-  const note = d === base.d ? base.note : undefined;
-  return withReason(d, reasonOf(d, call, input.deps.redirectHint), note);
+  const ceiled: Step = { d, note: d === base.d ? base.note : undefined };
+  const step = input.setUp ? headlessStep(ceiled, input) : ceiled;
+  const text = reasonOf(step.d, step.asked ?? step.d.verdict, call, input.deps.redirectHint);
+  return withReason(step.d, text, step.note);
+}
+
+// Headless, nobody can answer an ask, so the mod's own asks become denies.
+function headlessStep(step: Step, input: GateInput): Step {
+  const { d } = step;
+  if (!input.headless || d.verdict !== "ask" || !MOD_ASKS.includes(d.source)) return step;
+  return { d: { ...d, verdict: "deny" }, note: headlessNote(d, input), asked: d.verdict };
+}
+
+// Never "run /gate-on": headless, nobody can run it.
+function headlessNote(d: Decision, input: GateInput): string | undefined {
+  const names = profileProbe(input);
+  if (input.versionOk !== true) return d.source === "version" ? undefined : VERSION;
+  return names.length > 0 ? PROFILES + names.join(", ") : NO_PROFILE;
+}
+
+// Ignores the ceiling: a named profile may still be capped by it.
+function profileProbe(input: GateInput): string[] {
+  if (input.versionOk !== true) return [];
+  const { call, claude, deps } = input;
+  const sets = deps.effectiveSet(call);
+  const allows = (p: Profile): boolean =>
+    decide({ call, sets: [...sets, p], guards: deps.guards, claude }).verdict === "allow";
+  return deps
+    .availableProfiles(call)
+    .filter(allows)
+    .map((p) => p.name);
 }
 
 function baseStep(input: GateInput): Step {
@@ -159,10 +196,15 @@ function ceilingStep(d: Decision, ceiling: Verdict | undefined, claude: ClaudeVe
   return d;
 }
 
-function reasonOf(d: Decision, call: Call, hint: GateDeps["redirectHint"]): string {
+function reasonOf(
+  d: Decision,
+  verdict: Verdict,
+  call: Call,
+  hint: GateDeps["redirectHint"],
+): string {
   switch (d.source) {
     case "rule":
-      return `${d.verdict} by rule ${d.rule ?? ""} (${d.profile ?? "baseline"})`;
+      return `${verdict} by rule ${d.rule ?? ""} (${d.profile ?? "baseline"})`;
     // claude-code never gets here: gateDecision passes it through first.
     case "guard":
     case "claude-code":
