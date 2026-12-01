@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Starting profiles from `MODE_GATE_PROFILES` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: start rows in `tests/commands-state.test.ts`, kit rows in `plugin/tests/gate.test.ts`, export `HOME` in the harness, `start()` applies `config.startProfiles`; update `README.md` and `CHANGELOG.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): apply MODE_GATE_PROFILES at the first session start`
+- [x] Implementation: start rows in `tests/commands-state.test.ts`, kit rows in `plugin/tests/gate.test.ts`, export `HOME` in the harness, `start()` applies `config.startProfiles`; update `README.md` and `CHANGELOG.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): apply MODE_GATE_PROFILES at the first session start`
 
 ### Step 4: `gate.ts` building blocks, `policy.ts` export and gate configs — [step_4.md](./steps/step_4.md)
 

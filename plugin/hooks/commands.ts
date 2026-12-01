@@ -20,6 +20,7 @@ type LoadedGate = GateState & { config: LoadResult };
 const initial = (): GateState => ({ active: [], started: false });
 
 // One function for every session.start path: a full start, a hot reload and a rejected load.
+// Only the first start switches the start profiles on, so a hot reload keeps what /gate-off left.
 // A hot reload keeps the session's state and its config; headless and versionOk follow the new start.
 // versionOk is written only when given: the session.start .catch omits it.
 export function start(
@@ -31,7 +32,14 @@ export function start(
   const base = gate ?? initial();
   const checked = versionOk === undefined ? {} : { versionOk };
   if (base.started || config === undefined) return { ...base, headless, ...checked };
-  return { ...base, config, active: [], started: true, headless, ...checked };
+  return {
+    ...base,
+    config,
+    active: [...config.startProfiles],
+    started: true,
+    headless,
+    ...checked,
+  };
 }
 
 // Built from a whitelist, so a key added to GateState is dropped on reset unless kept here.

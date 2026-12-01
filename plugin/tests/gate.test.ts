@@ -2,7 +2,7 @@ import type { PromptOrigin, SessionEndInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
-import { USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
 // Holds the first fs.read, which is /gate-status's: it starts first and reads the user config.
 function heldFirstRead(): {
@@ -393,4 +393,42 @@ test("a user file edited after the load changes /gate-status only after a reset"
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 0 allow/);
   await $.session.end(clear);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
+});
+
+// The harness `env` option replaces the default, so HOME is passed again.
+const starting = (value: string) => ({ env: { HOME, MODE_GATE_PROFILES: value } });
+
+test("MODE_GATE_PROFILES switches its profiles on at the first session.start", async ($, on) => {
+  const h = harness(on, starting("git-write"));
+  await $.session.start(begin());
+  expect(h.gate()?.active).toEqual(["git-write"]);
+});
+
+test("a failed config switches no starting profile on", async ($, on) => {
+  const h = harness(on, { ...starting("git-write"), files: BROKEN });
+  await $.session.start(begin());
+  expect(h.gate()?.active).toEqual([]);
+});
+
+test("a hot reload does not switch the starting profiles on again", async ($, on) => {
+  const h = harness(on, starting("git-write"));
+  await $.session.start(begin());
+  await $.command.run(run("gate-off", "git-write"));
+  await $.session.start(begin());
+  expect(h.gate()?.active).toEqual([]);
+});
+
+test("a reset switches the starting profiles off", async ($, on) => {
+  const h = harness(on, starting("git-write"));
+  await $.session.start(begin());
+  await $.session.end(clear);
+  expect(h.gate()?.active).toEqual([]);
+});
+
+test("an unknown starting profile switches nothing on and /gate-status warns", async ($, on) => {
+  const h = harness(on, starting("nope"));
+  await $.session.start(begin());
+  expect(h.gate()?.active).toEqual([]);
+  const status = await $.command.run(run("gate-status"));
+  expect(status.text).toMatch(/^Warning: .*`nope`/m);
 });

@@ -7,6 +7,8 @@ const failed = failedResult({
   errors: [{ severity: "error", source: "user", path: "", message: "broken" }],
 });
 
+const withStart = okResult({ startProfiles: ["git-write"] });
+
 describe("start: the first start", () => {
   it.each([true, false])("sets exactly config, active, started and headless %s", (headless) => {
     const config = okResult();
@@ -66,9 +68,31 @@ describe("start: the first start", () => {
       headless: true,
     });
   });
+
+  it("switches the start profiles on, as a copy", () => {
+    const gate = start(undefined, withStart, false);
+    expect(gate).toStrictEqual({
+      config: withStart,
+      active: ["git-write"],
+      started: true,
+      headless: false,
+    });
+    expect(gate.active).not.toBe(withStart.startProfiles);
+  });
+
+  it("switches the start profiles on for a lazily loaded gate", () => {
+    const lazy = withConfig(undefined, okResult());
+    expect(lazy.started).toBe(false);
+    expect(start(lazy, withStart, true).active).toStrictEqual(["git-write"]);
+  });
 });
 
 describe("start: a hot reload", () => {
+  it("keeps the active list, even with start profiles", () => {
+    const before = fullGate({ active: [] });
+    expect(start(before, withStart, false)).toStrictEqual(before);
+  });
+
   it("keeps the state and the old config, and updates headless", () => {
     const before = fullGate({ headless: false });
     const after = start(before, okResult({ profiles: {} }), true);

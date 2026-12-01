@@ -11,7 +11,7 @@ import { FLOOR } from "../hooks/engine-version";
 
 // Answers the `$` calls the kit leaves to the test, beneath the plugin. Not a *.test.ts, so the kit does not run it.
 
-const HOME = "/home/u";
+export const HOME = "/home/u";
 const ROOT = "/repo";
 export const USER_CONFIG = `${HOME}/.config/mode-gate/config.json`;
 
