@@ -5,6 +5,8 @@ name: CI
 #   Pull request  → backup checks + tests, and the PR-only folder checks.
 #   Main push, schedule, dispatch → both sets (post-merge and weekly safety net).
 #   Schedule and dispatch also run the mutation tests.
+#   The floor job runs beside push-checks on every push: not required, and it installs with
+#   `npm install` to set the Claude Code floor as the pin.
 # Every check runs at least once before merge, on push or on PR.
 # Job names, matrix `name:` values included, are check names: changing `node: [24]` renames
 # two required contexts. Renaming or removing a required job, or adding one that should be
@@ -152,6 +154,38 @@ jobs:
           git --version
       - name: Run ${{ matrix.check.name }}
         run: npm run ${{ matrix.check.name }}
+
+  # Not required: the version-dependent gates on the oldest Claude Code the mod supports, the
+  # floor in plugin.json's engines. npm install (not npm ci, which refuses a package.json that
+  # disagrees with the lock) sets the pin to the floor in this checkout only.
+  floor-checks:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ["typecheck", "lint", "plugin:validate", "plugin:test"]
+    name: ${{ matrix.check }} (floor)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the Claude Code floor
+        run: |
+          FLOOR=$(node -p "require('./plugin/.claude-plugin/plugin.json').engines['claude-code'].slice(2)")
+          echo "Claude Code floor: $FLOOR"
+          npm install --save-dev --save-exact "@anthropic-ai/claude-code@$FLOOR"
+      - run: npm run types:lay
+      - name: Environment info
+        run: |
+          uname -a
+          node --version
+          npm --version
+          git --version
+      - name: Run ${{ matrix.check }}
+        run: npm run ${{ matrix.check }}
 
   # First-line, like push-checks: a secret is best caught as soon as it is pushed.
   secret-scan:

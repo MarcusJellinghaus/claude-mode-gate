@@ -15,11 +15,33 @@ describe("start: the first start", () => {
     expect(Object.keys(gate).sort()).toStrictEqual(["active", "config", "headless", "started"]);
   });
 
+  it.each([true, false])("sets versionOk %s when given", (versionOk) => {
+    const config = okResult();
+    const gate = start(undefined, config, false, versionOk);
+    expect(gate).toStrictEqual({ config, active: [], started: true, headless: false, versionOk });
+    expect(Object.keys(gate).sort()).toStrictEqual([
+      "active",
+      "config",
+      "headless",
+      "started",
+      "versionOk",
+    ]);
+  });
+
   it("sets only headless after a rejected load", () => {
     expect(start(undefined, undefined, true)).toStrictEqual({
       active: [],
       started: false,
       headless: true,
+    });
+  });
+
+  it("sets headless and versionOk after a rejected load", () => {
+    expect(start(undefined, undefined, true, false)).toStrictEqual({
+      active: [],
+      started: false,
+      headless: true,
+      versionOk: false,
     });
   });
 
@@ -58,6 +80,20 @@ describe("start: a hot reload", () => {
     const before = fullGate({ headless: true });
     expect(start(before, undefined, false)).toStrictEqual({ ...before, headless: false });
   });
+
+  it("updates versionOk when given and keeps the rest", () => {
+    const before = fullGate({ versionOk: false });
+    expect(start(before, okResult(), true, true)).toStrictEqual({
+      ...before,
+      headless: true,
+      versionOk: true,
+    });
+  });
+
+  it("keeps versionOk when the start gives none", () => {
+    const before = fullGate({ versionOk: true });
+    expect(start(before, undefined, true)).toStrictEqual({ ...before, headless: true });
+  });
 });
 
 describe("reset", () => {
@@ -74,6 +110,24 @@ describe("reset", () => {
       logFailing: false,
       headless: false,
     });
+  });
+
+  it.each([true, false])("keeps versionOk %s", (versionOk) => {
+    const gate = reset(fullGate({ logFailing: true, headless: true, versionOk }));
+    expect(gate).toStrictEqual({
+      active: [],
+      started: true,
+      logFailing: true,
+      headless: true,
+      versionOk,
+    });
+    expect(Object.keys(gate).sort()).toStrictEqual([
+      "active",
+      "headless",
+      "logFailing",
+      "started",
+      "versionOk",
+    ]);
   });
 
   it("starts a fresh state from undefined", () => {

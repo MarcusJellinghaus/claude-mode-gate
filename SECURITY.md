@@ -8,6 +8,12 @@ See the "Security model" section of [docs/design.md](docs/design.md) for known r
 
 Only the latest release receives security fixes.
 
+## Supported Claude Code versions
+
+mode-gate supports Claude Code 2.1.326 and newer, as declared in `plugin.json`. Below that floor the mod may not run, and then nothing is gated. Where it runs, it checks `$.session.version()` at session start, records the result and warns in the transcript when the version is below the floor or unknown.
+
+The check does not defend against other plugins: another plugin can answer `$.session.version()` or rewrite a `ui.log` line.
+
 ## Reporting a vulnerability
 
 Report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. Please do not open a public issue for a vulnerability.

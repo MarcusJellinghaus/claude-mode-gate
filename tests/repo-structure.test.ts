@@ -78,11 +78,14 @@ describe("CI workflow", () => {
 });
 
 describe("repo structure", () => {
-  it("keeps policy.ts free of the `$` runtime and of imports", () => {
-    const source = read("plugin/hooks/policy.ts");
-    expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
-    expect(source).not.toMatch(/^\s*import\s/m);
-  });
+  it.each(["plugin/hooks/policy.ts", "plugin/hooks/engine-version.ts"])(
+    "keeps %s free of the `$` runtime and of imports",
+    (path) => {
+      const source = read(path);
+      expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
+      expect(source).not.toMatch(/^\s*import\s/m);
+    },
+  );
 
   it("names exactly one hooks module, and the file exists", () => {
     const hooks = JSON.parse(read("plugin/hooks/hooks.json")) as { modules?: string[] };

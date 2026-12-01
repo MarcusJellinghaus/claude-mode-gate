@@ -2,12 +2,21 @@ import { describe, expect, it } from "vitest";
 import { findManifestProblems, findSourceProblems } from "../scripts/check-manifests.mjs";
 
 const valid = () => ({
-  plugin: { name: "gate", version: "1.0.0", description: "A gate." } as Record<string, unknown>,
+  plugin: {
+    name: "gate",
+    version: "1.0.0",
+    description: "A gate.",
+    engines: { "claude-code": ">=2.1.326" },
+  } as Record<string, unknown>,
   market: { plugins: [{ name: "gate" }] } as Record<string, unknown>,
   hooks: { modules: ["./register.ts"] } as unknown,
-  pkg: { version: "1.0.0" } as Record<string, unknown>,
+  pkg: {
+    version: "1.0.0",
+    devDependencies: { "@anthropic-ai/claude-code": "2.1.332" },
+  } as Record<string, unknown>,
 });
 const always = () => true;
+const malformed = 'plugin.json: "engines" must set "claude-code" to ">=<major>.<minor>.<patch>"';
 
 describe("findManifestProblems", () => {
   it("passes valid manifests", () => {
@@ -81,6 +90,59 @@ describe("findManifestProblems", () => {
     const problems = findManifestProblems({ ...valid(), plugin: undefined }, always);
     expect(problems).toContain('plugin.json: missing "name"');
     expect(problems).toContain("marketplace.json: must list the plugin named in plugin.json");
+  });
+
+  it.each([
+    ["engines missing", undefined],
+    ['"claude-code" missing', {}],
+    ["no patch", { "claude-code": ">=2.1" }],
+    ["an upper bound", { "claude-code": ">=2.1.326 <3.0.0" }],
+    ["an alternative", { "claude-code": ">=2.1.326 || >=3.0.0" }],
+    ["an exact version", { "claude-code": "2.1.326" }],
+  ])("reports engines with %s", (_name, engines) => {
+    const manifests = valid();
+    manifests.plugin["engines"] = engines;
+    expect(findManifestProblems(manifests, always)).toEqual([malformed]);
+  });
+
+  it("reports a floor below the first version that honours engines", () => {
+    const manifests = valid();
+    manifests.plugin["engines"] = { "claude-code": ">=2.1.322" };
+    expect(findManifestProblems(manifests, always)).toEqual([
+      'plugin.json: Claude Code floor 2.1.322 is below 2.1.323, the first version that honours "engines"',
+    ]);
+  });
+
+  it("passes a floor at the first version that honours engines", () => {
+    const manifests = valid();
+    manifests.plugin["engines"] = { "claude-code": ">=2.1.323" };
+    expect(findManifestProblems(manifests, always)).toEqual([]);
+  });
+
+  it("reports a floor above the pin", () => {
+    const manifests = valid();
+    manifests.plugin["engines"] = { "claude-code": ">=2.1.333" };
+    expect(findManifestProblems(manifests, always)).toEqual([
+      "plugin.json: Claude Code floor 2.1.333 is above the version pinned in package.json (2.1.332)",
+    ]);
+  });
+
+  it("passes a floor equal to the pin", () => {
+    const manifests = valid();
+    manifests.plugin["engines"] = { "claude-code": ">=2.1.332" };
+    expect(findManifestProblems(manifests, always)).toEqual([]);
+  });
+
+  it("reports a floor when package.json pins no Claude Code", () => {
+    const manifests = valid();
+    delete manifests.pkg["devDependencies"];
+    expect(findManifestProblems(manifests, always)).toEqual([
+      "plugin.json: Claude Code floor 2.1.326 is above the version pinned in package.json ((none))",
+    ]);
+  });
+
+  it("skips the pin comparison when package.json failed to load", () => {
+    expect(findManifestProblems({ ...valid(), pkg: undefined }, always)).toEqual([]);
   });
 });
 

@@ -7,12 +7,20 @@
 set -u
 clear
 
-# === Warn, never stop, when the binary started below differs from the pin ===
+# === Warn, never stop, when Claude Code is missing or below the floor in plugin.json ===
 CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
-CLAUDE_PIN="$(node -p "require('./package.json').devDependencies['@anthropic-ai/claude-code']" 2>/dev/null || true)"
 CLAUDE_HAVE="$("$CLAUDE_BIN" --version 2>/dev/null | awk '{print $1}' || true)"
-if [ "$CLAUDE_HAVE" != "$CLAUDE_PIN" ]; then
-    echo "WARNING: Claude Code ${CLAUDE_HAVE:-not found} differs from the version pinned in package.json ($CLAUDE_PIN). Fix: claude install $CLAUDE_PIN"
+CLAUDE_PAUSE=""
+if ! command -v node >/dev/null 2>&1; then
+    # Without node the floor comes from plugin.json's engines line.
+    CLAUDE_FLOOR="$(sed -n 's/.*"claude-code": *"\([^"]*\)".*/\1/p' plugin/.claude-plugin/plugin.json 2>/dev/null)"
+    echo "WARNING: Node.js not found, so the Claude Code version is not checked. mode-gate needs Claude Code ${CLAUDE_FLOOR:-the floor in plugin.json}. Fix: install Node.js and put it on PATH."
+    CLAUDE_PAUSE=1
+# Exit 0 means no pause; any other code pauses.
+elif ! node scripts/claude-version.mjs "$CLAUDE_HAVE"; then
+    CLAUDE_PAUSE=1
+fi
+if [ -n "$CLAUDE_PAUSE" ]; then
     # Claude Code clears the screen as it starts: hold the warning for a key or 5 s.
     echo "Press a key to continue (continuing in 5 s)."
     read -r -s -n 1 -t 5 || true

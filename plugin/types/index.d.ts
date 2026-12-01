@@ -68,6 +68,7 @@ export interface ModeGateState {
   seenIds?: string[];
   assignments?: Record<string, unknown>;
   pending?: Record<string, unknown>;
+  versionOk?: boolean;
 }
 
 declare module "claude-code" {
