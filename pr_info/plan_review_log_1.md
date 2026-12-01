@@ -34,3 +34,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-01
+
+**Findings**:
+
+pr_info/steps/step_8.md:116 — medium — Three kit rows depend on the harness's bottom `tool.run` answer `{ result: "bottom: ran" }`: the allowed Bash row here, the "No config file" row at :122, and the matcher reasoning. No probe row first checks that the kit raises `tool.run` after an allowed `tool.check`, or that it accepts a plain-string `result` for Bash. The engine checks a hook's answer against the tool's output schema (index.d.ts:18681), and probe row 2 covers only the deny path. Add a probe row for the run path, with the same `.blocked.txt` rule. If the exact result is not reliable, assert `tool.run Bash` in `h.log` instead.
+pr_info/steps/step_2.md:19 — medium — Step 2 exports `LoadedGate`, but nothing imports it until `register.ts` does in step 8, and the step 2 tests are not required to import it. knip reports unused exported types, so `npm run deadcode` (part of `npm run check`) can fail in steps 2–7. The knip fallback in step 4 covers only `gate.ts`. Export `LoadedGate` in step 8, or have `tests/commands-live.test.ts` import it.
+pr_info/steps/step_4.md:22 — low — If step 4 adds `plugin/hooks/gate.ts` to knip's `entry`, nothing removes it after step 8, when `register.ts` imports it. knip never reports unused exports of an entry file, so the dead-code gate stays off for a security-path module. Remove the entry in step 8.
+pr_info/steps/step_4.md:84 — low — The normaliser rows pass fresh object literals with `command`, `consent` or `requestMeta` to `callFromToolCall(e: ToolCallLike)`. `ToolCallLike` has no index signature, so strict `tsc` rejects them as excess properties and the step 4 tests fail `typecheck`. Give `ToolCallLike` a `readonly [key: string]: unknown` index signature, or state how the rows avoid the check.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_8.md:116 — Add a probe row for the run path, with the same `.blocked.txt` rule as probe row 2. It should check that the kit raises `tool.run` after an allowed `tool.check`, and that the kit accepts the bottom's plain-string `result` for Bash (the output schema is checked at index.d.ts:18681). In the allowed Bash row (:116), the 'No config file' row (:122) and the matcher reasoning, assert `tool.run Bash` in `h.log` rather than the exact `bottom: ran` result, unless the probe shows that the result is reliable.
+- pr_info/steps/step_2.md:19 — Stop `npm run deadcode` from failing on an unused `LoadedGate` export in steps 2–7. Either add the `export` only in step 8, when `register.ts` imports it, or have `tests/commands-live.test.ts` import `LoadedGate` from step 2 onwards.
+- pr_info/steps/step_4.md:22 — If step 4 adds `plugin/hooks/gate.ts` to knip's `entry`, add an instruction to step 8 that removes it once `register.ts` imports `gate.ts`. That way knip checks the module's exports again.
+- pr_info/steps/step_4.md:84 — Make the normaliser test rows pass strict `tsc`. Either give `ToolCallLike` a `readonly [key: string]: unknown` index signature, or state that the rows assign their inputs to typed variables first, so that the excess-property check doesn't reject `command`, `consent` or `requestMeta`.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
