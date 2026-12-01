@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `examples/config.json` with the `issues` profile — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: write `tests/example-config.test.ts` (seen failing on the missing file), add `examples/config.json`, and update `docs/design.md`, `docs/architecture/architecture.md` and `CHANGELOG.md`
-- [ ] Quality checks: `npm run format` and `npm run check` pass — fix all issues
-- [ ] Commit message prepared: `feat(examples): add the example config with the issues profile`
+- [x] Implementation: write `tests/example-config.test.ts` (seen failing on the missing file), add `examples/config.json`, and update `docs/design.md`, `docs/architecture/architecture.md` and `CHANGELOG.md`
+- [x] Quality checks: `npm run format` and `npm run check` pass — fix all issues
+- [x] Commit message prepared: `feat(examples): add the example config with the issues profile`
 
 ## Pull Request
 

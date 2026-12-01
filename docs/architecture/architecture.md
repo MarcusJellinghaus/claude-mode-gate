@@ -17,6 +17,7 @@ claude-mode-gate is a Claude Code mod: one hooks module that the engine loads fr
 | `plugin/.claude-plugin/`           | Plugin manifest; `types/` there is laid by Claude Code and never committed                                           |
 | `plugin/tests/`                    | Kit tests (`claude-code/testing`), run by the engine, never by vitest                                                |
 | `.claude-plugin/`                  | Marketplace manifest; its one plugin's source is `./plugin`                                                          |
+| `examples/`                        | `config.json`: an example user file (this repo's baseline, `issues`, a `git-write` override); not shipped            |
 | `scripts/`                         | Repo gates run by `npm run` (full gate, audit, manifests, fail-closed catch, action pins, docs, engine types)        |
 | `tests/`                           | vitest tests, one file per module                                                                                    |
 | `mode-gate.schema.json`            | The JSON Schema for editors                                                                                          |
