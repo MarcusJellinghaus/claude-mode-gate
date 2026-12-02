@@ -74,9 +74,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: Design, API notes, CLAUDE.md and SECURITY.md docs — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation: doc edits in `docs/design.md`, `docs/mods-api-notes.md`, `.claude/CLAUDE.md` (testing item 4) and `SECURITY.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `docs: describe the shared gate path, tool hooks and headless behaviour`
+- [x] Implementation: doc edits in `docs/design.md`, `docs/mods-api-notes.md`, `.claude/CLAUDE.md` (testing item 4) and `SECURITY.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `docs: describe the shared gate path, tool hooks and headless behaviour`
 
 ## Pull Request
 
