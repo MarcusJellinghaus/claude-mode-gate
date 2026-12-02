@@ -3,19 +3,25 @@
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
 import {
+  availableProfiles,
   checkReport,
+  dropAllows,
+  effectiveSet,
   failureText,
   gateOff,
   gateOn,
+  notSetUp,
   reset,
   start,
   statusText,
   withConfig,
 } from "./commands";
-import type { GateState, Outcome } from "./commands";
+import type { GateState, LoadedGate, Outcome } from "./commands";
 import { loadConfig } from "./config";
 import type { LoadDeps } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
+import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
+import type { GateDeps } from "./gate";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -122,6 +128,30 @@ async function transact(
   return message;
 }
 
+// Loads the config once per gate: a stored config wins; never per call.
+async function loadedGate($: EngineInterface): Promise<LoadedGate> {
+  const { value } = await $.state.get(GATE_REF);
+  if (value?.config !== undefined) return withConfig(value, value.config);
+  const config = await loadConfig(await loadDeps($));
+  let loaded = withConfig(value, config);
+  await transact($, (g) => {
+    loaded = withConfig(g, config);
+    return { gate: loaded, message: "" };
+  });
+  return loaded;
+}
+
+// Guards and redirect hints come with #7.
+function depsFor(gate: LoadedGate): GateDeps {
+  return {
+    effectiveSet: (call) => effectiveSet(gate, call.agentId),
+    dropAllows,
+    guards: [],
+    redirectHint: () => undefined,
+    availableProfiles: (call) => availableProfiles(gate, call.agentId),
+  };
+}
+
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
   on("session.start", async ($, e, next) => {
@@ -146,6 +176,40 @@ export const register: Register = (on) => {
     await transact($, (g) => ({ gate: reset(g), message: "" }));
     return next(e);
   }).catch(($, e, next) => next(e));
+
+  // Claude Code's deny is never overridden; a pass-through returns its own object.
+  on("tool.check", async ($, e, next) => {
+    const claude = await next(e);
+    if (claude.decision === "deny") return claude;
+    const g = await loadedGate($);
+    const d = gateDecision({
+      call: callFromToolCheck(e),
+      claude,
+      ceiling: e.ceiling,
+      setUp: !notSetUp(g.config),
+      versionOk: g.versionOk,
+      headless: e.approver === undefined,
+      deps: depsFor(g),
+    });
+    return d.source === "claude-code" ? claude : answerOf(d);
+  }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
+
+  // Never allows on its own: it refuses, or hands the call on to the permission check.
+  on("tool.call", { tool: "Bash" }, async ($, e, next) => {
+    const g = await loadedGate($);
+    const d = gateDecision({
+      call: callFromToolCall(e),
+      claude: { decision: "allow" },
+      setUp: !notSetUp(g.config),
+      versionOk: g.versionOk,
+      headless: false,
+      deps: depsFor(g),
+    });
+    return d.verdict === "deny" ? { deny: answerOf(d).reason } : next(e);
+  }).catch(($, e, next) => {
+    const action = catchAction("call", next.called, false);
+    return action === "next" ? next(e) : action;
+  });
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));

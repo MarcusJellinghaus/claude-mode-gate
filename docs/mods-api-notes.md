@@ -6,9 +6,8 @@ declaration file is the authority. Part of [design.md](design.md); the
 "Assumptions" table there cites the claim numbers below.
 
 The spike of 11 October 2026 (Draft 01) tested several of these claims at runtime.
-Where it differs, [design.md](design.md) "Assumptions" wins: claim 8 on re-entry
-(no re-entry was observed; `$.fs` calls raise no tool event) and the note on a
-module that fails to load (nothing is gated, verified).
+Where it differs, [design.md](design.md) "Assumptions" wins: the note on a module
+that fails to load (nothing is gated, verified).
 
 The path of the types file below is regenerated per process and is not stable.
 Do not hard-code it anywhere; load the `plugin-authoring` skill to get the
@@ -147,7 +146,7 @@ beside them (`e.command` for Bash)". `tool.check` nests them as `e.input`.
 
 Results: `tool.call` returns `ToolCallResult` = `{ deny: string }` | `{ result,
 context?, ref?, text?, isReadOnly? }` | `{ isError: true, ... }`; `tool.check`
-returns `{ decision: 'allow'|'ask'|'deny', reason?, rule?, hook?, ceiling? }`.
+returns `{ decision: 'allow'|'ask'|'deny', reason?, rule?, hook?, setting?, plugin?, ceiling? }`.
 `tool_use_id` and `agentId` on `tool.call` are reserved: "a rewrite of any is
 refused." `tool.check`'s input is pinned entirely: "a hook decides about this
 call, it does not change it".
@@ -174,13 +173,12 @@ next(e) : { deny: 'why' })`. At `tool.check`: `.catch(() => ({ decision: "deny" 
 A handler that itself throws leaves the hook skipped. One `.catch` per
 registration (a second throws).
 
-Re-entry: a `$` call a hook makes can raise the same event beneath the hook's own
-frame; the hook is not run again there, and its `.catch` is asked instead
-(`next.error.kind === 're-entry'`). A guard needs a handler that denies there too.
-That is the API author's advice. claude-mode-gate does not follow it: it passes a
-re-entrant event through with `next(e)`, because the nested event is its own `$`
-call and denying would block its own reads and writes (see design.md, "Failure";
-spike row 19 decides).
+A handler reads why the hook failed on `next.error` (`HookFailure`): `kind` is
+`throw` or `timeout`, with an optional `message` and the handler's `budget`. A
+`$` call a hook makes runs through every hook but the calling one (spike row 19),
+so claude-mode-gate has no branch for its own calls. `next(e)` inside a handler
+is replay-safe: it returns what the hook's last `next()` settled to without
+running anything again.
 
 Module that fails to load: the docs do not say "everything ungated"; they say a
 failed hook or module is reported, not silent. While the session hot-reloads the
@@ -372,18 +370,41 @@ type ToolCheckInput = {
     tool_use_id?: string;
     agentId?: string;
     ceiling?: ToolCheckDecision;
+    isCeilingUnread?: true;
+    op?: 'fs.read' | 'fs.list' | 'fs.stat' | 'fs.exists' | 'fs.write' | 'process.run' | 'process.spawn';
+    approver?: ToolCheckApprover;   // who answers asks; absent where nobody can be
+    isReadOnly?: true;
 };
+type ToolCheckApprover = 'host' | 'person';
 type ToolCheckResult = {
     decision: ToolCheckDecision;
     reason?: string;
     rule?: string;        // e.g. Bash(git push:*)
     hook?: string;        // classic hook event that decided, e.g. PreToolUse
+    setting?: string;     // the option whose own check asked
+    plugin?: string;      // the plugin whose hook made this ask; set by the engine
     ceiling?: ToolCheckDecision;
 };
 ```
 
+`approver` is `host` where a host's permission callback answers asks and `person`
+where a person can be asked; it is absent where nobody can be. It is per call:
+`$.tool.check` queries and MCP calls that go straight to their server have none.
+claude-mode-gate reads its absence as headless.
+
 `$.tool.check({ tool, input })` runs the same chain with nothing executed (no
 `agentId`). `tool.check` hook sample: `on("tool.check", { tool: "Read" }, () => ({ decision: "allow" }))`.
+
+What the plugin test kit showed (`plugin/tests/tool-hooks.test.ts`, probe rows 2
+and 3, Claude Code 2.1.332):
+
+- A `tool.check` refusal reached through `$.tool.call` resolves as an errored
+  result, `{ ref, result: "Error: …", text, isError: true }`, not `{ deny }`. The
+  hook's reason appears in both `result` and `text`.
+- A `tool.run` hook's `{ result: "bottom: ran" }` comes back from `$.tool.call`
+  unchanged.
+- `$.tool.call` never reaches the test's own `tool.call` hook, with or without a
+  matcher (build #3369).
 
 ### Hook plumbing (verbatim)
 
@@ -392,7 +413,7 @@ export type Register = (on: On, options: PluginOptions) => unknown;
 export type Registration<F> = { readonly catch: (handler: CatchHandler<F>) => void };
 // Next<N>: (e) => Promise<result>; also next.to(e, tier), next.signal, next.is(pattern, e),
 //   next.event, next.origin, next.trace, next.budget { ms, remainingMs }
-//   in a .catch handler: next.called, next.error.kind ('re-entry'), next.error.cause ('lent')
+//   in a .catch handler: next.called, next.error (HookFailure: kind 'throw' | 'timeout', message?, budget)
 export type HookBudget = { readonly ms: 10_000; readonly catchMs: 1_000; ... };
 ```
 
@@ -429,9 +450,9 @@ $.ui       { log(text, { to }), toast, status, ... }
   `--plugin-dir` mod is needed.
 - `claude plugin validate <dir>` reads the manifest and module source and lists the
   env names, `$.state` keys and gating hooks the module spells.
-- A guard that calls `$.fs`/`$.process` inside a hook can see those calls raise
-  events that other hooks (and, via re-entry, itself) see; give it a `.catch`
-  that handles `next.error.kind === 're-entry'`.
+- A `$` call a hook makes runs through every hook but the calling one: `$.fs`
+  calls raise no tool event, and a nested `$.tool.check` skips the calling hook
+  (spike row 19).
 - Not found anywhere in the shipped docs: a documented way to append to a file,
   a per-mod config path, npm package imports, and a statement of what is gated
   when a module fails to load.

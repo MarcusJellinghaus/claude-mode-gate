@@ -1,5 +1,5 @@
 import type { Issue, LoadResult } from "./config";
-import type { Profile } from "./policy";
+import type { Profile, RuleSet } from "./policy";
 
 // Pure: no `$`, no I/O. The shape of `$.state` key `gate`, plain JSON, written only through `update`.
 export interface GateState {
@@ -15,11 +15,12 @@ export interface GateState {
   versionOk?: boolean;
 }
 
-type LoadedGate = GateState & { config: LoadResult };
+export type LoadedGate = GateState & { config: LoadResult };
 
 const initial = (): GateState => ({ active: [], started: false });
 
 // One function for every session.start path: a full start, a hot reload and a rejected load.
+// Only the first start switches the start profiles on, so a hot reload keeps what /gate-off left.
 // A hot reload keeps the session's state and its config; headless and versionOk follow the new start.
 // versionOk is written only when given: the session.start .catch omits it.
 export function start(
@@ -31,7 +32,14 @@ export function start(
   const base = gate ?? initial();
   const checked = versionOk === undefined ? {} : { versionOk };
   if (base.started || config === undefined) return { ...base, headless, ...checked };
-  return { ...base, config, active: [], started: true, headless, ...checked };
+  return {
+    ...base,
+    config,
+    active: [...config.startProfiles],
+    started: true,
+    headless,
+    ...checked,
+  };
 }
 
 // Built from a whitelist, so a key added to GateState is dropped on reset unless kept here.
@@ -89,6 +97,29 @@ function refusal(command: string, kind: string, headless: boolean | undefined): 
 function findProfile(profiles: Record<string, Profile>, name: string): Profile | undefined {
   // eslint-disable-next-line security/detect-object-injection -- guarded by Object.hasOwn
   return Object.hasOwn(profiles, name) ? profiles[name] : undefined;
+}
+
+// A failed load has a baseline but no profiles.
+function loaded(result: LoadResult): { baseline: RuleSet; profiles: Record<string, Profile> } {
+  return result.ok ? result.config : { baseline: result.baseline, profiles: {} };
+}
+
+// The mod's allow rules removed; deny and ask lists kept.
+export function dropAllows<T extends RuleSet>(sets: readonly T[]): T[] {
+  return sets.map((set) => ({ ...set, allow: [] }));
+}
+
+// A subagent gets no allow rules from profiles until #8 records which it may use.
+export function effectiveSet(gate: LoadedGate, agentId: string | undefined): RuleSet[] {
+  const { baseline, profiles } = loaded(gate.config);
+  const active = gate.active.flatMap((name) => findProfile(profiles, name) ?? []);
+  return [baseline, ...(agentId === undefined ? active : dropAllows(active))];
+}
+
+export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
+  if (agentId !== undefined) return [];
+  const { profiles } = loaded(gate.config);
+  return Object.values(profiles).filter((p) => !gate.active.includes(p.name));
 }
 
 function line(label: string, names: readonly string[]): string | undefined {

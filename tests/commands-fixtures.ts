@@ -45,6 +45,7 @@ export function okResult(
     baseline?: RuleSet;
     warnings?: Issues;
     configPath?: string;
+    startProfiles?: string[];
   } = {},
 ): LoadResult {
   const {
@@ -53,6 +54,7 @@ export function okResult(
     baseline = defaultBaseline,
     warnings = [],
     configPath = CONFIG_PATH,
+    startProfiles = [],
   } = options;
   return {
     ok: true,
@@ -60,7 +62,7 @@ export function okResult(
     config: { baseline, profiles, proposals },
     configPath,
     logDir: LOG_DIR,
-    startProfiles: [],
+    startProfiles,
     warnings,
   };
 }

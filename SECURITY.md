@@ -10,7 +10,7 @@ Only the latest release receives security fixes.
 
 ## Supported Claude Code versions
 
-mode-gate supports Claude Code 2.1.326 and newer, as declared in `plugin.json`. Below that floor the mod may not run, and then nothing is gated. Where it runs, it checks `$.session.version()` at session start, records the result and warns in the transcript when the version is below the floor or unknown.
+mode-gate supports Claude Code 2.1.326 and newer, as declared in `plugin.json`. Below that floor the mod may not run, and then nothing is gated. Where it runs, it checks `$.session.version()` at session start, records the result and warns in the transcript when the version is below the floor or unknown. While the check has not passed, the mod's allow rules are off. Claude Code's own verdict and the mod's denies and asks still apply.
 
 The check does not defend against other plugins: another plugin can answer `$.session.version()` or rewrite a `ui.log` line.
 
