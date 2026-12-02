@@ -15,7 +15,7 @@ export interface GateState {
   versionOk?: boolean;
 }
 
-type LoadedGate = GateState & { config: LoadResult };
+export type LoadedGate = GateState & { config: LoadResult };
 
 const initial = (): GateState => ({ active: [], started: false });
 

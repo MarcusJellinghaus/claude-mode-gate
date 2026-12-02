@@ -1,7 +1,9 @@
 import type {
   CommandRunInput,
   CommandSpec,
+  EventOf,
   On,
+  ResultOf,
   SessionEndInput,
   SessionStartInput,
   Settings,
@@ -39,7 +41,15 @@ export interface HarnessOptions {
   version?: { version: string; base?: string } | "unanswered";
   // Answers $.session.version() with this value instead of `version`, as another plugin could.
   versionAnswer?: null | number | string;
+  // Claude Code's own verdict beneath the mod; default allow.
+  check?: (e: EventOf["tool.check"]) => ResultOf["tool.check"];
+  // The tool's run, behind the permission check; its log line shows the call got through.
+  run?: (e: EventOf["tool.run"]) => ResultOf["tool.run"];
 }
+
+// No bottom tool.call: in the kit, $.tool.call never reaches the test's own tool.call hook.
+const allowAll = (): ResultOf["tool.check"] => ({ decision: "allow" });
+const ran = (): ResultOf["tool.run"] => ({ result: "bottom: ran" });
 
 export interface Harness {
   envNames: string[];
@@ -125,6 +135,15 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     h.uiLogs.push(e.text);
     wake();
     return { value: undefined };
+  });
+  const { check = allowAll, run: runTool = ran } = options;
+  on("tool.check", (_$, e) => {
+    h.log.push(`tool.check ${e.tool}`);
+    return check(e);
+  });
+  on("tool.run", (_$, e) => {
+    h.log.push(`tool.run ${e.tool}`);
+    return runTool(e);
   });
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
   on("session.end", (_$, e) => ({ sessionId: e.sessionId }));

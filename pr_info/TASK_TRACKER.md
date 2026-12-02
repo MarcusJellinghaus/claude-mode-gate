@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Tool hooks in `register.ts`, harness and kit tests — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: harness bottom `tool.check` and `tool.run` answers, `plugin/tests/tool-hooks.test.ts` (probe rows first), `loadedGate`, `depsFor` and the `tool.check` and `tool.call` registrations in `plugin/hooks/register.ts`, export `LoadedGate`, revert any `knip.json` entry from step 4; update `README.md` and `CHANGELOG.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): gate tool.check and Bash tool.call through the shared path`
+- [x] Implementation: harness bottom `tool.check` and `tool.run` answers, `plugin/tests/tool-hooks.test.ts` (probe rows first), `loadedGate`, `depsFor` and the `tool.check` and `tool.call` registrations in `plugin/hooks/register.ts`, export `LoadedGate`, revert any `knip.json` entry from step 4; update `README.md` and `CHANGELOG.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): gate tool.check and Bash tool.call through the shared path`
 - [ ] Push and confirm the four floor jobs pass (`check_branch_status`)
 
 ### Step 9: Design, API notes, CLAUDE.md and SECURITY.md docs — [step_9.md](./steps/step_9.md)

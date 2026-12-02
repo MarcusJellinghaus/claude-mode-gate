@@ -2,7 +2,7 @@
 
 A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-**Status:** in development. The config loader and the commands below work; the permission gate itself is not wired yet, so switching a profile changes no tool decision. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+**Status:** in development. The config loader, the commands below and the permission gate work; the guards and the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
 Requires Claude Code 2.1.326 or newer.
 
@@ -12,6 +12,16 @@ Requires Claude Code 2.1.326 or newer.
 - `/gate-off <profile>... | all` switches profiles off, from the prompt only.
 - `/gate-status` shows the baseline, the active profiles and the config state.
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
+
+## What the gate does with each call
+
+- Bash asks unless an active rule allows the call. Deny and ask rules win over allow rules, and the mod never overrides a deny from Claude Code.
+- Where nobody can answer an ask (a headless run), the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there.
+- A subagent's Bash call needs an allow rule from the baseline; the active profiles give a subagent their deny and ask rules only.
+- Until the Claude Code version check at session start passes, the mod's allow rules are off. Its deny and ask rules still apply.
+- An organisation ceiling of `deny` denies the call, also when the mod is not set up.
+- Without a user config (not set up) the mod adds no rules, and Claude Code decides.
+- When the gate itself fails, it denies the call, or asks where someone can answer.
 
 ## Starting profiles
 
