@@ -4,7 +4,7 @@ See `pr_info/steps/summary.md` and issue #14, section "Gates and docs" (the `doc
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, this file (`pr_info/steps/step_9.md`) and the "Gates and docs" section of issue #14 (`github_issue_view(14, body_file=".scratch/issue_14_body.md")`, then `read_file`; delete the scratch file afterwards). Make only the doc edits listed, in short, complete sentences, describing the code as it now is. Run `npm run format`, then `npm run check`, then commit with `git_commit` (explicit `paths`), message `docs: describe the shared gate path, tool hooks and headless behaviour`.
+> Read `pr_info/steps/summary.md`, this file (`pr_info/steps/step_9.md`) and the "Gates and docs" section of issue #14 (`github_issue_view(14, body_file=".scratch/issue_14_body.md")`, then `read_file`; delete the scratch file afterwards). Make only the doc edits listed, in short, complete sentences, describing the code as it now is. Run `npm run format`, then `npm run check`, then write the commit message `docs: describe the shared gate path, tool hooks and headless behaviour` to `pr_info/.commit_message.txt`. Do not commit: the workflow commits.
 
 ## WHERE
 
@@ -58,6 +58,10 @@ See `pr_info/steps/summary.md` and issue #14, section "Gates and docs" (the `doc
 - Record `approver` on `ToolCheckInput`, and `setting` and `plugin` on `ToolCheckResult`; update the "Tool events (verbatim)" block.
 - Remove the re-entry text in the intro, in claim 8, in "Hook plumbing" (`next.error.kind ('re-entry')`) and in "Behaviour notes".
 - Remove the `next.error.cause` mention in "Hook plumbing": it is not in `HookFailure`.
+- Record what the kit tests of step 8 showed (`plugin/tests/tool-hooks.test.ts`, probe rows 2 and 3):
+  - A `tool.check` refusal reached through `$.tool.call` resolves as an errored result, `{ ref, result: "Error: …", text, isError: true }`, not `{ deny }`. The hook's reason appears in both `result` and `text`.
+  - A `tool.run` hook's `{ result: "bottom: ran" }` comes back from `$.tool.call` unchanged.
+  - `$.tool.call` never reaches the test's own `tool.call` hook (build #3369).
 
 ### `.claude/CLAUDE.md`
 
