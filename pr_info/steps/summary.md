@@ -47,7 +47,7 @@ return   d.source === "claude-code" ? d : withReason(d, note)   // "mode-gate: <
   - It exports `run(source)`, which fails on zero registrations.
 - **`plugin/tests/harness.ts`:**
   - A bottom answer for `tool.check` (default `{ decision: "allow" }`).
-  - A bottom `tool.call` hook that only logs and returns `next(e)`. `tool.call` runs ahead of the permission check, so this keeps `tool.check` raised.
+  - No bottom `tool.call` hook: in the kit, `$.tool.call` never reaches the test's own `tool.call` hook (build #3369, see step 8).
   - A bottom answer for `tool.run` (default `{ result: "bottom: ran" }`, a marker that shows the call got through the permission check).
   - `classic.*` answers are added only if the first kit probe needs them.
 

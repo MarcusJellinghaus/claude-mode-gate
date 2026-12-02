@@ -36,12 +36,14 @@ Harness, new `HarnessOptions` fields and log lines:
 ```ts
 check?: (e: ToolCheckInput) => ToolCheckResult;   // bottom tool.check; default () => ({ decision: "allow" })
 run?: (e: ToolCallInput) => ToolCallResult;       // bottom tool.run; default () => ({ result: "bottom: ran" })
-// the bottom tool.call hook answers nothing itself: it pushes `tool.call <tool>` and returns next(e)
 // tool.check and tool.run push `tool.check <tool>` / `tool.run <tool>` to h.log
+// no bottom tool.call hook and no `tool.call <tool>` log line (see below)
 // add classic.PreToolUse / classic.PermissionRequest answers only if the probe rows need them
 ```
 
-Why the bottom `tool.call` calls `next(e)`: the engine types put `tool.call` ahead of the permission check (`index.d.ts:4034`, `:19108`), and `classic.PreToolUse` runs beneath every plugin's `tool.call` hook and above the test's own (`:22098`). A bottom `tool.call` that answered by itself would skip the permission check, so `tool.check` would never be raised. The tool's "execution" is answered at `tool.run`, behind the permission check, so `tool.run <tool>` in `h.log` shows that the call got through. Probe row 2 confirms this order for a refused call, and probe row 3 for an allowed one. Rows assert `tool.run <tool>` in `h.log`, not the exact `bottom: ran` result, unless probe row 3 shows the result comes back unchanged.
+Why there is no bottom `tool.call` hook: the engine types put `tool.call` ahead of the permission check (`index.d.ts:4034`, `:19108`), and `classic.PreToolUse` runs beneath every plugin's `tool.call` hook and above the test's own (`:22098`). Build #3369 showed that in the kit (2.1.332) `$.tool.call` never reaches the test's own `tool.call` hook, with or without a matcher: `classic.PreToolUse` is raised and its `next` resolves `{}`. So `h.log` can never hold `tool.call <tool>`; no row asserts it. That the mod's own `tool.call` runs is shown by its results instead: a subagent Bash call comes back as the mod's `{ deny }` with no `tool.check Bash` in `h.log`. The tool's "execution" is answered at `tool.run`, behind the permission check, so `tool.run <tool>` in `h.log` shows that the call got through. Rows assert `tool.run <tool>` in `h.log`, not the exact `bottom: ran` result, unless probe row 3 shows the result comes back unchanged.
+
+How the kit reports a refusal: a mod `tool.call` deny resolves as `{ deny }`. A `tool.check` refusal reached through `$.tool.call` resolves as the kit's own shape, `{ ref, result: "Error: …", text: "Permission to use Bash den…" }`, not `{ deny }`. Probe row 2 records where the mod's reason text appears in it.
 
 ## HOW
 
@@ -93,15 +95,14 @@ tool.call:  g = await loadedGate($); d = gateDecision(...stand-in allow, headles
 **Probe rows first.** If any of them does not hold, write one line to `pr_info/.blocked.txt` naming the row and what the kit did, and stop.
 
 1. `ceiling`, `approver` and `agentId` set on `$.tool.check` reach the mod's hook. For example, with an allow rule for `Read`, `ceiling: "deny"` gives the ceiling deny text; with `agentId: "a1"` and Bash with no allow rule, the result is a `subagent-bash` deny; without `approver`, a mod ask becomes a deny.
-2. Order and headless. Call `$.tool.call({ tool: "Bash", command: "ls" })` with no rule for `ls`, in the main session and with no `agentId`. The mod's `tool.call` gets a `bash-downgrade` ask and returns `next(e)`. The permission check must then raise `tool.check` without `approver`, and the mod's `tool.check` must turn its ask into the headless deny. Expect all of these:
-   - `h.log` has `tool.call Bash`, then `tool.check Bash`, in that order, and no `tool.run Bash`;
-   - the call is refused with the headless reason text (`mode-gate: no active rule allows this Bash command. …`);
-   - the result is not `bottom: ran`.
+2. Headless refusal. Call `$.tool.call({ tool: "Bash", command: "ls" })` with no rule for `ls`, in the main session and with no `agentId`. The mod's `tool.call` gets a `bash-downgrade` ask and returns `next(e)`. The permission check must then raise `tool.check` without `approver`, and the mod's `tool.check` must turn its ask into the headless deny. Expect all of these:
+   - `h.log` has `tool.check Bash` and no `tool.run Bash` (there is no `tool.call Bash` line, see WHAT);
+   - the call is refused: the result is not a `{ deny }` (the mod's `tool.call` did not refuse it), not `bottom: ran`, and its `result` starts with `Error:`.
 
-   A result of `bottom: ran` means the call got through the permission check, so the mod's `tool.check` did not deny it. A `tool.call` ask that passes through is therefore never read as a harness answer. Also record how the kit handles `classic.PreToolUse` and the ask it sends to `classic.PermissionRequest`. If the bottom throws there, add harness answers for both events and run the row again. If the order or the headless deny still does not hold, mark the step blocked and name what the kit did.
+   Record where the headless reason text (`mode-gate: no active rule allows this Bash command. …`) appears in the refusal (`result` or `text`). If it appears, this row and later refusal rows reached through `$.tool.call` assert it there; if it appears in neither, they assert only the refusal above, and the headless text stays covered by the `$.tool.check` rows. If `tool.check` is not raised, `tool.run Bash` is in `h.log`, or the call is not refused, mark the step blocked and name what the kit did.
 
 3. Run path. Add an allow rule `Bash(ls)` to the baseline and call `$.tool.call({ tool: "Bash", command: "ls" })` in the main session. The mod's `tool.call` returns `next(e)`, and the mod's `tool.check` allows the call by the rule. Expect:
-   - `h.log` has `tool.call Bash`, then `tool.check Bash`, then `tool.run Bash`, in that order;
+   - `h.log` has `tool.check Bash`, then `tool.run Bash`, in that order;
    - `$.tool.call` resolves without throwing and is not a `{ deny }`.
 
    Also record whether the result equals `{ result: "bottom: ran" }`. The engine checks a hook's answer against the tool's output schema (`index.d.ts:18681`), so the kit may reject or wrap a plain-string `result` for Bash. If the result is exactly `{ result: "bottom: ran" }`, later rows may assert it; otherwise they assert only `tool.run Bash` in `h.log`. If `tool.run` is not raised, or `$.tool.call` throws or comes back as a `{ deny }`, mark the step blocked and name what the kit did.
