@@ -141,7 +141,7 @@ async function loadedGate($: EngineInterface): Promise<LoadedGate> {
   return loaded;
 }
 
-// Guards and redirect hints come with #7 and #9.
+// Guards and redirect hints come with #7.
 function depsFor(gate: LoadedGate): GateDeps {
   return {
     effectiveSet: (call) => effectiveSet(gate, call.agentId),

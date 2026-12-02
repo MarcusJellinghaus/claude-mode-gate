@@ -122,7 +122,7 @@ function core(input: DecideInput, chain: ChainEntry[] | undefined): Decision {
 const PROTECTED_ASK = "Claude Code ask from a setting, hook or plugin";
 const METACHARACTER = "command contains a Bash metacharacter";
 
-function commandOf(input: unknown): string | undefined {
+export function commandOf(input: unknown): string | undefined {
   if (typeof input !== "object" || input === null || !("command" in input)) return undefined;
   const { command } = input;
   return typeof command === "string" ? command : undefined;
@@ -187,7 +187,7 @@ function toolNameOf(call: Call): string | undefined {
   return typeof call.toolName === "string" && call.toolName !== "" ? call.toolName : undefined;
 }
 
-function isVerdict(value: unknown): value is Verdict {
+export function isVerdict(value: unknown): value is Verdict {
   return value === "allow" || value === "ask" || value === "deny";
 }
 

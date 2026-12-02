@@ -1,5 +1,5 @@
 // The shared decision path for the tool hooks. Pure: no `$`, no state, no I/O.
-import { decide, fromClaude } from "./policy";
+import { commandOf, decide, fromClaude, isVerdict } from "./policy";
 import type {
   Call,
   ClaudeVerdict,
@@ -226,16 +226,6 @@ function withReason(d: Decision, text: string, note: string | undefined): Decisi
   return { ...d, message: PREFIX + [text, note].filter(Boolean).join(". ") };
 }
 
-function commandOf(input: unknown): string | undefined {
-  if (typeof input !== "object" || input === null || !("command" in input)) return undefined;
-  const { command } = input;
-  return typeof command === "string" ? command : undefined;
-}
-
-function isVerdict(value: unknown): value is Verdict {
-  return value === "allow" || value === "ask" || value === "deny";
-}
-
 function claudeVerdictOr(claude: ClaudeVerdict, fallback: Verdict): Verdict {
   return isVerdict(claude.decision) ? claude.decision : fallback;
 }
@@ -244,7 +234,7 @@ function claudeVerdictOr(claude: ClaudeVerdict, fallback: Verdict): Verdict {
 export function effectiveCeiling(question: unknown, claude: unknown): Verdict | undefined {
   const raw = question !== undefined ? question : claude;
   if (raw === undefined) return undefined;
-  return raw === "allow" || raw === "ask" || raw === "deny" ? raw : "deny";
+  return isVerdict(raw) ? raw : "deny";
 }
 
 // The mod's answer never carries `rule`: the engine would attribute the verdict to a setting.
