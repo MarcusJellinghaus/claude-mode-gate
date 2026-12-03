@@ -29,7 +29,7 @@ export function hitOf(call: Call, ctx: GuardContext = CTX): PathHit | undefined 
   const targets = guardTargets(call);
   if (targets === undefined) return undefined;
   const pathTargets = targets.paths.map((path) => ({ path, resolved: [] }));
-  return checkPaths({ targets: pathTargets, ctx, setUp: true });
+  return checkPaths({ targets: pathTargets, asks: targets.asks, ctx, setUp: true });
 }
 
 /** The guard result for an Edit of one path. */

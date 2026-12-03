@@ -205,9 +205,12 @@ describe("checkPaths: deny", () => {
     expect(resultOf("package.json", ctx)).toBeUndefined();
   });
 
-  it("skips a spelling it cannot verify and still checks the other fields", () => {
+  it("ranks a spelling it cannot verify above an ask on the other field", () => {
     const call = ws("move_file", { source_path: "~bob/.bashrc", destination_path: "package.json" });
-    expect(hitOf(call)).toStrictEqual({ result: PACKAGE, path: "package.json" });
+    expect(hitOf(call)).toStrictEqual({
+      result: ask("cannot verify ~bob/.bashrc: a ~name path"),
+      path: "~bob/.bashrc",
+    });
   });
 
   it("works without a config file and still protects the rest", () => {

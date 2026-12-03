@@ -1,4 +1,4 @@
-import { candidatesOf, normalisePath } from "./paths";
+import { candidatesOf, isRooted, joinPath, normalisePath } from "./paths";
 import type { NormalPath, Resolved, Unverifiable } from "./paths";
 import type { Call, GuardResult } from "./policy";
 
@@ -269,25 +269,95 @@ function hitsOf(form: NormalPath, bases: readonly BaseDir[]): GuardResult[] {
   return form.segments.at(-1) === ".npmrc" ? [...all, NPMRC] : all;
 }
 
-const rankOf = (result: GuardResult): number => (result.kind === "deny" ? 3 : 1);
+// deny = 3, cannot verify = 2, ordinary ask = 1.
+interface Ranked {
+  rank: number;
+  hit: PathHit;
+}
 
-/** Checks the path fields of one covered call; returns the strongest hit, or nothing. */
+const ranked = (result: GuardResult, path: string): Ranked => ({
+  rank: result.kind === "deny" ? 3 : 1,
+  hit: { result, path },
+});
+
+const cannotVerify = (path: string, reason: string): Ranked => ({
+  rank: 2,
+  hit: { result: { kind: "ask", message: `cannot verify ${path}: ${reason}` }, path },
+});
+
+const NO_HOME = "no home folder to check a path outside the project";
+const SHORT_NAME = "a short 8.3 name it cannot resolve";
+
+const isInside = (form: NormalPath, dir: NormalPath): boolean =>
+  form.root === dir.root && startsWith(form.segments, dir.segments);
+
+// Only the root-joined spelling counts: other project folders must not make a path escape.
+function escapesRoot(path: string, root: string | undefined, drive: string | undefined): boolean {
+  if (root === undefined) return true;
+  const rootForm = normalisePath(root, drive);
+  const form = normalisePath(isRooted(path) ? path : joinPath(root, path), drive);
+  return !isNormal(rootForm) || !isNormal(form) || !isInside(form, rootForm);
+}
+
+interface Scope {
+  ctx: GuardContext;
+  home: string | undefined;
+  drive: string | undefined;
+  bases: readonly BaseDir[];
+}
+
+function rankTarget({ path, resolved }: PathTarget, scope: Scope): Ranked[] {
+  const { ctx, home, drive, bases } = scope;
+  const hasReal = resolved.some((r) => "realPath" in r);
+  const spelled = candidatesOf(path, ctx.projectDirs, home);
+  const forms = [
+    ...("unverifiable" in spelled ? [spelled] : spelled.map((c) => normalisePath(c, drive))),
+    ...resolved.map((r) => ("realPath" in r ? normalisePath(r.realPath, drive) : r)),
+  ];
+  const results = forms.flatMap((form): Ranked[] => {
+    if (!isNormal(form)) return [cannotVerify(path, form.unverifiable)];
+    const hits = hitsOf(form, bases).map((result) => ranked(result, path));
+    return form.shortName && !hasReal ? [...hits, cannotVerify(path, SHORT_NAME)] : hits;
+  });
+  if (home === undefined && escapesRoot(path, ctx.projectDirs[0], drive)) {
+    results.push(cannotVerify(path, NO_HOME));
+  }
+  return results;
+}
+
+// A home that is missing or not rooted cannot anchor `~` or the home entries.
+function usableHome(homeDir: string | undefined): string | undefined {
+  return homeDir !== undefined && isRooted(homeDir.trim()) ? homeDir : undefined;
+}
+
+/** Checks the path fields of one covered call; returns the strongest hit over all fields, or nothing. */
 export function checkPaths(input: {
   targets: readonly PathTarget[];
+  /** The ordinary asks for fields that are missing or not strings. */
+  asks: readonly PathHit[];
   ctx: GuardContext;
   setUp: boolean;
 }): PathHit | undefined {
   const { ctx } = input;
   const drive = driveOf(ctx.projectDirs[0]);
-  const bases = baseDirsOf(ctx, drive);
-  let best: PathHit | undefined;
-  for (const { path } of input.targets) {
-    const candidates = candidatesOf(path, ctx.projectDirs, ctx.homeDirs[0]);
-    if ("unverifiable" in candidates) continue;
-    const forms = candidates.map((c) => normalisePath(c, drive)).filter(isNormal);
-    for (const result of forms.flatMap((form) => hitsOf(form, bases))) {
-      if (best === undefined || rankOf(result) > rankOf(best.result)) best = { result, path };
-    }
+  const scope: Scope = {
+    ctx,
+    home: usableHome(ctx.homeDirs[0]),
+    drive,
+    bases: baseDirsOf(ctx, drive),
+  };
+  const all = [
+    ...input.targets.flatMap((target) => rankTarget(target, scope)),
+    ...input.asks.map((hit): Ranked => ({ rank: 1, hit })),
+  ];
+  const best = all.reduce<Ranked | undefined>(
+    (b, r) => (b === undefined || r.rank > b.rank ? r : b),
+    undefined,
+  );
+  if (best === undefined) return undefined;
+  // Not set up, a path the guard cannot read is refused outright.
+  if (best.rank === 2 && !input.setUp) {
+    return { ...best.hit, result: { ...best.hit.result, kind: "deny" } };
   }
-  return best;
+  return best.hit;
 }
