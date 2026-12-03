@@ -98,3 +98,49 @@ export function normalisePath(path: string, drive: string | undefined): NormalPa
   const rooted = splitRoot(s, drive);
   return "unverifiable" in rooted ? rooted : foldSegments(rooted.root, rooted.rest);
 }
+
+/** The stat the walk calls; the wiring passes `p => $.fs.stat(p, { resolve: true })`. */
+export type StatFn = (path: string) => Promise<{ realPath?: string | undefined }>;
+
+/** Where a path lands, or why that cannot be told. */
+export type Resolved = { realPath: string } | Unverifiable;
+
+// A drive (with or without a separator), a UNC share, or a leading separator.
+const WALK_ROOT = /^(?:[a-z]:[\\/]?|[\\/]{2}[^\\/]+[\\/][^\\/]+[\\/]?|[\\/])/i;
+
+interface Split {
+  parent: string;
+  last: string;
+}
+
+// Drops the last segment; undefined at a root, where the walk ends.
+function splitLast(p: string): Split | undefined {
+  const rootLength = WALK_ROOT.exec(p)?.[0].length ?? 0;
+  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  if (p.length <= rootLength || i < 0) return undefined;
+  if (i < rootLength) return { parent: p.slice(0, rootLength), last: p.slice(rootLength) };
+  return { parent: p.slice(0, i), last: p.slice(i + 1) };
+}
+
+// The engine rejects a missing path with a message ending in this; there is no `code` field.
+const isEnoent = (e: unknown): boolean =>
+  (e instanceof Error ? e.message : String(e)).endsWith(" failed: ENOENT");
+
+/** Resolves a path, walking up to the nearest existing ancestor for a path not there yet. */
+export async function resolveField(path: string, stat: StatFn): Promise<Resolved> {
+  const rest: string[] = [];
+  let cur = path;
+  for (;;) {
+    try {
+      const { realPath } = await stat(cur);
+      if (realPath === undefined) return unverifiable("no realPath");
+      return { realPath: rest.reduce((base, seg) => joinPath(base, seg), realPath) };
+    } catch (e) {
+      if (!isEnoent(e)) return unverifiable("cannot look at it");
+    }
+    const split = splitLast(cur);
+    if (split === undefined) return unverifiable("no existing folder above it");
+    if (split.last !== "") rest.unshift(split.last);
+    cur = split.parent;
+  }
+}

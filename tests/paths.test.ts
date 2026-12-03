@@ -5,6 +5,8 @@ import {
   isRooted,
   joinPath,
   normalisePath,
+  resolveField,
+  type StatFn,
 } from "../plugin/hooks/paths";
 
 describe("isAbsolutePath", () => {
@@ -179,5 +181,88 @@ describe("normalisePath", () => {
     ["C:\\x...", "a trailing dot or space"],
   ])("%s is unverifiable: %s", (p, reason) => {
     expect(normalisePath(p, "c:")).toEqual({ unverifiable: reason });
+  });
+});
+
+describe("resolveField", () => {
+  const enoent = (p: string) => new Error(`stat ${p} failed: ENOENT`);
+
+  // A fake stat over a table of existing paths; every other path is ENOENT.
+  const statOver =
+    (existing: Record<string, string | undefined>): StatFn =>
+    (p) => {
+      const table = new Map(Object.entries(existing));
+      return table.has(p) ? Promise.resolve({ realPath: table.get(p) }) : Promise.reject(enoent(p));
+    };
+
+  it("an existing path resolves to its realPath", async () => {
+    const stat = statOver({ "C:\\repo\\link": "D:\\target" });
+    expect(await resolveField("C:\\repo\\link", stat)).toEqual({ realPath: "D:\\target" });
+  });
+
+  it("a missing path walks up to the nearest existing folder", async () => {
+    const stat = statOver({ "C:\\Users\\x\\proj\\link": "C:\\Users\\x\\.claude\\plugins" });
+    expect(await resolveField("C:\\Users\\x\\proj\\link\\newdir\\hooks\\x.ts", stat)).toEqual({
+      realPath: "C:\\Users\\x\\.claude\\plugins\\newdir\\hooks\\x.ts",
+    });
+  });
+
+  it("a POSIX path walks with /", async () => {
+    const stat = statOver({ "/home/u/link": "/etc/target" });
+    expect(await resolveField("/home/u/link/new/x.ts", stat)).toEqual({
+      realPath: "/etc/target/new/x.ts",
+    });
+  });
+
+  it("a trailing separator adds no empty segment", async () => {
+    const stat = statOver({ "C:\\repo": "C:\\real" });
+    expect(await resolveField("C:\\repo\\new\\", stat)).toEqual({ realPath: "C:\\real\\new" });
+  });
+
+  it("a walk may stop at the root", async () => {
+    const stat = statOver({ "C:\\": "C:\\" });
+    expect(await resolveField("C:\\new\\x.ts", stat)).toEqual({ realPath: "C:\\new\\x.ts" });
+  });
+
+  it("an existing path without realPath is unverifiable", async () => {
+    const stat = statOver({ "C:\\repo\\x": undefined });
+    expect(await resolveField("C:\\repo\\x", stat)).toEqual({ unverifiable: "no realPath" });
+  });
+
+  it.each([
+    ["ENOTDIR", new Error("stat C:\\f\\x failed: ENOTDIR")],
+    ["EACCES", new Error("stat C:\\f\\x failed: EACCES")],
+    ["ENOENT not at the end", new Error("stat C:\\f\\x failed: ENOENT (retry)")],
+    ["a non-Error rejection", "boom"],
+  ])("%s is unverifiable", async (_name, error) => {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- one row rejects with a string on purpose
+    const stat: StatFn = () => Promise.reject(error);
+    expect(await resolveField("C:\\f\\x", stat)).toEqual({ unverifiable: "cannot look at it" });
+  });
+
+  it("a stat that throws at once is unverifiable", async () => {
+    const stat: StatFn = () => {
+      throw new Error("sync");
+    };
+    expect(await resolveField("C:\\f\\x", stat)).toEqual({ unverifiable: "cannot look at it" });
+  });
+
+  it.each([
+    ["C:\\a\\b", ["C:\\a\\b", "C:\\a", "C:\\"]],
+    ["c:/a", ["c:/a", "c:/"]],
+    ["/a/b", ["/a/b", "/a", "/"]],
+    ["\\\\srv\\share\\a", ["\\\\srv\\share\\a", "\\\\srv\\share\\"]],
+    ["\\\\srv\\share", ["\\\\srv\\share"]],
+    ["C:x", ["C:x"]],
+  ])("a walk from %s that finds nothing stops at the root", async (p, visited) => {
+    const seen: string[] = [];
+    const stat: StatFn = (q) => {
+      seen.push(q);
+      return Promise.reject(enoent(q));
+    };
+    expect(await resolveField(p, stat)).toEqual({
+      unverifiable: "no existing folder above it",
+    });
+    expect(seen).toEqual(visited);
   });
 });
