@@ -1,4 +1,26 @@
+import { candidatesOf, normalisePath } from "./paths";
+import type { NormalPath, Resolved, Unverifiable } from "./paths";
 import type { Call, GuardResult } from "./policy";
+
+/** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
+export const LOG_FILE_NAME = "mode-gate.log.jsonl";
+
+/** The folders and files the entries hang off, each spelled form first, then its walked realPath. */
+export interface GuardContext {
+  /** `[0]` is `$.session.root()`. */
+  projectDirs: readonly string[];
+  /** Empty: no home folder. */
+  homeDirs: readonly string[];
+  /** Empty when the mod has no config path. */
+  configFiles: readonly string[];
+  logFiles: readonly string[];
+}
+
+/** One path field and where its candidates resolved to. */
+export interface PathTarget {
+  path: string;
+  resolved: readonly Resolved[];
+}
 
 /** A guard result with the path (or field) it is about, for the toast. */
 export interface PathHit {
@@ -60,4 +82,195 @@ export function guardTargets(call: Call): GuardTargets | undefined {
 /** The ordinary ask for a field that is missing or not a string. */
 function fieldAsk(toolName: string, field: string): GuardResult {
   return { kind: "ask", message: `${toolName} has no string ${field}: cannot check its path` };
+}
+
+type Base = "project" | "home" | "config" | "log";
+
+/** A protected location: `at` segments under a base, the whole tree below it, or a name inside it. */
+interface Entry {
+  base: Base;
+  at: readonly string[];
+  tree?: true;
+  name?: RegExp;
+  result: GuardResult;
+}
+
+const protect = (label: string, reason: string): GuardResult => ({
+  kind: "deny",
+  message: `${label} is protected: ${reason}`,
+});
+const approve = (label: string, reason: string): GuardResult => ({
+  kind: "ask",
+  message: `${label} needs approval: ${reason}`,
+});
+const segmentsOf = (p: string): string[] => p.toLowerCase().split("/");
+
+const SHELL_PROFILES = [
+  ".bashrc",
+  ".bash_profile",
+  ".profile",
+  ".zshrc",
+  ".zprofile",
+  ".zshenv",
+  ".config/fish/config.fish",
+];
+const TOOL_CONFIGS = [
+  "eslint.config.js",
+  "vitest.config.ts",
+  ".dependency-cruiser.cjs",
+  "knip.json",
+  "tsconfig.json",
+  ".markdownlint-cli2.jsonc",
+  ".prettierrc.json",
+  ".oxlintrc.json",
+  "audit-allowlist.json",
+];
+const MCP_LAUNCH = "it can launch programs";
+
+const ENTRIES: readonly Entry[] = [
+  {
+    base: "home",
+    at: segmentsOf(".claude/plugins"),
+    tree: true,
+    result: protect("~/.claude/plugins/**", "installed plugins run as code"),
+  },
+  ...SHELL_PROFILES.map((p): Entry => ({
+    base: "home",
+    at: segmentsOf(p),
+    result: protect(`~/${p}`, "the shell runs it at start"),
+  })),
+  ...["documents/powershell", "documents/windowspowershell"].map((p): Entry => ({
+    base: "home",
+    at: segmentsOf(p),
+    name: /profile.*\.ps1$/,
+    result: protect("~/Documents/…/*profile*.ps1", "PowerShell runs it at start"),
+  })),
+  { base: "config", at: [], result: protect("the mod's config file", "it holds the mod's rules") },
+  {
+    base: "log",
+    at: [],
+    result: protect("the mod's log file", "it records the mod's decisions"),
+  },
+  {
+    base: "project",
+    at: ["package.json"],
+    result: approve("package.json", "npm runs its scripts"),
+  },
+  {
+    base: "project",
+    at: ["scripts"],
+    tree: true,
+    result: approve("scripts/**", "the allowed npm scripts run it"),
+  },
+  ...TOOL_CONFIGS.map((name): Entry => ({
+    base: "project",
+    at: segmentsOf(name),
+    result: approve(name, "the allowed npm scripts load it"),
+  })),
+  { base: "project", at: [".mcp.json"], result: approve(".mcp.json", MCP_LAUNCH) },
+  {
+    base: "project",
+    at: [],
+    name: /^\.mcp\..*\.json$/,
+    result: approve(".mcp.*.json", MCP_LAUNCH),
+  },
+  {
+    base: "project",
+    at: segmentsOf(".github/workflows"),
+    tree: true,
+    result: approve(".github/workflows/**", "CI runs it"),
+  },
+  {
+    base: "project",
+    at: [".git"],
+    tree: true,
+    result: approve(".git/**", "git runs hooks from it"),
+  },
+  { base: "home", at: [".claude.json"], result: approve("~/.claude.json", MCP_LAUNCH) },
+];
+
+const CLAUDE_SETTINGS = protect(".claude/settings*.json", "Claude Code settings can run hooks");
+const CLAUDE_DIR = approve(".claude/", "Claude Code loads skills, agents and instructions from it");
+const NPMRC = approve(".npmrc", "npm reads its settings from it");
+const CLAUDE_SETTINGS_TAIL = /^\.claude\/settings[^/]*\.json$/;
+
+const isNormal = (p: NormalPath | Unverifiable): p is NormalPath => !("unverifiable" in p);
+
+const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
+  prefix.length <= segments.length && prefix.every((seg, i) => segments.at(i) === seg);
+
+function entryHits({ at, tree, name }: Entry, rel: readonly string[]): boolean {
+  if (!startsWith(rel, at)) return false;
+  const rest = rel.slice(at.length);
+  if (name !== undefined) return rest.length === 1 && rest.every((seg) => name.test(seg));
+  return tree === true || rest.length === 0;
+}
+
+// Any `.claude` folder at any depth: settings directly inside it run hooks, the rest is loaded.
+function claudeHit(rel: readonly string[]): GuardResult | undefined {
+  if (CLAUDE_SETTINGS_TAIL.test(rel.slice(-2).join("/"))) return CLAUDE_SETTINGS;
+  return rel.includes(".claude") ? CLAUDE_DIR : undefined;
+}
+
+function hitsUnder(base: Base, rel: readonly string[]): GuardResult[] {
+  const hits = ENTRIES.filter((e) => e.base === base && entryHits(e, rel)).map((e) => e.result);
+  const claude = base === "project" || base === "home" ? claudeHit(rel) : undefined;
+  return claude === undefined ? hits : [...hits, claude];
+}
+
+interface BaseDir {
+  base: Base;
+  dir: NormalPath;
+}
+
+function baseDirsOf(ctx: GuardContext, drive: string | undefined): BaseDir[] {
+  const groups: [Base, readonly string[]][] = [
+    ["project", ctx.projectDirs],
+    ["home", ctx.homeDirs],
+    ["config", ctx.configFiles],
+    ["log", ctx.logFiles],
+  ];
+  return groups.flatMap(([base, paths]) =>
+    paths
+      .map((p) => normalisePath(p, drive))
+      .filter(isNormal)
+      .map((dir) => ({ base, dir })),
+  );
+}
+
+// A drive-less path like `\x` takes the project's drive.
+function driveOf(projectDir: string | undefined): string | undefined {
+  if (projectDir === undefined) return undefined;
+  const p = normalisePath(projectDir, undefined);
+  return isNormal(p) && /^[a-z]:$/.test(p.root) ? p.root : undefined;
+}
+
+function hitsOf(form: NormalPath, bases: readonly BaseDir[]): GuardResult[] {
+  const hits = bases
+    .filter(({ dir }) => form.root === dir.root && startsWith(form.segments, dir.segments))
+    .flatMap(({ base, dir }) => hitsUnder(base, form.segments.slice(dir.segments.length)));
+  return form.segments.at(-1) === ".npmrc" ? [...hits, NPMRC] : hits;
+}
+
+const rankOf = (result: GuardResult): number => (result.kind === "deny" ? 3 : 1);
+
+/** Checks the path fields of one covered call; returns the strongest hit, or nothing. */
+export function checkPaths(input: {
+  targets: readonly PathTarget[];
+  ctx: GuardContext;
+  setUp: boolean;
+}): PathHit | undefined {
+  const { ctx } = input;
+  const drive = driveOf(ctx.projectDirs[0]);
+  const bases = baseDirsOf(ctx, drive);
+  let best: PathHit | undefined;
+  for (const { path } of input.targets) {
+    const candidates = candidatesOf(path, ctx.projectDirs, ctx.homeDirs[0]);
+    if ("unverifiable" in candidates) continue;
+    const forms = candidates.map((c) => normalisePath(c, drive)).filter(isNormal);
+    for (const result of forms.flatMap((form) => hitsOf(form, bases))) {
+      if (best === undefined || rankOf(result) > rankOf(best.result)) best = { result, path };
+    }
+  }
+  return best;
 }

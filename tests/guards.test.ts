@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { guardTargets, type GuardTargets, type PathHit } from "../plugin/hooks/guards";
-import { edit, ws } from "./guards-fixtures";
+import { loadConfig } from "../plugin/hooks/config";
+import {
+  guardTargets,
+  LOG_FILE_NAME,
+  type GuardContext,
+  type GuardTargets,
+  type PathHit,
+} from "../plugin/hooks/guards";
+import { joinPath } from "../plugin/hooks/paths";
+import { decide, type GuardResult, type RuleSet } from "../plugin/hooks/policy";
+import { fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { CTX, edit, HOME, hitOf, PROJECT, resultOf, ws } from "./guards-fixtures";
 
 /** The ordinary ask for a field the guard cannot read. */
 function fieldAsk(tool: string, field: string): PathHit {
@@ -104,6 +114,286 @@ describe("guardTargets: fields it cannot read", () => {
     expect(guardTargets({ toolName: "Write", input })).toStrictEqual({
       paths: [],
       asks: [fieldAsk("Write", "file_path")],
+    });
+  });
+});
+
+const deny = (message: string): GuardResult => ({ kind: "deny", message });
+const ask = (message: string): GuardResult => ({ kind: "ask", message });
+
+const SETTINGS = deny(".claude/settings*.json is protected: Claude Code settings can run hooks");
+const CLAUDE_DIR = ask(
+  ".claude/ needs approval: Claude Code loads skills, agents and instructions from it",
+);
+const PLUGINS = deny("~/.claude/plugins/** is protected: installed plugins run as code");
+const shell = (name: string) => deny(`~/${name} is protected: the shell runs it at start`);
+const PWSH = deny("~/Documents/…/*profile*.ps1 is protected: PowerShell runs it at start");
+const CONFIG = deny("the mod's config file is protected: it holds the mod's rules");
+const LOG = deny("the mod's log file is protected: it records the mod's decisions");
+const PACKAGE = ask("package.json needs approval: npm runs its scripts");
+const SCRIPTS = ask("scripts/** needs approval: the allowed npm scripts run it");
+const toolConfig = (name: string) => ask(`${name} needs approval: the allowed npm scripts load it`);
+const MCP = ask(".mcp.json needs approval: it can launch programs");
+const MCP_VARIANT = ask(".mcp.*.json needs approval: it can launch programs");
+const WORKFLOWS = ask(".github/workflows/** needs approval: CI runs it");
+const GIT = ask(".git/** needs approval: git runs hooks from it");
+const CLAUDE_JSON = ask("~/.claude.json needs approval: it can launch programs");
+const NPMRC = ask(".npmrc needs approval: npm reads its settings from it");
+
+const SHELL_PROFILES = [
+  ".bashrc",
+  ".bash_profile",
+  ".profile",
+  ".zshrc",
+  ".zprofile",
+  ".zshenv",
+  ".config/fish/config.fish",
+];
+const TOOL_CONFIGS = [
+  "eslint.config.js",
+  "vitest.config.ts",
+  ".dependency-cruiser.cjs",
+  "knip.json",
+  "tsconfig.json",
+  ".markdownlint-cli2.jsonc",
+  ".prettierrc.json",
+  ".oxlintrc.json",
+  "audit-allowlist.json",
+];
+const ctxWith = (over: Partial<GuardContext>): GuardContext => ({ ...CTX, ...over });
+
+describe("checkPaths: deny", () => {
+  it.each<[string, GuardResult]>([
+    [".claude/settings.json", SETTINGS],
+    ["src/../.claude/settings.json", SETTINGS],
+    [".claude/settings.local.json", SETTINGS],
+    ["src/x/.claude/settings.json", SETTINGS],
+    [`${HOME}\\.claude\\settings.json`, SETTINGS],
+    [`${HOME}\\.claude\\plugins\\x\\hooks\\register.ts`, PLUGINS],
+    ...SHELL_PROFILES.map((name): [string, GuardResult] => [`${HOME}\\${name}`, shell(name)]),
+    [`${HOME}\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1`, PWSH],
+    [`${HOME}\\Documents\\WindowsPowerShell\\profile.ps1`, PWSH],
+    ["../.claude/settings.json", SETTINGS],
+    [`${HOME}\\.config\\mode-gate\\config.json`, CONFIG],
+    ["logs/mode-gate.log.jsonl", LOG],
+    [`${PROJECT}\\logs\\mode-gate.log.jsonl`, LOG],
+  ])("Edit of %s", (path, expected) => {
+    expect(resultOf(path)).toStrictEqual(expected);
+  });
+
+  it("protects a custom config file", () => {
+    const ctx = ctxWith({ configFiles: ["D:\\cfg\\mg.json"] });
+    expect(resultOf("D:\\cfg\\mg.json", ctx)).toStrictEqual(CONFIG);
+  });
+
+  it("protects the log file in a custom absolute logDir", () => {
+    const ctx = ctxWith({ logFiles: [joinPath("D:\\mg", LOG_FILE_NAME)] });
+    expect(resultOf("D:\\mg\\mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
+    expect(resultOf("logs/mode-gate.log.jsonl", ctx)).toBeUndefined();
+  });
+
+  it("protects the log file in a relative logDir from the loaded config", async () => {
+    const user = JSON.stringify({ logDir: "x" });
+    const { logDir } = await loadConfig(fakeDeps({ [USER_CONFIG]: user }, { cwd: PROJECT }));
+    const ctx = ctxWith({ logFiles: [joinPath(logDir, LOG_FILE_NAME)] });
+    expect(resultOf("x/mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
+  });
+
+  it("works without project folders and still protects the home folder", () => {
+    const ctx = ctxWith({ projectDirs: [] });
+    expect(resultOf("~/.bashrc", ctx)).toStrictEqual(shell(".bashrc"));
+    expect(resultOf("package.json", ctx)).toBeUndefined();
+  });
+
+  it("skips a spelling it cannot verify and still checks the other fields", () => {
+    const call = ws("move_file", { source_path: "~bob/.bashrc", destination_path: "package.json" });
+    expect(hitOf(call)).toStrictEqual({ result: PACKAGE, path: "package.json" });
+  });
+
+  it("works without a config file and still protects the rest", () => {
+    const ctx = ctxWith({ configFiles: [] });
+    expect(resultOf(".claude/settings.json", ctx)).toStrictEqual(SETTINGS);
+    expect(resultOf(`${HOME}\\.config\\mode-gate\\config.json`, ctx)).toBeUndefined();
+  });
+});
+
+describe("checkPaths: ask", () => {
+  it.each<[string, GuardResult]>([
+    [".claude/CLAUDE.md", CLAUDE_DIR],
+    [".claude/skills/x/SKILL.md", CLAUDE_DIR],
+    [".claude/settings.txt", CLAUDE_DIR],
+    [`${HOME}\\.claude\\agents\\a.md`, CLAUDE_DIR],
+    [`${HOME}\\.claude\\projects\\p\\memory\\MEMORY.md`, CLAUDE_DIR],
+    [`${HOME}\\.claude\\projects\\p\\memory\\settings.json`, CLAUDE_DIR],
+    ["package.json", PACKAGE],
+    ["scripts/check.mjs", SCRIPTS],
+    ...TOOL_CONFIGS.map((name): [string, GuardResult] => [name, toolConfig(name)]),
+    [".mcp.json", MCP],
+    [".mcp.linux.json", MCP_VARIANT],
+    [".github/workflows/ci.yml", WORKFLOWS],
+    [".git/hooks/pre-commit", GIT],
+    [`${HOME}\\.claude.json`, CLAUDE_JSON],
+    [".npmrc", NPMRC],
+    ["src/sub/.npmrc", NPMRC],
+    [`${HOME}\\.npmrc`, NPMRC],
+    ["D:\\other\\.npmrc", NPMRC],
+  ])("Edit of %s", (path, expected) => {
+    expect(resultOf(path)).toStrictEqual(expected);
+  });
+
+  it("asks for package.json in a second project folder", () => {
+    const ctx = ctxWith({ projectDirs: [PROJECT, "D:\\work"] });
+    expect(resultOf("D:\\work\\package.json", ctx)).toStrictEqual(PACKAGE);
+    expect(resultOf("package.json", ctx)).toStrictEqual(PACKAGE);
+  });
+});
+
+describe("checkPaths: not protected", () => {
+  it.each([
+    "plugin/hooks/register.ts",
+    "plugin/hooks/policy.ts",
+    "src/../plugin/hooks/register.ts",
+    "plugin/types/index.d.ts",
+    "plugin/tests/gate.test.ts",
+    "tests/policy.test.ts",
+    "plugin/.claude-plugin/plugin.json",
+    "logs/other.log",
+    "settings.json",
+    "src/../../package.json",
+  ])("Edit of %s", (path) => {
+    expect(resultOf(path)).toBeUndefined();
+  });
+
+  it.each([
+    `${HOME}\\.bashrc.bak`,
+    ".gitignore",
+    ".github/dependabot.yml",
+    "src/.mcp.json",
+    `${HOME}\\.claude.jsonl`,
+    ".npmrc.bak",
+    "x.npmrc",
+    "docs/npmrc.md",
+    "src/package.json.bak",
+  ])("look-alike %s", (path) => {
+    expect(resultOf(path)).toBeUndefined();
+  });
+});
+
+describe("checkPaths: tools", () => {
+  it.each([
+    edit(".claude/settings.json"),
+    { toolName: "Write", input: { file_path: ".claude/settings.json" } },
+    ws("edit_file", { file_path: ".claude/settings.json" }),
+    ws("save_file", { file_path: ".claude/settings.json" }),
+    ws("append_file", { file_path: ".claude/settings.json" }),
+    ws("delete_this_file", { file_path: ".claude/settings.json" }),
+    ws("delete_directory", { dir_path: ".claude/settings.json" }),
+    ws("move_file", { source_path: ".claude/settings.json", destination_path: "a.md" }),
+    ws("move_file", { source_path: "a.md", destination_path: ".claude/settings.json" }),
+    ws("github_issue_view", { number: 1, body_file: ".claude/settings.json" }),
+  ])("%j denies", (call) => {
+    expect(hitOf(call)).toStrictEqual({ result: SETTINGS, path: ".claude/settings.json" });
+  });
+
+  it.each([
+    edit("package.json"),
+    { toolName: "Write", input: { file_path: "package.json" } },
+    ws("edit_file", { file_path: "package.json" }),
+    ws("save_file", { file_path: "package.json" }),
+    ws("append_file", { file_path: "package.json" }),
+    ws("delete_this_file", { file_path: "package.json" }),
+    ws("delete_directory", { dir_path: "package.json" }),
+    ws("move_file", { source_path: "package.json", destination_path: "a.md" }),
+    ws("move_file", { source_path: "a.md", destination_path: "package.json" }),
+    ws("github_issue_view", { number: 1, body_file: "package.json" }),
+  ])("%j asks", (call) => {
+    expect(hitOf(call)).toStrictEqual({ result: PACKAGE, path: "package.json" });
+  });
+
+  it("lets a deny on one move_file field beat an ask on the other", () => {
+    const call = ws("move_file", { source_path: "package.json", destination_path: "~/.bashrc" });
+    expect(hitOf(call)).toStrictEqual({ result: shell(".bashrc"), path: "~/.bashrc" });
+  });
+
+  it("returns nothing for a move between unprotected paths", () => {
+    expect(hitOf(ws("move_file", { source_path: "a.md", destination_path: "b.md" }))).toBe(
+      undefined,
+    );
+  });
+});
+
+describe("checkPaths: normalisation", () => {
+  it.each<[string, GuardResult | undefined]>([
+    [".CLAUDE/Settings.JSON", SETTINGS],
+    ["C:/Users\\x/proj\\.claude/settings.json", SETTINGS],
+    ["/c/Users/x/.bashrc", shell(".bashrc")],
+    ["~/.claude/settings.json", SETTINGS],
+    ["~\\.bashrc", shell(".bashrc")],
+    ["~/notes.txt", undefined],
+    ["src/~/x", undefined],
+    ["./package.json", PACKAGE],
+    ["src/../package.json", PACKAGE],
+    ["C:\\..\\Users\\x\\.bashrc", shell(".bashrc")],
+    ["\\Users\\x\\.bashrc", shell(".bashrc")],
+  ])("Edit of %s", (path, expected) => {
+    expect(resultOf(path)).toStrictEqual(expected);
+  });
+
+  it.each([
+    ["C:\\Users\\Jose\u0301", "C:\\Users\\Jos\u00e9\\.bashrc"],
+    ["C:\\Users\\Jos\u00e9", "C:\\Users\\Jose\u0301\\.bashrc"],
+  ])("matches NFC both ways: home %j, path %j", (home, path) => {
+    expect(resultOf(path, ctxWith({ homeDirs: [home] }))).toStrictEqual(shell(".bashrc"));
+  });
+
+  it("matches a Windows path against a Git Bash home", () => {
+    const ctx = ctxWith({ homeDirs: ["/c/Users/x"] });
+    expect(resultOf("C:\\Users\\x\\.bashrc", ctx)).toStrictEqual(shell(".bashrc"));
+  });
+
+  it.each([
+    "\\\\server\\share\\.claude\\settings.json",
+    "\\\\server\\share\\..\\.claude\\settings.json",
+  ])("denies %s in a UNC project", (path) => {
+    const ctx = ctxWith({ projectDirs: ["\\\\server\\share"] });
+    expect(resultOf(path, ctx)).toStrictEqual(SETTINGS);
+  });
+
+  it("matches context values spelled in other forms", () => {
+    const ctx: GuardContext = {
+      projectDirs: ["c:/users/X/PROJ"],
+      homeDirs: ["/c/Users/x"],
+      configFiles: ["C:/USERS/x\\.config/mode-gate/CONFIG.json"],
+      logFiles: ["/c/users/x/proj/logs/mode-gate.log.jsonl"],
+    };
+    expect(resultOf("package.json", ctx)).toStrictEqual(PACKAGE);
+    expect(resultOf("C:\\Users\\x\\.bashrc", ctx)).toStrictEqual(shell(".bashrc"));
+    expect(resultOf("C:\\Users\\x\\.config\\mode-gate\\config.json", ctx)).toStrictEqual(CONFIG);
+    expect(resultOf("logs\\mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
+  });
+});
+
+describe("checkPaths through decide", () => {
+  const whole = (tool: string) => ({ tool, kind: "whole" as const, raw: tool });
+  const ALLOW_EDIT: RuleSet = { name: "p", allow: [whole("Edit")], ask: [], deny: [] };
+  const DENY_ALL: RuleSet = { name: "p", allow: [], ask: [], deny: [whole("*")] };
+
+  const decideWith = (path: string, set: RuleSet) => {
+    const call = edit(path);
+    const guards = [hitOf(call)?.result].filter((g) => g !== undefined);
+    expect(guards).toHaveLength(1);
+    return decide({ call, sets: [set], guards, claude: { decision: "allow" } });
+  };
+
+  it("lets a guard deny beat a profile allow", () => {
+    const d = decideWith(".claude/settings.json", ALLOW_EDIT);
+    expect(d).toMatchObject({ verdict: "deny", source: "guard", message: SETTINGS.message });
+  });
+
+  it("lets a profile deny * beat a guard ask", () => {
+    expect(decideWith("package.json", DENY_ALL)).toMatchObject({
+      verdict: "deny",
+      source: "rule",
     });
   });
 });
