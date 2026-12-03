@@ -16,6 +16,11 @@ beforeAll(() => {
   });
 }, TIMEOUT);
 
+// A rule entry is a bare severity or an array that starts with it.
+function severityOf(entry: unknown): unknown {
+  return Array.isArray(entry) ? (entry as unknown[])[0] : entry;
+}
+
 // Severity of each jsdoc rule in a computed config; ESLint reports severities as numbers.
 // Takes unknown: calculateConfigForFile returns Promise<any>, and an `any` argument to a typed
 // parameter fails @typescript-eslint/no-unsafe-argument in `npm run lint`.
@@ -25,13 +30,14 @@ function jsdocSeverities(config: unknown): unknown[] {
   if (typeof rules !== "object" || rules === null) return [];
   return Object.entries(rules as Record<string, unknown>)
     .filter(([ruleId]) => ruleId.startsWith("jsdoc/"))
-    .map(([, value]) => (Array.isArray(value) ? (value as unknown[])[0] : value));
+    .map(([, value]) => severityOf(value));
 }
 
-// Rule ids reported for a snippet linted as a file under plugin/hooks/.
+// Rule ids reported for a snippet linted as a file under plugin/hooks/. A message without a rule
+// (a parse error) is kept, so a snippet that fails to parse cannot pass as clean.
 async function reportedRules(snippet: string): Promise<string[]> {
   const [result] = await eslint.lintText(snippet, { filePath: "plugin/hooks/snippet.ts" });
-  return (result?.messages ?? []).flatMap(({ ruleId }) => (ruleId === null ? [] : [ruleId]));
+  return (result?.messages ?? []).map(({ ruleId, message }) => ruleId ?? `no rule: ${message}`);
 }
 
 describe("jsdoc rule scope", () => {
@@ -42,10 +48,8 @@ describe("jsdoc rule scope", () => {
       const severities = jsdocSeverities(config);
       expect(severities.length).toBeGreaterThan(0);
       expect(severities.every((severity) => severity === 0 || severity === 2)).toBe(true);
-      const requireJsdoc = (config as { rules: Record<string, unknown> }).rules[
-        "jsdoc/require-jsdoc"
-      ];
-      expect(Array.isArray(requireJsdoc) ? (requireJsdoc as unknown[])[0] : requireJsdoc).toBe(2);
+      const { rules } = config as { rules: Record<string, unknown> };
+      expect(severityOf(rules["jsdoc/require-jsdoc"])).toBe(2);
     },
     TIMEOUT,
   );
