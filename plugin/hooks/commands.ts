@@ -1,7 +1,9 @@
 import type { Issue, LoadResult } from "./config";
 import type { Profile, RuleSet } from "./policy";
 
-// Pure: no `$`, no I/O. The shape of `$.state` key `gate`, plain JSON, written only through `update`.
+// Pure: no `$`, no I/O.
+
+/** The shape of `$.state` key `gate`, plain JSON, written only through `update`. */
 export interface GateState {
   config?: LoadResult;
   active: string[];
@@ -15,14 +17,17 @@ export interface GateState {
   versionOk?: boolean;
 }
 
+/** A gate whose config is stored, as every hook sees it after the lazy load. */
 export type LoadedGate = GateState & { config: LoadResult };
 
 const initial = (): GateState => ({ active: [], started: false });
 
-// One function for every session.start path: a full start, a hot reload and a rejected load.
-// Only the first start switches the start profiles on, so a hot reload keeps what /gate-off left.
-// A hot reload keeps the session's state and its config; headless and versionOk follow the new start.
-// versionOk is written only when given: the session.start .catch omits it.
+/**
+ * One function for every session.start path: a full start, a hot reload and a rejected load.
+ * Only the first start switches the start profiles on, so a hot reload keeps what /gate-off left.
+ * A hot reload keeps the session's state and its config; headless and versionOk follow the new start.
+ * versionOk is written only when given: the session.start .catch omits it.
+ */
 export function start(
   gate: GateState | undefined,
   config: LoadResult | undefined,
@@ -42,7 +47,10 @@ export function start(
   };
 }
 
-// Built from a whitelist, so a key added to GateState is dropped on reset unless kept here.
+/**
+ * The state after /clear: no profile active. Built from a whitelist, so a key added to GateState
+ * is dropped on reset unless kept here.
+ */
 export function reset(gate: GateState | undefined): GateState {
   const kept: GateState = { active: [], started: true };
   if (gate?.logFailing !== undefined) kept.logFailing = gate.logFailing;
@@ -53,24 +61,27 @@ export function reset(gate: GateState | undefined): GateState {
 
 const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;
 
-// The lazy load: a stored config wins, so config edits apply only after a reset.
-// A loaded gate comes back as the same object, so the writer can tell nothing changed.
+/**
+ * The lazy load: a stored config wins, so config edits apply only after a reset.
+ * A loaded gate comes back as the same object, so the writer can tell nothing changed.
+ */
 export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
   if (isLoaded(gate)) return gate;
   return { ...(gate ?? initial()), config };
 }
 
-// The one reader of the loader's not-set-up signal.
+/** The one reader of the loader's not-set-up signal. */
 export function notSetUp(result: LoadResult): boolean {
   return result.ok && !result.setUp;
 }
 
+/** What a command returns: the state to write and the text to show. */
 export interface Outcome {
   gate: GateState;
   message: string;
 }
 
-// What a command's .catch shows: the handler failed before or during its one write.
+/** What a command's .catch shows: the handler failed before or during its one write. */
 export function failureText(command: string): string {
   return `mode-gate: /${command} failed, nothing changed.`;
 }
@@ -79,11 +90,15 @@ export function failureText(command: string): string {
 const RESERVED: readonly string[] = ["all", "baseline"];
 const NOT_SET_UP = "Not set up: run /gate-setup";
 
+/** Splits command arguments on whitespace into distinct profile names, in order. */
 export function parseNames(args: string): string[] {
   return [...new Set(args.split(/\s+/).filter((name) => name !== ""))];
 }
 
-// An allowlist: an origin not known today is refused. A headless sdk run keeps its starting profiles.
+/**
+ * Whether a command's origin may switch profiles. An allowlist: an origin not known today is
+ * refused. A headless sdk run keeps its starting profiles.
+ */
 export function mayToggle(kind: string, headless: boolean | undefined): boolean {
   return kind === "composer" || kind === "bridge" || (kind === "sdk" && headless !== true);
 }
@@ -104,18 +119,22 @@ function loaded(result: LoadResult): { baseline: RuleSet; profiles: Record<strin
   return result.ok ? result.config : { baseline: result.baseline, profiles: {} };
 }
 
-// The mod's allow rules removed; deny and ask lists kept.
+/** The mod's allow rules removed; deny and ask lists kept. */
 export function dropAllows<T extends RuleSet>(sets: readonly T[]): T[] {
   return sets.map((set) => ({ ...set, allow: [] }));
 }
 
-// A subagent gets no allow rules from profiles until #8 records which it may use.
+/**
+ * The rule sets a call is judged by: the baseline plus the active profiles. A subagent gets no
+ * allow rules from profiles until #8 records which it may use.
+ */
 export function effectiveSet(gate: LoadedGate, agentId: string | undefined): RuleSet[] {
   const { baseline, profiles } = loaded(gate.config);
   const active = gate.active.flatMap((name) => findProfile(profiles, name) ?? []);
   return [baseline, ...(agentId === undefined ? active : dropAllows(active))];
 }
 
+/** The profiles the main session could still switch on; a subagent gets none. */
 export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
   if (agentId !== undefined) return [];
   const { profiles } = loaded(gate.config);
@@ -201,7 +220,7 @@ function gateOnText(
   return { gate: { ...gate, active }, message };
 }
 
-// All-or-nothing: any bad name leaves `active` as it was.
+/** Handles /gate-on. All-or-nothing: any bad name leaves `active` as it was. */
 export function gateOn(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-on", kind, gate.headless) };
@@ -243,7 +262,7 @@ function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
   return { gate: { ...gate, active: rest }, message };
 }
 
-// All-or-nothing like gateOn; it changes only `active`.
+/** Handles /gate-off. All-or-nothing like gateOn; it changes only `active`. */
 export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-off", kind, gate.headless) };
@@ -280,7 +299,7 @@ function configState(result: LoadResult): string {
   return result.ok ? "loaded" : "failed";
 }
 
-// The same text for every origin; it never shows per-profile source files.
+/** The /gate-status text, the same for every origin; it never shows per-profile source files. */
 export function statusText(gate: LoadedGate): string {
   const result = gate.config;
   const errors = result.ok ? [] : result.errors.map((i) => issueLine("Error", i));
@@ -300,7 +319,7 @@ interface Report {
   exitCode: number;
 }
 
-// Validates a fresh load without applying it: no state, no origin check.
+/** Validates a fresh load for /gate-check without applying it: no state, no origin check. */
 export function checkReport(result: LoadResult): Report {
   const path = result.configPath ?? "unknown path";
   const warnings = result.warnings.map((i) => issueLine("Warning", i));

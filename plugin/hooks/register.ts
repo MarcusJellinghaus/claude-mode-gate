@@ -152,6 +152,7 @@ function depsFor(gate: LoadedGate): GateDeps {
   };
 }
 
+/** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
   on("session.start", async ($, e, next) => {

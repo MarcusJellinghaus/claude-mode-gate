@@ -1,6 +1,9 @@
 // Pure decision logic: no `$`, no state. See docs/design.md, "Decision order".
+
+/** The three answers a permission check can give. */
 export type Verdict = "allow" | "ask" | "deny";
 
+/** Which step of the decision order produced a decision, shown in status and logs. */
 export type Source =
   | "rule"
   | "guard"
@@ -11,10 +14,12 @@ export type Source =
   | "version"
   | "ceiling";
 
+/** A parsed permission entry: a whole tool, or Bash with an exact or prefix command. */
 export type Rule =
   | { tool: string; kind: "whole"; raw: string }
   | { tool: "Bash"; kind: "exact" | "prefix"; arg: string; raw: string };
 
+/** Named allow, ask and deny lists, walked together as one layer of the decision. */
 export interface RuleSet {
   name: string;
   allow: Rule[];
@@ -22,12 +27,16 @@ export interface RuleSet {
   deny: Rule[];
 }
 
+/** A switchable rule set with a description and whether subagents may use it. */
 export interface Profile extends RuleSet {
   description: string;
   delegable: boolean;
 }
 
-// toolName and decision are unknown: the engine's input is not trusted to match its types.
+/**
+ * A tool call to judge. toolName is unknown: the engine's input is not trusted to match its
+ * types.
+ */
 export interface Call {
   toolName?: unknown;
   input: unknown;
@@ -35,11 +44,16 @@ export interface Call {
   toolCallId?: string;
 }
 
+/** A finding from a built-in check, walked before the rules of its class. */
 export interface GuardResult {
   kind: "deny" | "ask";
   message: string;
 }
 
+/**
+ * Claude Code's own answer. decision is unknown: the engine's verdict is not trusted to match its
+ * types.
+ */
 export interface ClaudeVerdict {
   decision?: unknown;
   reason?: string;
@@ -49,6 +63,7 @@ export interface ClaudeVerdict {
   plugin?: string;
 }
 
+/** One rule or guard the decision walked past or stopped at, for the explain output. */
 export interface ChainEntry {
   step: 1 | 2 | 3;
   cls: Verdict;
@@ -57,6 +72,7 @@ export interface ChainEntry {
   skipped?: string;
 }
 
+/** The outcome for a call: the verdict plus what produced it. */
 export interface Decision {
   verdict: Verdict;
   source: Source;
@@ -66,6 +82,7 @@ export interface Decision {
   chain?: ChainEntry[];
 }
 
+/** What decide needs: the call, active rule sets, guard findings and Claude Code's answer. */
 export interface DecideInput {
   call: Call;
   sets: RuleSet[];
@@ -74,6 +91,7 @@ export interface DecideInput {
   withChain?: boolean;
 }
 
+/** Characters that could chain a second command, so no allow rule holds a command with one. */
 export const BASH_METACHARACTERS: readonly string[] = [
   "&",
   ";",
@@ -87,6 +105,7 @@ export const BASH_METACHARACTERS: readonly string[] = [
   "\n",
 ];
 
+/** Applies the decision order to one call, with the walked chain when asked for. */
 export function decide(input: DecideInput): Decision {
   const chain: ChainEntry[] | undefined = input.withChain === true ? [] : undefined;
   const decision = core(input, chain);
@@ -122,6 +141,7 @@ function core(input: DecideInput, chain: ChainEntry[] | undefined): Decision {
 const PROTECTED_ASK = "Claude Code ask from a setting, hook or plugin";
 const METACHARACTER = "command contains a Bash metacharacter";
 
+/** Extracts a Bash input's command when it is a string; anything else is undefined. */
 export function commandOf(input: unknown): string | undefined {
   if (typeof input !== "object" || input === null || !("command" in input)) return undefined;
   const { command } = input;
@@ -187,10 +207,12 @@ function toolNameOf(call: Call): string | undefined {
   return typeof call.toolName === "string" && call.toolName !== "" ? call.toolName : undefined;
 }
 
+/** Narrows an untrusted value to one of the three answers. */
 export function isVerdict(value: unknown): value is Verdict {
   return value === "allow" || value === "ask" || value === "deny";
 }
 
+/** Passes Claude Code's answer through, keeping its reason and rule. */
 export function fromClaude(claude: ClaudeVerdict, verdict: Verdict): Decision {
   return {
     verdict,

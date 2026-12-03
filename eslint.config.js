@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import jsdoc from "eslint-plugin-jsdoc";
 import pluginSecurity from "eslint-plugin-security";
 import tseslint from "typescript-eslint";
 
@@ -21,6 +22,31 @@ export default tseslint.config(
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/consistent-type-imports": "error",
+    },
+  },
+  {
+    // Listed rule by rule, not spread from a preset, so a plugin release cannot switch rules on.
+    files: ["plugin/hooks/**/*.ts"],
+    plugins: { jsdoc },
+    rules: {
+      "jsdoc/require-jsdoc": [
+        "error",
+        {
+          publicOnly: true,
+          enableFixer: false,
+          contexts: [
+            "ExportNamedDeclaration > TSInterfaceDeclaration",
+            "ExportNamedDeclaration > TSTypeAliasDeclaration",
+            "ExportNamedDeclaration > VariableDeclaration",
+          ],
+        },
+      ],
+      "jsdoc/require-description": ["error", { contexts: ["any"] }],
+      "jsdoc/no-blank-blocks": "error",
+      "jsdoc/informative-docs": "error",
+      "jsdoc/no-types": "error",
+      "jsdoc/check-param-names": "error",
+      "jsdoc/check-tag-names": ["error", { typed: true }],
     },
   },
   {

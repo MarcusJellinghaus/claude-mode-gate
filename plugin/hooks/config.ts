@@ -2,10 +2,13 @@ import { builtinProfiles } from "./builtin-profiles";
 import { decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
 
+/** Rejection text for a rule other than Bash that carries an argument. */
 export const ARG_ON_NON_BASH =
   "Only Bash rules may take an argument. Use the path guards (protected paths) for path-based protection.";
+/** Rejection text for a `*` anywhere but at the end of a Bash rule's argument. */
 export const STAR_POSITION =
   'Only a trailing " *" or ":*" is supported, a subset of Claude Code\'s rule syntax.';
+/** Rejection text for a Bash rule's argument that is empty or has whitespace at its edges. */
 export const ARG_WHITESPACE =
   'The argument must not be empty or have whitespace at its edges. Only a trailing " *" or ":*" is supported.';
 
@@ -53,6 +56,7 @@ function parseBashArg(arg: string, raw: string): ParsedRule {
   return bashRule("exact", arg, raw);
 }
 
+/** Turns a permission string such as `Bash(git push:*)` into a rule, or says why it cannot. */
 export function parseRule(raw: string): ParsedRule {
   if (EDGE_SPACE.test(raw)) return fail(`Rule "${raw}" has whitespace at its start or end.`);
   const open = raw.indexOf("(");
@@ -66,6 +70,7 @@ export function parseRule(raw: string): ParsedRule {
 
 type Severity = "error" | "warning";
 type Source = "builtin" | "user" | "project" | "env";
+/** A config error or warning, with the file it came from and the JSON path it points at. */
 export interface Issue {
   severity: Severity;
   source: Source;
@@ -83,8 +88,11 @@ interface CheckedFile {
   profiles: Record<string, Profile>;
 }
 
+/** The keys a config file may have at its top; any other is an error. */
 export const TOP_LEVEL_KEYS = ["$schema", "logDir", "baseline", "profiles"] as const;
+/** The keys the `baseline` object may have. */
 export const BASELINE_KEYS = ["allow", "ask", "deny"] as const;
+/** The keys a profile object may have. */
 export const PROFILE_KEYS = ["description", "delegable", "allow", "ask", "deny"] as const;
 
 const PROFILE_NAME = /^[a-z][a-z0-9-]*$/;
@@ -295,8 +303,10 @@ function patternKey(rule: Rule): string {
   return `${rule.tool}|${rule.kind}|${rule.kind === "whole" ? "" : rule.arg}`;
 }
 
-// Whether deny or ask rule P blocks every call allow rule Q would allow. Bash arguments go
-// through decide itself, so the validator and the gate cannot disagree.
+/**
+ * Whether deny or ask rule P blocks every call allow rule Q would allow. Bash arguments go
+ * through decide itself, so the validator and the gate cannot disagree.
+ */
 export function covers(p: Rule, q: Rule): boolean {
   if (p.kind === "whole") {
     return (
@@ -452,6 +462,7 @@ function checkFile(input: unknown, source: Source): CheckedFile {
   return result;
 }
 
+/** Lists every error and warning in one parsed config file, without loading it. */
 export function validateConfig(input: unknown, source: Source): Issue[] {
   return checkFile(input, source).issues;
 }
@@ -475,18 +486,22 @@ const ENV_NAMES: readonly EnvName[] = [
 // POSIX root, drive letter with a separator, UNC share.
 const ABSOLUTE_PATHS = [/^\//, /^[A-Za-z]:[\\/]/, /^\\\\/];
 
+/** True for a POSIX root, a drive letter with a separator or a UNC share, on any platform. */
 export function isAbsolutePath(p: string): boolean {
   return ABSOLUTE_PATHS.some((pattern) => pattern.test(p));
 }
 
-// Pure string join in the base's style; ".." is kept, so callers see the path as written.
+/** Pure string join in the base's style; ".." is kept, so callers see the path as written. */
 export function joinPath(base: string, child: string): string {
   if (base.endsWith("\\") || base.endsWith("/")) return base + child;
   const sep = base.includes("\\") ? "\\" : "/";
   return `${base}${sep}${child}`;
 }
 
-// Reads only the five names, so nothing else in the process environment reaches the config.
+/**
+ * Drops the variables a repo's settings set, with a warning each. Reads only the five names, so
+ * nothing else in the process environment reaches the config.
+ */
 export function trustedEnv(
   env: ModeGateEnv,
   untrusted: readonly EnvName[],
@@ -515,6 +530,7 @@ const isAbsoluteDir = (dir: string | undefined): dir is string =>
   dir !== undefined && isAbsolutePath(dir);
 const configIn = (dir: string): string => joinPath(joinPath(dir, "mode-gate"), "config.json");
 
+/** Finds the user config file: MODE_GATE_CONFIG, else XDG_CONFIG_HOME, else the home folder. */
 export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue: Issue } {
   const {
     MODE_GATE_CONFIG: explicit,
@@ -546,7 +562,10 @@ export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue:
   };
 }
 
-// Takes the env filtered by trustedEnv, so a repo-set MODE_GATE_PROFILES arrives as unset.
+/**
+ * Reads the comma-separated MODE_GATE_PROFILES names to switch on at start. Takes the env filtered
+ * by trustedEnv, so a repo-set MODE_GATE_PROFILES arrives as unset.
+ */
 export function parseStartProfiles(env: ModeGateEnv): { names: string[]; warnings: Issue[] } {
   const value = env.MODE_GATE_PROFILES;
   if (value === undefined) return { names: [], warnings: [] };
@@ -583,6 +602,7 @@ interface RawProfile extends RawRuleLists {
   delegable?: boolean;
 }
 
+/** The I/O and environment loadConfig works on, injected so the loader stays testable. */
 export interface LoadDeps {
   // undefined means the file is missing; a rejection means it could not be read.
   readFile: (path: string) => Promise<string | undefined>;
@@ -592,7 +612,10 @@ export interface LoadDeps {
   builtins?: Record<string, RawProfile>;
 }
 
-// Plain JSON throughout: the result is stored in `$.state`.
+/**
+ * A loaded, not-set-up or failed config. Plain JSON throughout: the result is stored in
+ * `$.state`.
+ */
 export type LoadResult =
   | {
       ok: true;
@@ -813,6 +836,7 @@ function buildLayers(
   ];
 }
 
+/** Builds the session's rules from the built-ins, the user file, project proposals and the env. */
 export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   const { readFile, cwd, builtins = builtinProfiles } = deps;
   const { env, warnings } = trustedEnv(deps.env, deps.untrustedEnv);
