@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isAbsolutePath, joinPath } from "../plugin/hooks/paths";
+import {
+  candidatesOf,
+  isAbsolutePath,
+  isRooted,
+  joinPath,
+  normalisePath,
+} from "../plugin/hooks/paths";
 
 describe("isAbsolutePath", () => {
   it.each(["/home/u", "C:\\x", "c:/x", "\\\\srv\\share"])("%s is absolute", (p) => {
@@ -20,5 +26,158 @@ describe("joinPath", () => {
     ["/repo", "../x", "/repo/../x"],
   ])("%s + %s gives %s", (base, child, expected) => {
     expect(joinPath(base, child)).toBe(expected);
+  });
+});
+
+describe("isRooted differs from isAbsolutePath only on a leading separator", () => {
+  it.each([
+    ["\\logs", true, false],
+    ["/home/u", true, true],
+    ["C:\\x", true, true],
+    ["c:/x", true, true],
+    ["\\\\srv\\share", true, true],
+    ["logs", false, false],
+    ["C:logs", false, false],
+    ["~/x", false, false],
+    ["", false, false],
+  ])("%s: rooted %s, absolute %s", (p, rooted, absolute) => {
+    expect(isRooted(p)).toBe(rooted);
+    expect(isAbsolutePath(p)).toBe(absolute);
+  });
+});
+
+describe("candidatesOf", () => {
+  const projects = ["C:\\repo", "/mnt/other"];
+  const home = "C:\\Users\\x";
+
+  it.each([
+    ["~", ["C:\\Users\\x"]],
+    ["~/x", ["C:\\Users\\x\\x"]],
+    ["~\\x", ["C:\\Users\\x\\x"]],
+    ["src/~/x", ["C:\\repo\\src/~/x", "/mnt/other/src/~/x"]],
+    ["logs", ["C:\\repo\\logs", "/mnt/other/logs"]],
+    ["..\\x", ["C:\\repo\\..\\x", "/mnt/other/..\\x"]],
+    ["C:x", ["C:x"]],
+    ["C:\\abs", ["C:\\abs"]],
+    ["/abs", ["/abs"]],
+    ["\\abs", ["\\abs"]],
+    ["\\\\srv\\share\\x", ["\\\\srv\\share\\x"]],
+  ])("%s gives %j", (p, expected) => {
+    expect(candidatesOf(p, projects, home)).toEqual(expected);
+  });
+
+  it.each(["~", "~/x", "~\\x"])("%s without a home folder is unverifiable", (p) => {
+    expect(candidatesOf(p, projects, undefined)).toEqual({
+      unverifiable: "~ without a home folder",
+    });
+    expect(candidatesOf(p, projects, "")).toEqual({ unverifiable: "~ without a home folder" });
+  });
+
+  it("~bob/x is unverifiable, with or without a home folder", () => {
+    expect(candidatesOf("~bob/x", projects, home)).toEqual({ unverifiable: "a ~name path" });
+    expect(candidatesOf("~bob/x", projects, undefined)).toEqual({ unverifiable: "a ~name path" });
+  });
+
+  it("a relative path with no project folder has no candidates", () => {
+    expect(candidatesOf("logs", [], home)).toEqual([]);
+  });
+});
+
+describe("JavaScript behaviour normalisePath relies on", () => {
+  it.each([
+    ["e\u0301", "\u00e9"],
+    ["\u00e9", "\u00e9"],
+    ["E\u0301", "\u00c9"],
+  ])("NFC turns %j into %j", (input, expected) => {
+    expect(input.normalize("NFC")).toBe(expected);
+  });
+
+  it.each([
+    ["\u00c9", "\u00e9"],
+    ["SETTINGS.JSON", "settings.json"],
+    ["C:", "c:"],
+  ])("toLowerCase turns %j into %j", (input, expected) => {
+    expect(input.toLowerCase()).toBe(expected);
+  });
+});
+
+describe("normalisePath", () => {
+  const settings = {
+    root: "c:",
+    segments: ["users", "x", ".claude", "settings.json"],
+    shortName: false,
+  };
+
+  it.each([
+    ["C:\\Users\\X\\.Claude\\Settings.JSON", undefined, settings],
+    ["C:/Users/X/.Claude/Settings.JSON", undefined, settings],
+    ["c:\\users/x\\.CLAUDE/Settings.JSON", undefined, settings],
+    ["C:\\\\Users\\\\x\\\\.claude\\settings.json\\", undefined, settings],
+    ["/c/Users/x/.claude/settings.json", undefined, settings],
+    ["C:\\Users\\x\\.\\.claude\\tmp\\..\\settings.json", undefined, settings],
+    ["C:\\..\\..\\Users\\x\\.claude\\settings.json", undefined, settings],
+    ["\\Users\\x\\.claude\\settings.json", "c:", settings],
+    ["/c", undefined, { root: "c:", segments: [], shortName: false }],
+    ["/home/u", undefined, { root: "", segments: ["home", "u"], shortName: false }],
+    ["\\Users\\x", undefined, { root: "", segments: ["users", "x"], shortName: false }],
+    [
+      "\\\\Server\\Share\\x",
+      undefined,
+      { root: "\\\\server\\share", segments: ["x"], shortName: false },
+    ],
+    [
+      "//server/share/x",
+      undefined,
+      { root: "\\\\server\\share", segments: ["x"], shortName: false },
+    ],
+    [
+      "\\\\server\\share\\..\\..\\x",
+      undefined,
+      { root: "\\\\server\\share", segments: ["x"], shortName: false },
+    ],
+    ["C:\\caf\u00e9", undefined, { root: "c:", segments: ["caf\u00e9"], shortName: false }],
+    ["C:\\caf\u0065\u0301", undefined, { root: "c:", segments: ["caf\u00e9"], shortName: false }],
+    ["C:\\CAF\u0045\u0301", undefined, { root: "c:", segments: ["caf\u00e9"], shortName: false }],
+    [
+      "C:\\Users\\x\\CLAUDE~1\\s.json",
+      undefined,
+      { root: "c:", segments: ["users", "x", "claude~1", "s.json"], shortName: true },
+    ],
+    [
+      "C:\\Users\\x\\a~b",
+      undefined,
+      { root: "c:", segments: ["users", "x", "a~b"], shortName: false },
+    ],
+  ])("%s (drive %s) folds", (p, drive, expected) => {
+    expect(normalisePath(p, drive)).toEqual(expected);
+  });
+
+  it("matches a precomposed and a decomposed spelling", () => {
+    expect(normalisePath("C:\\caf\u00e9", undefined)).toEqual(
+      normalisePath("C:\\cafe\u0301", undefined),
+    );
+  });
+
+  it.each([
+    ["\\\\?\\C:\\x", "an extended-length or device path"],
+    ["//?/C:/x", "an extended-length or device path"],
+    ["\\\\.\\C:\\x", "an extended-length or device path"],
+    ["//./pipe/x", "an extended-length or device path"],
+    ["\\\\?", "an extended-length or device path"],
+    ["///x", "more than two leading separators"],
+    ["\\\\\\x", "more than two leading separators"],
+    ["C:x", "a drive-relative path"],
+    ["c:", "a drive-relative path"],
+    ["\\\\server", "a UNC path without a share"],
+    ["\\\\server\\", "a UNC path without a share"],
+    ["x\\y", "a relative path"],
+    ["", "a relative path"],
+    ["C:\\a:b", "an alternate data stream"],
+    ["C:\\x\\a:b\\y", "an alternate data stream"],
+    ["C:\\x.", "a trailing dot or space"],
+    ["C:\\x \\y", "a trailing dot or space"],
+    ["C:\\x...", "a trailing dot or space"],
+  ])("%s is unverifiable: %s", (p, reason) => {
+    expect(normalisePath(p, "c:")).toEqual({ unverifiable: reason });
   });
 });
