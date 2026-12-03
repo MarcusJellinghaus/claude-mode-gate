@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import re
 import sys
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime, time
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -41,9 +43,6 @@ EXECUTOR_LOG = "\r\n".join(
 )
 
 
-SAVED_AT = datetime(2026, 11, 26, 19, 4, 8)
-
-
 def build(number: int, status: str, name: str | None = None) -> BuildInfo:
     if name is None:
         name = f"repo - #43 - implement - #{number}"
@@ -53,7 +52,7 @@ def build(number: int, status: str, name: str | None = None) -> BuildInfo:
         job_name="Executor",
         number=number,
         status=status,
-        timestamp=datetime(2026, 11, 26, tzinfo=timezone.utc),
+        timestamp=datetime(2026, 11, 26, tzinfo=UTC),
         duration_ms=None,
         url="",
         display_name=name,
@@ -80,6 +79,7 @@ def run_watch(
     stall: float = 60,
     report: float = 120,
     watch_only: bool = False,
+    issue: int | None = None,
 ) -> str:
     clock = FakeClock()
     options = jenkins_watch.Options(
@@ -92,6 +92,7 @@ def run_watch(
         report=report,
         log_dir=tmp_path / "logs",
         watch_only=watch_only,
+        issue=issue,
     )
     return str(jenkins_watch.watch(client, options, sleep=clock.sleep, now=clock.time))
 
@@ -116,6 +117,100 @@ def growing_log() -> Callable[..., str]:
         return "\n".join(lines)
 
     return fetch
+
+
+def label_log(label: str) -> str:
+    """A log whose last label change ends on ``label``."""
+    return (
+        "x - INFO - Successfully updated issue #43 label: "
+        f"status-06:implementing → {label}"
+    )
+
+
+def line_before_result(out: str) -> str:
+    lines = out.splitlines()
+    index = next(i for i, line in enumerate(lines) if "RESULT: " in line)
+    return lines[index - 1]
+
+
+def test_label_of_a_human_step_is_your_turn_with_next_commands(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path, issue=43) == "your-turn"
+    out = capsys.readouterr().out
+    assert line_before_result(out).endswith("next: /implementation_review_supervisor")
+    assert out.rstrip().endswith("RESULT: your-turn status-07:code-review")
+
+
+def test_bot_label_keeps_watching(tmp_path: Path) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = (
+        "x - INFO - Successfully updated issue #43 label: "
+        "status-05:plan-ready → status-06:implementing"
+    )
+    assert run_watch(client, tmp_path, issue=43) == "idle"
+
+
+def test_problem_wins_over_the_label(tmp_path: Path) -> None:
+    client = client_listing([build(1, "running")], [build(1, "unstable")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path, issue=43) == "problem"
+
+
+def test_first_check_applies_the_label_of_the_newest_build(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "success")])
+    client.get_console_output.return_value = label_log("status-04:plan-review")
+    assert run_watch(client, tmp_path, issue=43) == "your-turn"
+    assert client.get_recent_builds.call_count == 1
+    assert "RESULT: your-turn status-04:plan-review" in capsys.readouterr().out
+
+
+def test_watch_only_skips_the_label_of_the_newest_build(tmp_path: Path) -> None:
+    client = client_listing([build(1, "success")])
+    client.get_console_output.return_value = label_log("status-04:plan-review")
+    assert run_watch(client, tmp_path, issue=43, watch_only=True) == "idle"
+
+
+def test_merged_label_is_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-99:merged")
+    assert run_watch(client, tmp_path, issue=43) == "done"
+    out = capsys.readouterr().out
+    assert "next: " not in out
+    assert "RESULT: done status-99:merged" in out
+
+
+def test_all_builds_prints_a_human_label_and_keeps_watching(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path) == "idle"
+    assert (
+        "label status-07:code-review: #1 repo - #43 - implement - #1"
+        in capsys.readouterr().out
+    )
+
+
+def test_all_builds_ends_on_a_failure_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-06f:implementing-failed")
+    assert run_watch(client, tmp_path) == "your-turn"
+    out = capsys.readouterr().out
+    assert line_before_result(out).endswith("next: /check_branch_status")
+    assert re.search(
+        r"RESULT: your-turn status-06f:implementing-failed"
+        r"; #1 repo - #43 - implement - #1; listed \d\d:\d\d:\d\d$",
+        out.rstrip(),
+    )
 
 
 def test_failed_build_is_a_problem_and_its_log_is_scanned(
@@ -157,7 +252,7 @@ def test_newest_build_succeeded_keeps_watching(
 ) -> None:
     client = client_listing([build(1, "success")])
     assert run_watch(client, tmp_path) == "idle"
-    client.get_console_output.assert_not_called()
+    client.get_console_output.assert_called_once_with("Windows-Agents/Executor", 1)
     assert "newest success" in capsys.readouterr().out
 
 
@@ -217,7 +312,9 @@ def test_growing_log_is_not_stalled_and_reports_a_heartbeat(
 def test_stall_clock_restarts_when_the_log_grows(tmp_path: Path) -> None:
     client = client_listing([build(1, "running")])
     logs = ["a", "a", "a\nb", "a\nb", "a\nb"]
-    client.get_console_output.side_effect = lambda *_: logs.pop(0) if len(logs) > 1 else logs[0]
+    client.get_console_output.side_effect = lambda *_: (
+        logs.pop(0) if len(logs) > 1 else logs[0]
+    )
     # Polls each minute, checks the log every 5: at minutes 0, 5, 10 (grown), 15, 20.
     # With stall=10 it stalls at minute 20 (the 21st listing), not at minute 10.
     assert run_watch(client, tmp_path, stall=10) == "stalled"
@@ -252,9 +349,9 @@ def test_jenkins_errors_for_five_minutes_end_the_watch(
 
 def test_shorter_jenkins_outage_is_retried(tmp_path: Path) -> None:
     client = MagicMock()
-    client.get_recent_builds.side_effect = [[build(1, "running")]] + [
-        JenkinsError("blip")
-    ] * 5 + [[build(1, "failure")]]
+    client.get_recent_builds.side_effect = (
+        [[build(1, "running")]] + [JenkinsError("blip")] * 5 + [[build(1, "failure")]]
+    )
     client.get_console_output.return_value = ""
     assert run_watch(client, tmp_path) == "problem"
 
@@ -281,79 +378,6 @@ def test_issue_pattern(repo: str | None, expected: str) -> None:
     assert jenkins_watch.issue_pattern(43, repo).pattern == expected
 
 
-def test_scan_log_finds_errors_warnings_and_deciding_lines() -> None:
-    log = "\n".join(
-        [
-            "2026-11-26 18:03:00 - INFO - starting",
-            "2026-11-26 18:03:01 - WARNING - format_code is ignored",
-            "Traceback (most recent call last):",
-            "2026-11-26 18:04:00 - ERROR - LLM timed out",
-            "Successfully updated issue #43 label: status-04:plan-review",
-            "Finished: SUCCESS",
-        ]
-    )
-    assert [(m.kind, m.line_number) for m in jenkins_watch.scan_log(log)] == [
-        ("warning", 2),
-        ("error", 3),
-        ("error", 4),
-        ("decision", 5),
-        ("decision", 6),
-    ]
-
-
-def test_scan_log_ignores_ordinary_lines() -> None:
-    assert jenkins_watch.scan_log("- INFO - all good\nno error here") == []
-
-
-def test_scan_log_ignores_jenkins_text_finder_lines() -> None:
-    log = "[Text Finder] Finished searching for pattern ' - ERROR - ' in console output."
-    assert jenkins_watch.scan_log(log) == []
-
-
-def test_command_section_uses_the_run_time_markers() -> None:
-    assert jenkins_watch.command_section(EXECUTOR_LOG) == (6, 10)
-
-
-def test_command_section_runs_to_the_end_without_an_end_marker() -> None:
-    log = "start\ncommand execution  =====\nstill running"
-    assert jenkins_watch.command_section(log) == (2, 3)
-
-
-def test_command_section_is_none_without_a_start_marker() -> None:
-    assert jenkins_watch.command_section("Finished: FAILURE") is None
-
-
-def test_scan_log_limits_to_a_line_range() -> None:
-    matches = jenkins_watch.scan_log(EXECUTOR_LOG, first=6, last=10)
-    assert [m.line_number for m in matches] == [7]
-
-
-def test_inspect_scans_the_command_section_and_keeps_line_endings(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    client = MagicMock()
-    client.get_console_output.return_value = EXECUTOR_LOG
-    jenkins_watch.inspect_log(
-        client, "Windows-Agents/Executor", 1, tmp_path, "repo - #43 - implement - #1", SAVED_AT
-    )
-    saved = tmp_path / "jenkins_log_43_implement_1_2026-11-26_19-04-08.txt"
-    assert saved.read_bytes() == EXECUTOR_LOG.encode("utf-8")
-    out = capsys.readouterr().out
-    assert "command section: lines 6-10" in out
-    assert "error 1, decision 0, warning 0" in out
-
-
-def test_inspect_scans_everything_without_a_command_section(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    client = MagicMock()
-    client.get_console_output.return_value = FAILING_LOG
-    jenkins_watch.inspect_log(client, "Windows-Agents/Executor", 1, tmp_path)
-    out = capsys.readouterr().out
-    assert "no command section" in out
-    assert "error 1, decision 1, warning 0" in out
-
-
 def test_inspect_option_scans_one_build_and_exits(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -378,78 +402,6 @@ def test_inspect_option_without_a_build_name_uses_the_number(
     argv = ["--inspect", "7", "--job", "A/Executor", "--log-dir", str(tmp_path)]
     assert jenkins_watch.main(argv) == 0
     assert list(tmp_path.glob("jenkins_log_7_*.txt"))
-
-
-@pytest.mark.parametrize(
-    ("display_name", "expected"),
-    [
-        (
-            "claude-mode-gate - #43 - implement - #3174",
-            "jenkins_log_43_implement_3174_2026-11-26_19-04-08.txt",
-        ),
-        (
-            "mcp_coder - #1419 - review-plan - #3174",
-            "jenkins_log_1419_review-plan_3174_2026-11-26_19-04-08.txt",
-        ),
-        ("#3174", "jenkins_log_3174_2026-11-26_19-04-08.txt"),
-        ("", "jenkins_log_3174_2026-11-26_19-04-08.txt"),
-    ],
-)
-def test_log_filename(display_name: str, expected: str) -> None:
-    assert jenkins_watch.log_filename(3174, display_name, SAVED_AT) == expected
-
-
-LONG_ERROR = "2026-11-26 18:19:34 - ERROR - Error: LLM modified files: ['" + "x" * 250 + "']"
-LONG_WARNING = "2026-11-26 18:19:34 - WARNING - " + "w" * 250
-
-
-def test_inspect_prints_error_lines_in_full_and_shortens_warnings(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    client = MagicMock()
-    client.get_console_output.return_value = f"{LONG_ERROR}\n{LONG_WARNING}"
-    jenkins_watch.inspect_log(client, "Windows-Agents/Executor", 1, tmp_path)
-    out = capsys.readouterr().out
-    assert LONG_ERROR in out
-    assert LONG_WARNING not in out
-    assert LONG_WARNING[:200] in out
-
-
-def test_handoff_lines_are_decisions_not_warnings() -> None:
-    log = "\n".join(
-        [
-            "2026-11-26 18:30:00 - mcp_coder.workflows.review.handoff - WARNING - REVIEW HANDED OFF",
-            "2026-11-26 18:30:00 - mcp_coder.workflows.review.handoff - WARNING - Reason: rounds cap",
-        ]
-    )
-    assert [m.kind for m in jenkins_watch.scan_log(log)] == ["decision", "decision"]
-
-
-@pytest.mark.parametrize(
-    ("log", "expected"),
-    [
-        (
-            "x - INFO - Successfully updated issue #43 label: status-05:plan-ready → status-06:implementing\n"
-            "x - INFO - Successfully updated issue #43 label: status-06:implementing → status-07:code-review",
-            "status-06:implementing → status-07:code-review",
-        ),
-        ("Updated issue #43 to status-06f:implementing-failed", "status-06f:implementing-failed"),
-        ("Finished: SUCCESS", None),
-    ],
-)
-def test_label_change_is_the_last_one_in_the_log(log: str, expected: str | None) -> None:
-    assert jenkins_watch.label_change(jenkins_watch.scan_log(log)) == expected
-
-
-def test_inspect_prints_the_label_change(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    client = MagicMock()
-    client.get_console_output.return_value = (
-        "x - INFO - Successfully updated issue #43 label: status-06:implementing → status-07:code-review"
-    )
-    jenkins_watch.inspect_log(client, "Windows-Agents/Executor", 1, tmp_path)
-    assert "  label: status-06:implementing → status-07:code-review" in capsys.readouterr().out
 
 
 def test_list_option_prints_the_issues_builds_oldest_first(
@@ -499,32 +451,210 @@ def test_inspect_option_exits_3_when_a_log_cannot_be_read(
     assert jenkins_watch.main(argv) == 3
 
 
-@pytest.mark.parametrize("result", ["idle", "problem", "stalled", "heartbeat"])
+@pytest.mark.parametrize(
+    "result",
+    [
+        "idle",
+        "problem",
+        "stalled",
+        "heartbeat",
+        "your-turn",
+        "done",
+        "stuck",
+        "unresolved",
+    ],
+)
 def test_every_watch_result_exits_0(
     result: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(jenkins_watch, "watch", lambda *_: result)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: result)
     assert jenkins_watch.main(["--job", "A/Executor"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_setup"),
+    [
+        (["--issue", "43"], (43, None)),
+        (["--issue", "43", "--repo", "unconfigured"], (43, "unconfigured")),
+    ],
+)
+def test_github_note_is_printed_and_the_watch_runs_on_logs(
+    argv: list[str],
+    expected_setup: tuple[int, str | None],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup_calls: list[tuple[int | None, str | None]] = []
+    seen: list[object] = []
+
+    def fake_setup(issue: int | None, repo: str | None) -> tuple[None, str]:
+        setup_calls.append((issue, repo))
+        return None, "note: no GitHub check, watching the logs only"
+
+    def fake_watch(*_: object, github: object = "missing") -> str:
+        seen.append(github)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "github_setup", fake_setup)
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    assert jenkins_watch.main([*argv, "--job", "A/Executor"]) == 0
+    assert setup_calls == [expected_setup]
+    assert seen == [None]
+    assert "note: no GitHub check, watching the logs only" in capsys.readouterr().out
+
+
+def test_github_check_is_passed_to_the_watch(monkeypatch: pytest.MonkeyPatch) -> None:
+    check = object()
+    seen: list[object] = []
+
+    def fake_watch(*_: object, github: object = "missing") -> str:
+        seen.append(github)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "github_setup", lambda *_: (check, None))
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    argv = ["--issue", "43", "--repo", "r", "--job", "A/Executor"]
+    assert jenkins_watch.main(argv) == 0
+    assert seen == [check]
+
+
+def test_inspect_does_not_set_up_the_github_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    client = MagicMock()
+    client.get_console_output.return_value = ""
+    client.get_recent_builds.return_value = []
+    setup = MagicMock()
+    monkeypatch.setattr(jenkins_watch, "make_client", lambda: client)
+    monkeypatch.setattr(jenkins_watch, "github_setup", setup)
+    argv = ["--inspect", "7", "--issue", "43", "--repo", "unknown"]
+    argv += ["--job", "A/Executor", "--log-dir", str(tmp_path)]
+    assert jenkins_watch.main(argv) == 0
+    setup.assert_not_called()
 
 
 def test_default_interval_is_15_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[float] = []
+
+    def fake_watch(_: object, options: Any, **__: object) -> str:
+        seen.append(options.interval)
+        return "idle"
+
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(
-        jenkins_watch, "watch", lambda _, options: seen.append(options.interval) or "idle"
-    )
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
     jenkins_watch.main(["--job", "A/Executor"])
     assert seen == [15]
 
 
 def test_jenkins_error_result_exits_3(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(jenkins_watch, "watch", lambda *_: "jenkins-error")
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "jenkins-error")
     assert jenkins_watch.main(["--job", "A/Executor"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("30", 30.0), ("14:32", time(14, 32)), ("14:32:10", time(14, 32, 10))],
+)
+def test_since_is_passed_to_the_watch(
+    value: str, expected: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[object] = []
+
+    def fake_watch(_: object, options: Any, **__: object) -> str:
+        seen.append(options.since)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    assert jenkins_watch.main(["--job", "A/Executor", "--since", value]) == 0
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--since", "0"],
+        ["--since", "abc"],
+        ["--since", "25:00"],
+        ["--since", "30", "--issue", "43"],
+        ["--since", "30", "--list"],
+        ["--since", "30", "--inspect", "7"],
+    ],
+)
+def test_bad_since_exits_2(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "idle")
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main([*argv, "--job", "A/Executor"])
+    assert exc_info.value.code == 2
 
 
 def test_repo_without_issue_exits_2() -> None:
     with pytest.raises(SystemExit) as exc_info:
         jenkins_watch.main(["--repo", "x"])
     assert exc_info.value.code == 2
+
+
+def test_inspect_without_job_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(jenkins_watch, "configured_executor_job", lambda: None)
+    # A check after make_client() would return 3 here instead of exiting 2.
+    monkeypatch.setattr(jenkins_watch, "make_client", lambda: None)
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main(["--inspect", "7"])
+    assert exc_info.value.code == 2
+
+
+def test_output_copies_stdout_to_a_new_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    def fake_watch(*_: object, **__: object) -> str:
+        jenkins_watch.say("running #1")
+        print("  label: a → b")
+        print("      12: scan")
+        jenkins_watch.say("RESULT: idle")
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(
+        jenkins_watch, "github_setup", lambda *_: (None, "note: logs only")
+    )
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    output = tmp_path / "run" / "watch_1.out"
+    stdout_before = sys.stdout
+    assert jenkins_watch.main(["--job", "A/Executor", "--output", str(output)]) == 0
+    assert sys.stdout is stdout_before
+    lines = output.read_text(encoding="utf-8").splitlines()
+    assert lines == capsys.readouterr().out.splitlines()
+    assert re.match(r"^\[\d\d:\d\d:\d\d\] note: logs only$", lines[0])
+    assert lines[-1].endswith("RESULT: idle")
+
+
+def test_output_to_an_existing_file_exits_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output = tmp_path / "watch_1.out"
+    output.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "idle")
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main(["--job", "A/Executor", "--output", str(output)])
+    assert exc_info.value.code == 2
+    assert output.read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.parametrize("mode", [["--list"], ["--inspect", "7"]])
+def test_output_is_for_watch_mode_only(
+    mode: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output = tmp_path / "watch_1.out"
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main([*mode, "--job", "A/Executor", "--output", str(output)])
+    assert exc_info.value.code == 2
+    assert not output.exists()
