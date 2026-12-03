@@ -25,3 +25,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-03
+
+**Findings**:
+
+`pr_info/steps/step_14.md:62` — low — The kit row for "a missing path (`{ deny: "… failed: ENOENT" }`) under `/home/u/.claude/plugins` denies through the walk" does not test the walk. The spelled path `/home/u/.claude/plugins/...` already hits the `~/.claude/plugins/**` deny, so the row passes even if the walk or the ENOENT recognition is broken in the engine. Use a harmless spelling instead: for example `/repo/link/new/x.ts`, where `/repo/link/new/x.ts` and `/repo/link/new` answer ENOENT and `/repo/link` resolves to `/home/u/.claude/plugins`.
+`pr_info/steps/step_14.md:41` — low — The precedence over all path fields is split. `checkPaths` in `guards.ts` ranks the string fields, and `register.ts` adds the field asks with `?? targets.asks[0]`. The issue's Decisions say the guard function in `guards.ts` returns the one result: deny, then "cannot verify", then an ordinary ask, over all path fields. As planned, the non-string-field rows (`move_file` non-string source plus a protected destination, and the `mcp__other__edit_file` ordinary ask) can only be pinned in kit rows, outside the 95% vitest coverage of `guards.ts`. Passing `asks` into `checkPaths` keeps the whole precedence pure and testable in `tests/guards-verify.test.ts`.
+`pr_info/steps/step_12.md:43` — low — The acceptance criteria want a kit row pinning `SUBAGENT_BASH` as the fallback for a missing or empty command. The step adds only the `command: ""` row. Add a subagent Bash row with no `command` field.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_14.md (around line 62): change the kit row for the missing-path walk so the spelled path does not already hit a protected deny. Use `/repo/link/new/x.ts`, where `/repo/link/new/x.ts` and `/repo/link/new` answer `{ deny: "… failed: ENOENT" }` and `/repo/link` resolves to `/home/u/.claude/plugins`. Expect a deny that can only come through the walk.
+- In pr_info/steps/step_14.md (around line 41): pass the non-string field asks (`targets.asks`) into `checkPaths` in `guards.ts`, so that `checkPaths` returns the single result across all path fields: deny, then 'cannot verify', then an ordinary ask. Remove the `?? targets.asks[0]` fallback from `register.ts`. Add vitest rows in `tests/guards-verify.test.ts` for `move_file` with a non-string source and a protected destination (deny), and for the `mcp__other__edit_file` ordinary ask.
+- In pr_info/steps/step_12.md (around line 43): add a kit row for subagent Bash with no `command` field that expects the `SUBAGENT_BASH` fallback, next to the existing `command: ""` row.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
