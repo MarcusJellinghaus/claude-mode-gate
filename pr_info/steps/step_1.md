@@ -72,7 +72,7 @@ These are enforced from step 2 on.
 - **No name-only descriptions.** `jsdoc/informative-docs` rejects a description built only from the words of the name plus filler words (`a`, `an`, `the`, `of`, `in`). Examples that fail:
   - "Gate state." on `GateState`;
   - "The verdict." on `Verdict`;
-  - "Loads the config." on `loadConfig`.
+  - "Load config." on `loadConfig`. The rule compares exact words without stemming, so "Loads the config." would pass; don't rely on that.
 
   Add what the export is for, for example "The three answers a permission check can give."
 

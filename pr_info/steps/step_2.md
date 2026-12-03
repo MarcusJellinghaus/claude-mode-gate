@@ -1,8 +1,8 @@
-# Step 2: jsdoc rules in `eslint.config.js`, with their test
+# Step 2: jsdoc rules in `eslint.config.js`, with their test and docs
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md` exactly. Test first: write `tests/eslint-jsdoc.test.ts` and see it fail. Then add the explicit jsdoc rule list to the existing `plugin/hooks/**/*.ts` block in `eslint.config.js` and make the test pass. Fix any doc comment that `npm run lint` reports in `plugin/hooks/`. Add one line to `CHANGELOG.md`. Run `npm run format`, then `npm run check`, then make one commit with `git_commit` and explicit `paths`.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md` exactly. Test first: write `tests/eslint-jsdoc.test.ts` and see it fail. Then add the explicit jsdoc rule list to the existing `plugin/hooks/**/*.ts` block in `eslint.config.js` and make the test pass. Fix any doc comment that `npm run lint` reports in `plugin/hooks/`. Add one line to `CHANGELOG.md`, and make the three edits to `.claude/CLAUDE.md` and the one to `docs/design.md` in Part D. Run `npm run format`, then `npm run check`, then make one commit with `git_commit` and explicit `paths`.
 
 ## Precondition
 
@@ -14,7 +14,9 @@
 - Modified:
   - `eslint.config.js`: the existing block with `files: ["plugin/hooks/**/*.ts"], plugins: { jsdoc }`;
   - `plugin/hooks/*.ts`: only if lint reports a doc comment;
-  - `CHANGELOG.md`.
+  - `CHANGELOG.md`;
+  - `.claude/CLAUDE.md`;
+  - `docs/design.md`.
 
 ## Part A: the test, written first
 
@@ -143,6 +145,40 @@ Add one line at the top of `## Unreleased`:
 - `npm run lint` requires a `/** */` doc comment with a meaningful description on every exported declaration in `plugin/hooks/` (eslint-plugin-jsdoc, rules listed in `eslint.config.js`); types in JSDoc are rejected there. `scripts/`, `tests/`, `plugin/tests/` and `plugin/types/` are not checked. `tests/eslint-jsdoc.test.ts` proves the scope and the rules.
 ```
 
+## Part D: `.claude/CLAUDE.md` and `docs/design.md`
+
+Make the edits with `edit_file`. `npm run docs:lint` and `npm run check:docs`, both run by `npm run check`, check them. `npm run format` (Prettier) may re-pad the Commands table in `.claude/CLAUDE.md`; keep its result.
+
+1. **`.claude/CLAUDE.md`, Commands table, `npm run lint` row.** Old cell text:
+
+   ```markdown
+   ESLint, type-aware `strictTypeChecked` rules and eslint-plugin-security's recommended rules; any warning fails
+   ```
+
+   New cell text:
+
+   ```markdown
+   ESLint, type-aware `strictTypeChecked` rules, eslint-plugin-security's recommended rules and eslint-plugin-jsdoc's doc-comment rules on the exports of `plugin/hooks/`; any warning fails
+   ```
+
+2. **`.claude/CLAUDE.md`, Testing strategy item 1 (Static analysis).** Add this sentence after the one ending "non-exhaustive `switch` statements over verdicts or modes.":
+
+   ```markdown
+   eslint-plugin-jsdoc requires a `/** */` doc comment with a meaningful description on every export in `plugin/hooks/` and rejects types in JSDoc.
+   ```
+
+3. **`.claude/CLAUDE.md`, Principles.** Add this bullet after the **Clean code.** bullet:
+
+   ```markdown
+   - **Doc comments.** Exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why; `npm run lint` enforces it.
+   ```
+
+4. **`docs/design.md`, "Working principles".** Add this bullet after the "Clean code:" bullet:
+
+   ```markdown
+   - Doc comments: exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why.
+   ```
+
 ## Check before committing
 
 1. Delete any `.scratch/*.ts` probe you wrote.
@@ -153,4 +189,4 @@ Add one line at the top of `## Unreleased`:
 
 `build(lint): require doc comments on the exported API of plugin/hooks (#70)`
 
-Paths: `tests/eslint-jsdoc.test.ts`, `eslint.config.js`, `CHANGELOG.md`, and any `plugin/hooks/*.ts` you fixed.
+Paths: `tests/eslint-jsdoc.test.ts`, `eslint.config.js`, `CHANGELOG.md`, `.claude/CLAUDE.md`, `docs/design.md`, and any `plugin/hooks/*.ts` you fixed.

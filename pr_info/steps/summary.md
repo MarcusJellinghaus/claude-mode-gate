@@ -40,8 +40,7 @@ Not modified: `package.json`, `package-lock.json`, `knip.json`, `README.md` (it 
 Each step is one commit, and `npm run check` passes after each.
 
 1. `step_1.md`: doc comments on every export in `plugin/hooks/`. This comes first so that step 2's rules land green.
-2. `step_2.md`: the test, the rules in `eslint.config.js`, any doc-comment fixes `npm run lint` reports, and the `CHANGELOG.md` line.
-3. `step_3.md`: `.claude/CLAUDE.md` and `docs/design.md`.
+2. `step_2.md`: the test, the rules in `eslint.config.js`, any doc-comment fixes `npm run lint` reports, the `CHANGELOG.md` line, and the `.claude/CLAUDE.md` and `docs/design.md` edits, so the rule and its docs ship in one commit.
 
 ## Constraints (all steps)
 
