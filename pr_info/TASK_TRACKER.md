@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: jsdoc rules in `eslint.config.js`, with their test and docs — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/eslint-jsdoc.test.ts` (failing first), jsdoc rule list in `eslint.config.js`, doc-comment fixes reported by lint, `CHANGELOG.md` line, `.claude/CLAUDE.md` and `docs/design.md` edits
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/eslint-jsdoc.test.ts` (failing first), jsdoc rule list in `eslint.config.js`, doc-comment fixes reported by lint, `CHANGELOG.md` line, `.claude/CLAUDE.md` and `docs/design.md` edits
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

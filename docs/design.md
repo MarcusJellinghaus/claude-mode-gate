@@ -35,6 +35,7 @@ The mod guards against **mistakes** (a model that wanders off or picks the wrong
 - TDD: write a failing test first, then the simplest code that passes, then refactor.
 - KISS: the simplest design that works. Nothing without a present need.
 - Clean code: small functions, names that state intent, no dead code, comments explain why.
+- Doc comments: exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why.
 - Concise writing: chat, commits, PRs, docs and comments are short and readable.
 
 ## Concepts

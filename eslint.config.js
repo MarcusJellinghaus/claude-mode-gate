@@ -25,9 +25,29 @@ export default tseslint.config(
     },
   },
   {
-    // Registered ahead of its rules (#70) so the exported hooks API can be checked for doc comments.
+    // Listed rule by rule, not spread from a preset, so a plugin release cannot switch rules on.
     files: ["plugin/hooks/**/*.ts"],
     plugins: { jsdoc },
+    rules: {
+      "jsdoc/require-jsdoc": [
+        "error",
+        {
+          publicOnly: true,
+          enableFixer: false,
+          contexts: [
+            "ExportNamedDeclaration > TSInterfaceDeclaration",
+            "ExportNamedDeclaration > TSTypeAliasDeclaration",
+            "ExportNamedDeclaration > VariableDeclaration",
+          ],
+        },
+      ],
+      "jsdoc/require-description": ["error", { contexts: ["any"] }],
+      "jsdoc/no-blank-blocks": "error",
+      "jsdoc/informative-docs": "error",
+      "jsdoc/no-types": "error",
+      "jsdoc/check-param-names": "error",
+      "jsdoc/check-tag-names": ["error", { typed: true }],
+    },
   },
   {
     // `on(...)` is overloaded over every engine event, and checking each hook callback
