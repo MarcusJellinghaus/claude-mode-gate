@@ -36,3 +36,17 @@ tasks
 
 applied
 applied — tests and npm run check not run (no shell in this session); the new rows have not been seen to fail before the fix or pass after it, and nothing is committed.
+
+## Round 3 — 2026-12-04
+
+**Findings**:
+
+`plugin/hooks/guards.ts:315` — medium — Partly left over from round 2. When there is no usable `homeDir`, `reachesOutside` checks the `realPath` of every candidate, including a relative path joined to `cwd()` or `MCP_CODER_PROJECT_DIR`. If either folder lies outside `root()`, an in-project relative write such as `src/a.ts` asks "cannot verify", and is denied while not set up. The issue's missing-home rule asks only for absolute paths outside the project or relative paths that escape it, judged against `root()`. Fix: for a relative path, look only at the realPaths of the candidates built from `root()` and its own realPath. Add a `tests/guards-verify.test.ts` row with no home and `cwd()` outside the root, expecting no result for `src/a.ts`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
