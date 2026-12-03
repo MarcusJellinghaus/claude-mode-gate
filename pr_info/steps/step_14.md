@@ -38,10 +38,10 @@ pathGuard: targets = guardTargets(call); if undefined -> return undefined   // n
            ctx = await guardContext($, config); home = ctx.homeDirs[0]
            for path of targets.paths: c = candidatesOf(path, ctx.projectDirs, home)
              resolved = "unverifiable" in c ? [] : await all(c.map(p => resolveField(p, stat)))
-           return checkPaths({ targets: [{ path, resolved }…], ctx, setUp }) ?? targets.asks[0]
+           return checkPaths({ targets: [{ path, resolved }…], asks: targets.asks, ctx, setUp })
 ```
 
-`checkPaths` only ever returns rank 1 or higher, and a field ask is rank 1, so `?? targets.asks[0]` keeps the issue's precedence over all path fields: deny, then cannot verify, then an ordinary ask.
+`checkPaths` (step 8) ranks the field asks with the string fields, so it alone returns the single result over all path fields: deny, then cannot verify, then an ordinary ask. `register.ts` has no fallback of its own. The early return for a call with no string field returns `asks[0]` without any `$` call; with no string field, that is the result `checkPaths` would return.
 
 ## DATA
 
@@ -59,7 +59,7 @@ Kit rows (harness `HOME = /home/u`, root `/repo`; on Windows the kit rewrites to
 - `mcp__mcp-workspace__move_file` with a non-string `source_path` and `destination_path: "/repo/.claude/settings.json"` → deny (the field ask does not hide the deny on the other field);
 - a `stat` that echoes a different `realPath` for the root (another spelling) still lets `.claude/settings.json` under it deny;
 - a `stat` refusal on a context folder skips that spelling and the spelled folder still applies;
-- a missing path (`{ deny: "… failed: ENOENT" }`) under `/home/u/.claude/plugins` denies through the walk;
+- a missing path denies only through the walk: `Edit /repo/link/new/x.ts`, where the `stat` option answers `{ deny: "stat <path> failed: ENOENT" }` for `/repo/link/new/x.ts` and `/repo/link/new`, and `{ realPath: "/home/u/.claude/plugins" }` for `/repo/link`, is denied with the `~/.claude/plugins/**` message (the spelled path alone hits nothing);
 - a repo-set `HOME` (`settings: { project: { env: { HOME: "/evil" } } }`, env `HOME=/evil`, no `USERPROFILE`) does not become the home: `Edit /evil/.bashrc` asks "cannot verify";
 - an NFD-spelled protected path denies (root `/répo` precomposed, path `/re\u0301po/.claude/settings.json`) — pins NFC in the engine runtime;
 - not set up (`files: {}`): `Edit /repo/.claude/settings.json` denies, `Edit /repo/package.json` passes Claude Code's verdict;

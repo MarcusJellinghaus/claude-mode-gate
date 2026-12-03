@@ -41,6 +41,7 @@ In `plugin/tests/tool-hooks.test.ts` (a `ls` hint is `use Glob to find files`; b
 - "without an approver …" → `${BASH_DOWNGRADE}. ${LS_HINT}. profiles that would allow it: lister`;
 - both subagent rows that expect `SUBAGENT_BASH` for `ls` now expect `mode-gate: ${LS_HINT}`;
 - new row: a subagent Bash call with `command: ""` is denied with `SUBAGENT_BASH` (the fallback);
+- new row: a subagent Bash call with no `command` field is denied with `SUBAGENT_BASH` (the fallback);
 - new row: a user `redirectHints` entry (`{ "ls": "use list_directory" }` in the config file) replaces the default text.
 
 README: one line on the hint and the `redirectHints` key; CHANGELOG: one entry.

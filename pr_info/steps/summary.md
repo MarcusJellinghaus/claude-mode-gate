@@ -35,7 +35,7 @@ register.ts tool.check
            ctx = guardContext($, config)  // root, cwd, MCP_CODER_PROJECT_DIR, trusted home,
                                           // config file, log file + their walked realPaths
            per path: candidatesOf -> resolveField(candidate, p => $.fs.stat(p, { resolve: true }))
-           checkPaths({ targets, ctx, setUp }) ?? asks[0] -> PathHit | undefined
+           checkPaths({ targets, asks, ctx, setUp })  -> PathHit | undefined
   d = gateDecision({ ..., deps: depsFor(g, hit ? [hit.result] : []) })
   toast = toastFor(hit, guards, d, tool)  -> $.ui.toast in try/catch
 ```

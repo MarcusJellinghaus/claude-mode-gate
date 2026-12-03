@@ -50,7 +50,7 @@ for each field (no early return): value a string -> paths.push(value)
 return { paths, asks }
 ```
 
-The field asks are ordinary asks (rank 1, never converted while not set up). They do not stop the other fields from being checked: step 14 returns `checkPaths(...)` when it hits, else `asks[0]`. A deny or "cannot verify" on a string field therefore beats a field ask, as the issue's precedence requires (deny, then cannot verify, then an ordinary ask, over all path fields).
+The field asks are ordinary asks (rank 1, never converted while not set up). They do not stop the other fields from being checked: step 8 passes them into `checkPaths`, which ranks them with the string fields. A deny or "cannot verify" on a string field therefore beats a field ask, as the issue's precedence requires (deny, then cannot verify, then an ordinary ask, over all path fields).
 
 ## DATA
 
