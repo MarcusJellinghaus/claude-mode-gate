@@ -258,6 +258,16 @@ describe.each([[[]], [[""]], [["   "]], [["relative/home"]]])(
       const two = { ...ctx, projectDirs: [PROJECT, "D:\\work"] };
       expect(run(edit("src/a.ts"), { ctx: two })).toBeUndefined();
     });
+
+    it("asks for a project path that resolves outside the project", () => {
+      const resolved = { link: real("/home/u/.bashrc") };
+      expect(run(edit("link"), { ctx, resolved })).toStrictEqual(cannot("link", NO_HOME));
+    });
+
+    it("gives no result for a project path that resolves inside the project", () => {
+      const resolved = { link: real(`${PROJECT}\\src\\a.ts`) };
+      expect(run(edit("link"), { ctx, resolved })).toBeUndefined();
+    });
   },
 );
 

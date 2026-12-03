@@ -299,6 +299,17 @@ function escapesRoot(path: string, root: string | undefined, drive: string | und
   return !isNormal(rootForm) || !isNormal(form) || !isInside(form, rootForm);
 }
 
+// A symlink inside the project can land outside it, where no home entry can be checked.
+function reachesOutside(
+  path: string,
+  resolved: readonly Resolved[],
+  root: string | undefined,
+  drive: string | undefined,
+): boolean {
+  if (escapesRoot(path, root, drive)) return true;
+  return resolved.some((r) => "realPath" in r && escapesRoot(r.realPath, root, drive));
+}
+
 interface Scope {
   ctx: GuardContext;
   home: string | undefined;
@@ -319,7 +330,7 @@ function rankTarget({ path, resolved }: PathTarget, scope: Scope): Ranked[] {
     const hits = hitsOf(form, bases).map((result) => ranked(result, path));
     return form.shortName && !hasReal ? [...hits, cannotVerify(path, SHORT_NAME)] : hits;
   });
-  if (home === undefined && escapesRoot(path, ctx.projectDirs[0], drive)) {
+  if (home === undefined && reachesOutside(path, resolved, ctx.projectDirs[0], drive)) {
     results.push(cannotVerify(path, NO_HOME));
   }
   return results;
