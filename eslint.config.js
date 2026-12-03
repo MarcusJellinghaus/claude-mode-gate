@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import jsdoc from "eslint-plugin-jsdoc";
 import pluginSecurity from "eslint-plugin-security";
 import tseslint from "typescript-eslint";
 
@@ -22,6 +23,11 @@ export default tseslint.config(
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/consistent-type-imports": "error",
     },
+  },
+  {
+    // Registered ahead of its rules (#70) so the exported hooks API can be checked for doc comments.
+    files: ["plugin/hooks/**/*.ts"],
+    plugins: { jsdoc },
   },
   {
     // `on(...)` is overloaded over every engine event, and checking each hook callback
