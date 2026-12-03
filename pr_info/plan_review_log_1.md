@@ -21,3 +21,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-03
+
+**Findings**:
+
+pr_info/steps/step_2.md:49 — medium — The planned `jsdocSeverities(config: { rules?: Record<string, unknown> } | undefined)` will receive `any`, because ESLint 10's `calculateConfigForFile` returns `Promise<any>` (`node_modules/eslint/lib/types/index.d.ts:1190`). `npm run lint` covers `tests/` with `strictTypeChecked`, and its `@typescript-eslint/no-unsafe-argument` rule rejects an `any` argument, so this design fails the step's own gate. Fix: give the parameter the type `unknown` and narrow it inside the helper, or assign the awaited result to a typed variable at the call site before passing it.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md around line 49, change the planned `jsdocSeverities` helper so it takes `config: unknown` and narrows it inside the helper (for example, check that it is an object with a `rules` record) before reading severities. ESLint's `calculateConfigForFile` returns `Promise<any>`, so the current typed parameter gets an `any` argument, and `@typescript-eslint/no-unsafe-argument` fails `npm run lint`. Update the step's code sketch and test description to match.
+
+**Changes**:
+
+applied
+applied
