@@ -66,7 +66,15 @@ export DISABLE_AUTOUPDATER=1
 export MCP_TIMEOUT=30000
 export PATH="$MCP_CODER_VENV_PATH:$PATH"
 
-# === Step 5: Platform-specific MCP config override ===
+# === Step 5: Project setup check, as in mcp-coder (skipped when mcp-coder isn't installed) ===
+if [ -x "$MCP_CODER_VENV_PATH/mcp-coder" ]; then
+    if ! "$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"; then
+        echo
+        read -r -p "Press Enter to start Claude anyway " _ || true
+    fi
+fi
+
+# === Step 6: Platform-specific MCP config override ===
 # .mcp.json is Windows-only (uses .exe, backslashes, ${USERPROFILE}, \Lib\).
 MCP_CONFIG_OVERRIDE=""
 case "$(uname)" in
