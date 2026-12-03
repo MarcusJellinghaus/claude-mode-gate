@@ -2,7 +2,7 @@
 
 A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-**Status:** in development. The config loader, the commands below and the permission gate work; the guards and the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+**Status:** in development. The config loader, the commands below, the permission gate and the path guards work; the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
 Requires Claude Code 2.1.326 or newer.
 
@@ -23,6 +23,16 @@ Requires Claude Code 2.1.326 or newer.
 - An organisation ceiling of `deny` denies the call, also when the mod is not set up.
 - Without a user config (not set up) the mod adds no rules, and Claude Code decides.
 - When the gate itself fails, it denies the call, or asks where someone can answer.
+
+## Path guards
+
+The guards check the paths that `Edit`, `Write` and the mcp-workspace write tools name, also through symlinks and for files not there yet.
+
+- Denied: the mod's config and log files, `settings*.json` in any `.claude` folder, `~/.claude/plugins/**` and the shell profiles.
+- Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`.
+- A spelling the guard cannot check asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored.
+- In a headless run, such as mcp-coder's automation, these asks are denies.
+- Not set up, a "cannot verify" ask is a deny; the other asks leave the call to Claude Code.
 
 ## Starting profiles
 

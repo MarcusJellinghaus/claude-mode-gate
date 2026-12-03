@@ -131,9 +131,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 [step_14.md](./steps/step_14.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 15: `register.ts` — toast on a path-guard deny
 
