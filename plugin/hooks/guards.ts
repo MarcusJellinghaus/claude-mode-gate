@@ -9,6 +9,8 @@ export const LOG_FILE_NAME = "mode-gate.log.jsonl";
 export interface GuardContext {
   /** `[0]` is `$.session.root()`. */
   projectDirs: readonly string[];
+  /** Where `$.session.root()` lands; a path landing under it is inside the project too. */
+  rootRealPath?: string | undefined;
   /** Empty: no home folder. */
   homeDirs: readonly string[];
   /** Empty when the mod has no config path. */
@@ -291,23 +293,26 @@ const SHORT_NAME = "a short 8.3 name it cannot resolve";
 const isInside = (form: NormalPath, dir: NormalPath): boolean =>
   form.root === dir.root && startsWith(form.segments, dir.segments);
 
-// Only the root-joined spelling counts: other project folders must not make a path escape.
-function escapesRoot(path: string, root: string | undefined, drive: string | undefined): boolean {
-  if (root === undefined) return true;
-  const rootForm = normalisePath(root, drive);
-  const form = normalisePath(isRooted(path) ? path : joinPath(root, path), drive);
-  return !isNormal(rootForm) || !isNormal(form) || !isInside(form, rootForm);
+function isUnder(path: string, dir: string, drive: string | undefined): boolean {
+  const dirForm = normalisePath(dir, drive);
+  const form = normalisePath(path, drive);
+  return isNormal(dirForm) && isNormal(form) && isInside(form, dirForm);
 }
 
-// A symlink inside the project can land outside it, where no home entry can be checked.
+// Only the root counts, spelled or where it lands: other project folders must not make a path
+// escape. A symlink inside the project can land outside it, where no home entry can be checked.
 function reachesOutside(
   path: string,
   resolved: readonly Resolved[],
-  root: string | undefined,
+  ctx: GuardContext,
   drive: string | undefined,
 ): boolean {
-  if (escapesRoot(path, root, drive)) return true;
-  return resolved.some((r) => "realPath" in r && escapesRoot(r.realPath, root, drive));
+  const [root] = ctx.projectDirs;
+  if (root === undefined) return true;
+  const roots = ctx.rootRealPath === undefined ? [root] : [root, ctx.rootRealPath];
+  const outside = (p: string): boolean => !roots.some((dir) => isUnder(p, dir, drive));
+  if (outside(isRooted(path) ? path : joinPath(root, path))) return true;
+  return resolved.some((r) => "realPath" in r && outside(r.realPath));
 }
 
 interface Scope {
@@ -330,7 +335,7 @@ function rankTarget({ path, resolved }: PathTarget, scope: Scope): Ranked[] {
     const hits = hitsOf(form, bases).map((result) => ranked(result, path));
     return form.shortName && !hasReal ? [...hits, cannotVerify(path, SHORT_NAME)] : hits;
   });
-  if (home === undefined && reachesOutside(path, resolved, ctx.projectDirs[0], drive)) {
+  if (home === undefined && reachesOutside(path, resolved, ctx, drive)) {
     results.push(cannotVerify(path, NO_HOME));
   }
   return results;

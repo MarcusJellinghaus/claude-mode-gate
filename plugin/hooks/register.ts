@@ -151,16 +151,23 @@ const statOf =
   (p) =>
     $.fs.stat(p, { resolve: true });
 
+const isRootedString = (p: string | undefined): p is string => p !== undefined && isRooted(p);
+
+// Where a rooted spelling lands; undefined when the walk cannot tell.
+async function realPathOf(p: string, stat: StatFn): Promise<string | undefined> {
+  const r = await resolveField(p, stat);
+  return "realPath" in r && isRooted(r.realPath) ? r.realPath : undefined;
+}
+
 // Each rooted spelling, then where it lands; a relative or empty value would make every
 // relative path "cannot verify", and an unverifiable walk adds nothing.
 async function withRealPaths(
   paths: readonly (string | undefined)[],
   stat: StatFn,
 ): Promise<string[]> {
-  const spelled = paths.filter((p): p is string => p !== undefined && isRooted(p));
-  const walked = await Promise.all(spelled.map((p) => resolveField(p, stat)));
-  const real = walked.flatMap((r) => ("realPath" in r && isRooted(r.realPath) ? [r.realPath] : []));
-  return [...spelled, ...real];
+  const spelled = paths.filter(isRootedString);
+  const real = await Promise.all(spelled.map((p) => realPathOf(p, stat)));
+  return [...spelled, ...real.filter(isRootedString)];
 }
 
 // Rebuilt per covered call, never stored. A repo-set HOME is withheld, as in the loader.
@@ -172,8 +179,13 @@ async function guardContext($: EngineInterface, config: LoadResult): Promise<Gua
   const cwd = await $.session.cwd();
   // Unfiltered: it only adds project folders.
   const mcp = await $.env.get("MCP_CODER_PROJECT_DIR");
+  // The root is walked once: its realPath is a project folder and anchors "inside the project".
+  const rootReal = isRooted(root) ? await realPathOf(root, stat) : undefined;
+  const others = await withRealPaths([cwd, mcp], stat);
+  const rooted = isRooted(root) ? [root] : [];
   return {
-    projectDirs: await withRealPaths([root, cwd, mcp], stat),
+    projectDirs: [...rooted, ...others, ...(rootReal === undefined ? [] : [rootReal])],
+    rootRealPath: rootReal,
     homeDirs: await withRealPaths([home], stat),
     configFiles: await withRealPaths([config.configPath], stat),
     logFiles: await withRealPaths([joinPath(config.logDir, LOG_FILE_NAME)], stat),

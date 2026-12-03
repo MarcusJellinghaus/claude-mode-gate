@@ -170,6 +170,17 @@ test("a missing path is denied through the walk", async ($, on) => {
   expect(result.reason).toContain("~/.claude/plugins/** is protected");
 });
 
+test("no home: a path landing under the root's realPath is inside the project", async ($, on) => {
+  harness(on, {
+    env: { HOME: "/evil" },
+    settings: { project: { env: { HOME: "/evil" } } },
+    stat: (p) => (p.startsWith("/repo") ? { realPath: p.replace("/repo", "/mnt/repo") } : ITSELF),
+  });
+  await $.session.start(begin());
+  const result = await $.tool.check(save("src/a.ts"));
+  expect(result).toEqual({ decision: "allow" });
+});
+
 test("a repo-set HOME is not the home folder", async ($, on) => {
   harness(on, { env: { HOME: "/evil" }, settings: { project: { env: { HOME: "/evil" } } } });
   await $.session.start(begin());

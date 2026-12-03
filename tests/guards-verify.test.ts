@@ -268,6 +268,24 @@ describe.each([[[]], [[""]], [["   "]], [["relative/home"]]])(
       const resolved = { link: real(`${PROJECT}\\src\\a.ts`) };
       expect(run(edit("link"), { ctx, resolved })).toBeUndefined();
     });
+
+    describe("with a root that lands elsewhere", () => {
+      const linked: GuardContext = {
+        ...ctx,
+        projectDirs: ["/tmp/proj"],
+        rootRealPath: "/private/tmp/proj",
+      };
+
+      it("gives no result for a project path under the root's realPath", () => {
+        const resolved = { "src/a.ts": real("/private/tmp/proj/src/a.ts") };
+        expect(run(edit("src/a.ts"), { ctx: linked, resolved })).toBeUndefined();
+      });
+
+      it("asks for a project path that resolves outside both forms of the root", () => {
+        const resolved = { link: real("/home/u/.bashrc") };
+        expect(run(edit("link"), { ctx: linked, resolved })).toStrictEqual(cannot("link", NO_HOME));
+      });
+    });
   },
 );
 
