@@ -2,7 +2,7 @@ name: Claude Code latest
 
 # Daily: the version-dependent gates on the newest Claude Code release, so a breaking
 # release shows before users update. Not a required check; a failure is reported by GitHub's
-# normal notification. Its own file because ci.yml's schedule also starts the mutation tests.
+# normal notification. Its own file so its daily schedule doesn't start the rest of ci.yml.
 
 on:
   schedule:
