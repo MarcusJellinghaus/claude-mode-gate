@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveConfigPath, trustedEnv } from "../plugin/hooks/config";
+import { homeDirOf, resolveConfigPath, trustedEnv } from "../plugin/hooks/config";
 
 const NO_HOME = {
   issue: {
@@ -73,6 +73,32 @@ describe("resolveConfigPath", () => {
       });
     },
   );
+});
+
+describe("homeDirOf", () => {
+  const rows: [string, Record<string, string>, string | undefined][] = [
+    ["HOME wins", { HOME: "/home/u", USERPROFILE: "C:\\Users\\u" }, "/home/u"],
+    [
+      "an empty HOME falls through to USERPROFILE",
+      { HOME: "", USERPROFILE: "C:\\Users\\u" },
+      "C:\\Users\\u",
+    ],
+    [
+      "a relative HOME falls through to USERPROFILE",
+      { HOME: "home", USERPROFILE: "C:\\Users\\u" },
+      "C:\\Users\\u",
+    ],
+    ["a relative HOME and USERPROFILE", { HOME: "home", USERPROFILE: "Users\\u" }, undefined],
+    ["nothing set", {}, undefined],
+  ];
+
+  it.each(rows)("%s", (_, env, expected) => {
+    expect(homeDirOf(env)).toBe(expected);
+  });
+
+  it("does not return a HOME withheld as untrusted", () => {
+    expect(homeDirOf(trustedEnv({ HOME: "/evil" }, ["HOME"]).env)).toBeUndefined();
+  });
 });
 
 describe("trustedEnv", () => {

@@ -516,14 +516,17 @@ const isAbsoluteDir = (dir: string | undefined): dir is string =>
   dir !== undefined && isAbsolutePath(dir);
 const configIn = (dir: string): string => joinPath(joinPath(dir, "mode-gate"), "config.json");
 
+/**
+ * The home folder the loader uses: the first absolute HOME or USERPROFILE of the trusted env, so
+ * the guards make the same choice.
+ */
+export function homeDirOf(env: ModeGateEnv): string | undefined {
+  return [env.HOME, env.USERPROFILE].find(isAbsoluteDir);
+}
+
 /** Finds the user config file: MODE_GATE_CONFIG, else XDG_CONFIG_HOME, else the home folder. */
 export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue: Issue } {
-  const {
-    MODE_GATE_CONFIG: explicit,
-    XDG_CONFIG_HOME: xdg,
-    HOME: home,
-    USERPROFILE: profile,
-  } = env;
+  const { MODE_GATE_CONFIG: explicit, XDG_CONFIG_HOME: xdg } = env;
   if (explicit !== undefined && explicit !== "") {
     if (isAbsolutePath(explicit)) return { path: explicit };
     return {
@@ -536,7 +539,7 @@ export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue:
     };
   }
   if (isAbsoluteDir(xdg)) return { path: configIn(xdg) };
-  const homeDir = [home, profile].find(isAbsoluteDir);
+  const homeDir = homeDirOf(env);
   if (homeDir !== undefined) return { path: configIn(joinPath(homeDir, ".config")) };
   return {
     issue: {
