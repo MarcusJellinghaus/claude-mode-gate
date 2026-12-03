@@ -30,12 +30,12 @@ register.ts tool.check
   call = callFromToolCheck(e)
   hit  = await pathGuard($, call, setUp, g.config)          // new async helper
            guardTargets(call)            -> undefined: return (no $ call)
-                                         -> { hit }: missing/non-string field, ordinary ask
-                                         -> { paths }
+                                         -> { paths, asks }: asks = ordinary ask per missing/non-string field
+                                            (no paths: return asks[0], no $ call)
            ctx = guardContext($, config)  // root, cwd, MCP_CODER_PROJECT_DIR, trusted home,
                                           // config file, log file + their walked realPaths
            per path: candidatesOf -> resolveField(candidate, p => $.fs.stat(p, { resolve: true }))
-           checkPaths({ targets, ctx, setUp }) -> PathHit | undefined
+           checkPaths({ targets, ctx, setUp }) ?? asks[0] -> PathHit | undefined
   d = gateDecision({ ..., deps: depsFor(g, hit ? [hit.result] : []) })
   toast = toastFor(hit, guards, d, tool)  -> $.ui.toast in try/catch
 ```
@@ -67,6 +67,7 @@ register.ts tool.check
 - `tests/guards-fixtures.ts`
 - `tests/guards.test.ts`, `tests/guards-containment.test.ts`, `tests/guards-verify.test.ts`, `tests/guards-hints.test.ts`
 - `tests/config-hints.test.ts`
+- `tests/gate-hints.test.ts` (hint placement in `gate.ts`; `tests/gate-path.test.ts` is at the 750-line limit)
 - `plugin/tests/guard-hooks.test.ts` (kit wiring rows for guards and toasts)
 
 ### Modified
@@ -79,7 +80,7 @@ register.ts tool.check
 - `plugin/tests/tool-hooks.test.ts`: reasons now carry the hint
 - `mode-gate.schema.json`, `examples/config.json`
 - `.dependency-cruiser.cjs`, `vitest.config.ts`
-- `tests/config-paths.test.ts`, `tests/gate-path.test.ts`, `tests/repo-structure.test.ts`, `tests/config-not-set-up.test.ts`, `tests/commands-fixtures.ts` (and other tests that compare a whole `config` object)
+- `tests/config-paths.test.ts`, `tests/repo-structure.test.ts`, `tests/config-not-set-up.test.ts`, `tests/commands-fixtures.ts` (and other tests that compare a whole `config` object)
 - `.claude/CLAUDE.md`, `docs/architecture/architecture.md`, `docs/design.md`, `README.md`, `CHANGELOG.md`
 
 ## Steps

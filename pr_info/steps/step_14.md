@@ -27,19 +27,21 @@ function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps; // guards r
 - `tool.check`: `const call = callFromToolCheck(e)`, `const setUp = !notSetUp(g.config)`, `const hit = await pathGuard($, call, setUp, g.config)`, then `gateDecision({ ..., deps: depsFor(g, hit === undefined ? [] : [hit.result]) })`. The guards go in before `gateDecision`, so the headless profile probe sees them.
 - `tool.call` (Bash only) passes `depsFor(g, [])`.
 - `stat = (p: string) => $.fs.stat(p, { resolve: true })`.
-- `guardContext`: `root = await $.session.root()`, `cwd = await $.session.cwd()`, `mcp = await $.env.get("MCP_CODER_PROJECT_DIR")` (unfiltered: it only adds project folders); home = `homeDirOf(trustedEnv(deps.env, deps.untrustedEnv).env)` with `deps = await loadDeps($)` (a repo-set `HOME` is withheld; a failed `$.settings.read` withholds all, so no home). `projectDirs = [root, cwd, mcp (non-empty strings)] ++ their realPaths`; `homeDirs = home ? [home, realPath] : []`; `configFiles = configPath ? [configPath, realPath] : []`; `logFiles = [logFile, realPath]` with `logFile = joinPath(config.logDir, LOG_FILE_NAME)`. Each realPath comes from `resolveField(p, stat)`; an `Unverifiable` result adds nothing (the spelled folder still applies).
+- `guardContext`: `root = await $.session.root()`, `cwd = await $.session.cwd()`, `mcp = await $.env.get("MCP_CODER_PROJECT_DIR")` (unfiltered: it only adds project folders); home = `homeDirOf(trustedEnv(deps.env, deps.untrustedEnv).env)` with `deps = await loadDeps($)` (a repo-set `HOME` is withheld; a failed `$.settings.read` withholds all, so no home). `projectDirs = [root, cwd, mcp] ++ their realPaths`, keeping only rooted strings (`isRooted` from `paths.ts`): a relative or empty value, such as a repo-set relative `MCP_CODER_PROJECT_DIR`, is dropped before the context is built, so it cannot turn every relative write into a "cannot verify" ask; `homeDirs = home ? [home, realPath] : []`; `configFiles = configPath ? [configPath, realPath] : []`; `logFiles = [logFile, realPath]` with `logFile = joinPath(config.logDir, LOG_FILE_NAME)`. Each realPath comes from `resolveField(p, stat)`; an `Unverifiable` result adds nothing (the spelled folder still applies).
 - Nothing is written to `$.state`; the context is rebuilt per covered call.
 
 ## ALGORITHM
 
 ```text
 pathGuard: targets = guardTargets(call); if undefined -> return undefined   // no $ call
-           if "hit" in targets -> return targets.hit
+           if targets.paths is empty -> return targets.asks[0]                // no $ call
            ctx = await guardContext($, config); home = ctx.homeDirs[0]
            for path of targets.paths: c = candidatesOf(path, ctx.projectDirs, home)
              resolved = "unverifiable" in c ? [] : await all(c.map(p => resolveField(p, stat)))
-           return checkPaths({ targets: [{ path, resolved }…], ctx, setUp })
+           return checkPaths({ targets: [{ path, resolved }…], ctx, setUp }) ?? targets.asks[0]
 ```
+
+`checkPaths` only ever returns rank 1 or higher, and a field ask is rank 1, so `?? targets.asks[0]` keeps the issue's precedence over all path fields: deny, then cannot verify, then an ordinary ask.
 
 ## DATA
 
@@ -53,6 +55,8 @@ Kit rows (harness `HOME = /home/u`, root `/repo`; on Windows the kit rewrites to
 - `Edit` of `/repo/.claude/settings.json` with an approver → deny with the guard message; `fs.stat` logged with `resolve=true` only for covered tools;
 - `Edit` of `/repo/package.json` with an approver → ask whose reason carries the guard message;
 - a relative `mcp__mcp-workspace__save_file` path is stat'ed under each project folder (root, `cwd` option, `MCP_CODER_PROJECT_DIR`);
+- a relative `MCP_CODER_PROJECT_DIR` (`rel/dir`) is ignored: no `fs.stat` under it, and a relative `mcp__mcp-workspace__save_file` of `src/a.ts` does not ask "cannot verify" (Claude Code's allow stands);
+- `mcp__mcp-workspace__move_file` with a non-string `source_path` and `destination_path: "/repo/.claude/settings.json"` → deny (the field ask does not hide the deny on the other field);
 - a `stat` that echoes a different `realPath` for the root (another spelling) still lets `.claude/settings.json` under it deny;
 - a `stat` refusal on a context folder skips that spelling and the spelled folder still applies;
 - a missing path (`{ deny: "… failed: ENOENT" }`) under `/home/u/.claude/plugins` denies through the walk;

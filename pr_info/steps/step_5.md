@@ -19,8 +19,11 @@ export interface PathHit {
   result: GuardResult;
   path: string;
 }
-/** What the path guard must look at: the path fields of a covered call, or an ask for a field it cannot read. */
-export type GuardTargets = { paths: string[] } | { hit: PathHit };
+/** What the path guard must look at: the string path fields of a covered call, plus an ordinary ask per field it cannot read. */
+export interface GuardTargets {
+  paths: string[];
+  asks: PathHit[];
+}
 /** Picks the path fields of a covered write tool; undefined for every other tool. */
 export function guardTargets(call: Call): GuardTargets | undefined;
 ```
@@ -42,14 +45,17 @@ export function guardTargets(call: Call): GuardTargets | undefined;
 fields = toolName === "Edit"/"Write" ? ["file_path"] : name has "__" ? FIELDS.get(lastSegment) : undefined
 if fields undefined -> undefined
 if tool is github_issue_view and body_file is absent or null -> undefined
-for each field: value not a string -> { hit: { path: field, result: { kind: "ask", message: `${tool} has no string ${field}: cannot check its path` } } }
-return { paths: values }
+for each field (no early return): value a string -> paths.push(value)
+  else -> asks.push({ path: field, result: { kind: "ask", message: `${tool} has no string ${field}: cannot check its path` } })
+return { paths, asks }
 ```
+
+The field asks are ordinary asks (rank 1, never converted while not set up). They do not stop the other fields from being checked: step 14 returns `checkPaths(...)` when it hits, else `asks[0]`. A deny or "cannot verify" on a string field therefore beats a field ask, as the issue's precedence requires (deny, then cannot verify, then an ordinary ask, over all path fields).
 
 ## DATA
 
-`{ paths: ["C:\\x\\a.ts"] }`, `{ paths: [source, destination] }`, or `{ hit }` with an ordinary ask.
+`{ paths: ["C:\\x\\a.ts"] }`, `{ paths: [source, destination] }`, or `{ paths: [destination], asks: [<ordinary ask for source_path>] }`; every result carries `asks` (empty when all fields are strings).
 
 ## Tests (first)
 
-Every covered tool returns its field(s); a prefixed name `mcp__plugin_x_mcp-workspace__edit_file` is covered; `github_issue_view` with `body_file` covered, absent or `null` → `undefined`, a number → ordinary ask; `github_pr_view`, bare `edit_file`, `Read`, `Bash` → `undefined`; missing, `undefined` and non-string fields → ordinary ask; `mcp__other__edit_file` without `file_path` → ordinary ask; a non-object `input` → ordinary ask.
+Every covered tool returns its field(s) with `asks: []`; a prefixed name `mcp__plugin_x_mcp-workspace__edit_file` is covered; `github_issue_view` with `body_file` covered, absent or `null` → `undefined`, a number → `paths: []` and one ordinary ask; `github_pr_view`, bare `edit_file`, `Read`, `Bash` → `undefined`; missing, `undefined` and non-string fields → one ordinary ask each in `asks`; `mcp__other__edit_file` without `file_path` → `paths: []` and one ordinary ask; a non-object `input` → one ordinary ask per field; `move_file` with a non-string `source_path` and `destination_path: ".claude/settings.json"` → `paths: [".claude/settings.json"]` and one ordinary ask for `source_path` (the resulting deny is pinned in step 14).

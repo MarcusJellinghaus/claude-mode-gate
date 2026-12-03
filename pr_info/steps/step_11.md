@@ -2,11 +2,11 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md` ("Hint placement in `gate.ts`") and this file. Implement step 11 only, test first in `tests/gate-path.test.ts`. Existing rows keep the stub `redirectHint: () => undefined` and stay unchanged. Run `npm run format`, then `npm run check`, and commit with `git_commit` (explicit `paths`): `feat(gate): add the redirect hint to the mod's Bash asks`.
+Read `pr_info/steps/summary.md` ("Hint placement in `gate.ts`") and this file. Implement step 11 only, test first in a new `tests/gate-hints.test.ts` (`tests/gate-path.test.ts` is at 745 lines, the file-size limit is 750). The rows in `tests/gate-path.test.ts` keep the stub `redirectHint: () => undefined` and stay unchanged. Run `npm run format`, then `npm run check`, and commit with `git_commit` (explicit `paths`): `feat(gate): add the redirect hint to the mod's Bash asks`.
 
 ## WHERE
 
-`plugin/hooks/gate.ts`, `tests/gate-path.test.ts`
+`plugin/hooks/gate.ts`, `tests/gate-hints.test.ts` (new; builds its `GateInput` rows like `tests/gate-path.test.ts`, which is not changed)
 
 ## WHAT
 
