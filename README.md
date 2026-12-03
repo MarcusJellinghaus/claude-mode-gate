@@ -18,6 +18,7 @@ Requires Claude Code 2.1.326 or newer.
 - Bash asks unless an active rule allows the call. Deny and ask rules win over allow rules, and the mod never overrides a deny from Claude Code.
 - Where nobody can answer an ask (a headless run), the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there.
 - A subagent's Bash call needs an allow rule from the baseline; the active profiles give a subagent their deny and ask rules only.
+- The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` (below) overrides them.
 - Until the Claude Code version check at session start passes, the mod's allow rules are off. Its deny and ask rules still apply.
 - An organisation ceiling of `deny` denies the call, also when the mod is not set up.
 - Without a user config (not set up) the mod adds no rules, and Claude Code decides.

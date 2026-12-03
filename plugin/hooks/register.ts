@@ -22,6 +22,7 @@ import type { LoadDeps } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
 import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
 import type { GateDeps } from "./gate";
+import { redirectHint } from "./guards";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -141,13 +142,14 @@ async function loadedGate($: EngineInterface): Promise<LoadedGate> {
   return loaded;
 }
 
-// Guards and redirect hints come with #7.
+// Guards come with #7. A config stored before redirectHints existed has none; the default covers it.
 function depsFor(gate: LoadedGate): GateDeps {
+  const hints = gate.config.ok ? gate.config.config.redirectHints : {};
   return {
     effectiveSet: (call) => effectiveSet(gate, call.agentId),
     dropAllows,
     guards: [],
-    redirectHint: () => undefined,
+    redirectHint: (command) => redirectHint(command, hints),
     availableProfiles: (call) => availableProfiles(gate, call.agentId),
   };
 }

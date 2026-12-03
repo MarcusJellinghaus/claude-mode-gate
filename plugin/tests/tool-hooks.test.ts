@@ -18,6 +18,8 @@ const RAN = { result: "bottom: ran" };
 const BASH_DOWNGRADE = "mode-gate: no active rule allows this Bash command";
 const SUBAGENT_BASH = "mode-gate: a subagent may run only the Bash commands an allow rule holds";
 const FAILED_DENY = "mode-gate: the gate failed, call denied";
+const WHY = "Bash runs only the commands an allow rule holds";
+const LS_HINT = `${WHY}. use Glob to find files`;
 
 // Probe rows: what the kit does with the inputs and the refusals the later rows rely on.
 
@@ -35,7 +37,7 @@ test("probe 1: ceiling, approver and agentId reach the mod's tool.check", async 
     reason: "mode-gate: the organisation's ceiling denies this call",
   });
   const sub = await $.tool.check({ ...LS_INPUT, agentId: "a1", approver: "person" });
-  expect(sub).toMatchObject({ decision: "deny", reason: SUBAGENT_BASH });
+  expect(sub).toMatchObject({ decision: "deny", reason: `mode-gate: ${LS_HINT}` });
   const headless = await $.tool.check(LS_INPUT);
   expect(headless).toMatchObject({ decision: "deny" });
   expect(headless.reason).toMatch(/^mode-gate: no active rule allows this Bash command\. /);
@@ -52,7 +54,9 @@ test("probe 2: a headless Bash ask through $.tool.call is refused at tool.check"
   expect(result).toMatchObject({
     isError: true,
     result: expect.stringMatching(/^Error: /),
-    text: expect.stringContaining(`${BASH_DOWNGRADE}. no available profile allows this call`),
+    text: expect.stringContaining(
+      `${BASH_DOWNGRADE}. ${LS_HINT}. no available profile allows this call`,
+    ),
   });
 });
 
@@ -83,8 +87,20 @@ test("a Bash call no rule allows is the mod's ask, without rule", async ($, on) 
   harness(on, configured({}));
   await $.session.start(begin());
   const result = await $.tool.check({ ...LS_INPUT, approver: "person" });
-  expect(result).toMatchObject({ decision: "ask", reason: BASH_DOWNGRADE });
+  expect(result).toMatchObject({ decision: "ask", reason: `${BASH_DOWNGRADE}. ${LS_HINT}` });
   expect(result).not.toHaveProperty("rule");
+});
+
+test("a user redirectHints entry replaces the default hint", async ($, on) => {
+  const hints = { ls: "use list_directory" };
+  const files = { [USER_CONFIG]: JSON.stringify({ baseline: {}, redirectHints: hints }) };
+  harness(on, { files });
+  await $.session.start(begin());
+  const result = await $.tool.check({ ...LS_INPUT, approver: "person" });
+  expect(result).toMatchObject({
+    decision: "ask",
+    reason: `${BASH_DOWNGRADE}. ${WHY}. use list_directory`,
+  });
 });
 
 test("without an approver the mod's ask is a deny that names the profiles", async ($, on) => {
@@ -94,7 +110,7 @@ test("without an approver the mod's ask is a deny that names the profiles", asyn
   const result = await $.tool.check(LS_INPUT);
   expect(result).toMatchObject({
     decision: "deny",
-    reason: `${BASH_DOWNGRADE}. profiles that would allow it: lister`,
+    reason: `${BASH_DOWNGRADE}. ${LS_HINT}. profiles that would allow it: lister`,
   });
   expect(result).not.toHaveProperty("rule");
 });
@@ -135,9 +151,24 @@ test("tool.call gates only Bash: a denied Read is refused at tool.check", async 
 test("tool.call refuses a subagent's Bash call no allow rule holds", async ($, on) => {
   const h = harness(on, configured({}));
   await $.session.start(begin());
-  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual({ deny: SUBAGENT_BASH });
+  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual({ deny: `mode-gate: ${LS_HINT}` });
   expect(h.log).not.toContain("tool.check Bash");
   expect(h.log).not.toContain("tool.run Bash");
+});
+
+test("a subagent's Bash call with an empty command gets the fallback reason", async ($, on) => {
+  harness(on, configured({}));
+  await $.session.start(begin());
+  const result = await $.tool.call({ tool: "Bash", command: "", agentId: "a1" });
+  expect(result).toEqual({ deny: SUBAGENT_BASH });
+});
+
+test("a subagent's Bash call without a command gets the fallback reason", async ($, on) => {
+  harness(on, configured({}));
+  await $.session.start(begin());
+  // The kit types require `command` on a Bash tool.call, so this row goes through tool.check.
+  const result = await $.tool.check({ tool: "Bash", input: {}, agentId: "a1", approver: "person" });
+  expect(result).toMatchObject({ decision: "deny", reason: SUBAGENT_BASH });
 });
 
 test("tool.call passes on a subagent's Bash call an allow rule holds", async ($, on) => {
@@ -155,7 +186,7 @@ test("a subagent gets no allow rule from an active profile", async ($, on) => {
   const main = await $.tool.check({ ...LS_INPUT, approver: "person" });
   expect(main).toMatchObject({ decision: "allow" });
   const sub = await $.tool.check({ ...LS_INPUT, agentId: "a1", approver: "person" });
-  expect(sub).toMatchObject({ decision: "deny", reason: SUBAGENT_BASH });
+  expect(sub).toMatchObject({ decision: "deny", reason: `mode-gate: ${LS_HINT}` });
 });
 
 test("an active profile's deny rule still denies a subagent call", async ($, on) => {
