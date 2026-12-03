@@ -126,8 +126,16 @@ const TOOL_CONFIGS = [
   "audit-allowlist.json",
 ];
 const MCP_LAUNCH = "it can launch programs";
+const CLAUDE_SETTINGS = protect(".claude/settings*.json", "Claude Code settings can run hooks");
 
 const ENTRIES: readonly Entry[] = [
+  // The top `.claude` of the project and home folder: fixed locations, so containment reaches them.
+  ...(["project", "home"] as const).map((base): Entry => ({
+    base,
+    at: [".claude"],
+    name: /^settings.*\.json$/,
+    result: CLAUDE_SETTINGS,
+  })),
   {
     base: "home",
     at: segmentsOf(".claude/plugins"),
@@ -189,7 +197,6 @@ const ENTRIES: readonly Entry[] = [
   { base: "home", at: [".claude.json"], result: approve("~/.claude.json", MCP_LAUNCH) },
 ];
 
-const CLAUDE_SETTINGS = protect(".claude/settings*.json", "Claude Code settings can run hooks");
 const CLAUDE_DIR = approve(".claude/", "Claude Code loads skills, agents and instructions from it");
 const NPMRC = approve(".npmrc", "npm reads its settings from it");
 const CLAUDE_SETTINGS_TAIL = /^\.claude\/settings[^/]*\.json$/;
@@ -245,11 +252,21 @@ function driveOf(projectDir: string | undefined): string | undefined {
   return isNormal(p) && /^[a-z]:$/.test(p.root) ? p.root : undefined;
 }
 
+// A folder that holds an entry's fixed location hits that entry; any-depth rules are not reached.
+function containedHits(form: NormalPath, { base, dir }: BaseDir): GuardResult[] {
+  return ENTRIES.filter(
+    (e) => e.base === base && startsWith([...dir.segments, ...e.at], form.segments),
+  ).map((e) => e.result);
+}
+
 function hitsOf(form: NormalPath, bases: readonly BaseDir[]): GuardResult[] {
-  const hits = bases
-    .filter(({ dir }) => form.root === dir.root && startsWith(form.segments, dir.segments))
+  const sameRoot = bases.filter(({ dir }) => form.root === dir.root);
+  const hits = sameRoot
+    .filter(({ dir }) => startsWith(form.segments, dir.segments))
     .flatMap(({ base, dir }) => hitsUnder(base, form.segments.slice(dir.segments.length)));
-  return form.segments.at(-1) === ".npmrc" ? [...hits, NPMRC] : hits;
+  const contained = sameRoot.flatMap((b) => containedHits(form, b));
+  const all = [...hits, ...contained];
+  return form.segments.at(-1) === ".npmrc" ? [...all, NPMRC] : all;
 }
 
 const rankOf = (result: GuardResult): number => (result.kind === "deny" ? 3 : 1);
