@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Doc comments on every export in `plugin/hooks/` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: `/** */` doc comments on all exports in the seven `plugin/hooks/*.ts` files (comments only, `//` converted, file headers kept)
+- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: jsdoc rules in `eslint.config.js`, with their test and docs — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: `tests/eslint-jsdoc.test.ts` (failing first), jsdoc rule list in `eslint.config.js`, doc-comment fixes reported by lint, `CHANGELOG.md` line, `.claude/CLAUDE.md` and `docs/design.md` edits
+- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
