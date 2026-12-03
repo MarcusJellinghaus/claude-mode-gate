@@ -5,8 +5,11 @@
 # --no-audit: the real check is `npm run audit` (high severity, also in CI); npm's own
 # install summary lists low and moderate findings and only adds noise.
 # --no-fund: hides npm's "looking for funding" notice, also noise.
+# `mcp-coder setup --check` (run by claude.bat / claude.sh) reports the setup as outdated when
+# an input changed or `npm ls --all` fails: node_modules no longer matches package.json.
+# package.json also pins Claude Code, so it covers the types step too.
 [tool.mcp-coder.setup]
-steps = [ { name = "deps", argv = ["npm", "ci", "--no-audit", "--no-fund"] },
+steps = [ { name = "deps", argv = ["npm", "ci", "--no-audit", "--no-fund"], inputs = ["package-lock.json", "package.json"], check = ["npm", "ls", "--all"] },
           { name = "types", argv = ["npm", "run", "types:lay"] } ]
 
 [tool.mcp-coder.toolkit]

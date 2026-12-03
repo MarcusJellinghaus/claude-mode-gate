@@ -75,6 +75,15 @@ set "DISABLE_AUTOUPDATER=1"
 set "MCP_TIMEOUT=30000"
 set "PATH=!MCP_CODER_VENV_PATH!;!PATH!"
 
+REM === Step 5: Project setup check, as in mcp-coder (skipped when mcp-coder isn't installed) ===
+if exist "!MCP_CODER_VENV_PATH!\mcp-coder.exe" (
+    "!MCP_CODER_VENV_PATH!\mcp-coder.exe" setup --check --project-dir "%CD%"
+    if errorlevel 1 (
+        echo.
+        set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
+    )
+)
+
 echo Starting Claude Code with:
 echo   Tool env:     !MCP_CODER_VENV_PATH!
 echo   Project dir:  !MCP_CODER_PROJECT_DIR!
