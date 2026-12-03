@@ -10,6 +10,7 @@ claude-mode-gate is a Claude Code mod: one hooks module that the engine loads fr
 | `plugin/hooks/register.ts`         | Thin wiring: registers the hooks with the engine and calls `policy.ts`                                                                                                                       |
 | `plugin/hooks/config.ts`           | Config parser, validator and loader. It imports only `policy.ts` (types and `decide`), `builtin-profiles.ts` and `paths.ts`                                                                  |
 | `plugin/hooks/paths.ts`            | Pure path string helpers without I/O (`isAbsolutePath`, `joinPath`). It imports nothing                                                                                                      |
+| `plugin/hooks/guards.ts`           | The path guard (`guardTargets`: the covered write tools and their path fields). It imports `paths.ts` and only types from `policy.ts`                                                        |
 | `plugin/hooks/commands.ts`         | The `gate` state type, its transitions, the command texts and the live helpers (effective set, available profiles, drop allow lists). It imports only types from `policy.ts` and `config.ts` |
 | `plugin/hooks/gate.ts`             | The shared decision path of the tool hooks: normalisers, ceiling, answer and fail-closed `.catch` choice. It imports only `policy.ts`                                                        |
 | `plugin/hooks/builtin-profiles.ts` | The shipped profile (`git-write`), as rule strings keyed by name                                                                                                                             |
@@ -33,6 +34,7 @@ Enforced by `npm run arch` (dependency-cruiser) and `tests/repo-structure.test.t
 - The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
 - `plugin/hooks/config.ts` may import only `policy.ts`, `builtin-profiles.ts` and `paths.ts`.
 - `plugin/hooks/paths.ts` is pure: it imports nothing and uses no `$`. It holds the path string helpers.
+- `plugin/hooks/guards.ts` is pure: it imports `paths.ts` at runtime and only types from `policy.ts`, and uses no `$`. It holds the path guard and the redirect hint.
 - `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions, the command texts and the live helpers (effective set, available profiles, drop allow lists).
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks and is tested with tables.

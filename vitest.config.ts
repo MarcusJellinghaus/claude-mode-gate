@@ -12,6 +12,7 @@ export default defineConfig({
         "plugin/hooks/engine-version.ts",
         "plugin/hooks/gate.ts",
         "plugin/hooks/paths.ts",
+        "plugin/hooks/guards.ts",
       ],
       reporter: ["text", "lcov"],
       // The policy and the config parser are the security boundary: each file must reach the bar on its own.

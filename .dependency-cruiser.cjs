@@ -83,6 +83,19 @@ module.exports = {
       to: { pathNot: "^plugin/hooks/policy\\.ts$" },
     },
     {
+      name: "guards-imports-only-policy-and-paths",
+      comment: "guards.ts is pure: it may import paths.ts and only types from policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/guards\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(policy|paths)\\.ts$" },
+    },
+    {
+      name: "guards-imports-only-types-from-policy",
+      severity: "error",
+      from: { path: "^plugin/hooks/guards\\.ts$" },
+      to: { path: "^plugin/hooks/policy\\.ts$", dependencyTypesNot: ["type-only"] },
+    },
+    {
       name: "commands-imports-only-types",
       severity: "error",
       from: { path: "^plugin/hooks/commands\\.ts$" },
