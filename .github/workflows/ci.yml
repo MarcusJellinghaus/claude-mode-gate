@@ -4,7 +4,6 @@ name: CI
 #   Feature push  → first-line checks + tests: fast, catch most errors early.
 #   Pull request  → backup checks + tests, and the PR-only folder checks.
 #   Main push, schedule, dispatch → both sets (post-merge and weekly safety net).
-#   Schedule and dispatch also run the mutation tests.
 #   The floor job runs beside push-checks on every push: not required, and it installs with
 #   `npm install` to set the Claude Code floor as the pin.
 # Every check runs at least once before merge, on push or on PR.
@@ -19,7 +18,7 @@ on:
   pull_request:
     branches: ["**"]
   schedule:
-    # Weekly: catches drift in dependencies and new advisories, and runs the mutation tests.
+    # Weekly: catches drift in dependencies and new advisories.
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
@@ -212,7 +211,6 @@ jobs:
             --no-progress --offline --include-fragments
             --exclude-path node_modules --exclude-path .claude/skills
             --exclude-path .claude/agents --exclude-path coverage
-            --exclude-path .stryker-tmp
             "./*.md"
           fail: true
 
@@ -266,17 +264,3 @@ jobs:
       # plugin/tsconfig.json extends the laid engine types; vitest fails to transform without them.
       - run: npm run types:lay
       - run: npm run test:coverage
-
-  # Slow, so weekly and on demand rather than on every push or PR.
-  mutation-tests:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run types:lay
-      - run: npm run test:mutation

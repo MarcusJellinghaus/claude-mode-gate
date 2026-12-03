@@ -14,8 +14,6 @@
     ".claude/agents/**",
     "node_modules/**",
     "coverage/**",
-    ".stryker-tmp/**",
-    "reports/**",
     // mcp-coder's LLM-written plan files and logs: rules such as MD024 and MD040, which Prettier does not fix, would turn them into check findings.
     "pr_info/**",
   ],

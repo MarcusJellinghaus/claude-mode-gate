@@ -4,13 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: [
-      "node_modules/",
-      "coverage/",
-      ".stryker-tmp/",
-      "reports/",
-      "**/.claude-plugin/types/",
-    ],
+    ignores: ["node_modules/", "coverage/", "**/.claude-plugin/types/"],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,

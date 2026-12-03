@@ -29,11 +29,6 @@ function repoFiles(): string[] {
 describe("config paths", () => {
   const files = repoFiles();
 
-  it("names only repo files in stryker.config.json `mutate`", () => {
-    const stryker = JSON.parse(read("stryker.config.json")) as { mutate: string[] };
-    expect(stryker.mutate.filter((path) => !files.includes(path))).toEqual([]);
-  });
-
   it("names only repo files in vitest `coverage.include`", () => {
     const include = vitestConfig.test?.coverage?.include ?? [];
     expect(include.filter((path) => !files.includes(path))).toEqual([]);
@@ -63,7 +58,7 @@ function jobsTestingBeforeTypesLay(workflow: string): string[] {
   const jobs = workflow.split(/^ {2}(?=[\w-]+:\s*$)/m).slice(1);
   return jobs
     .filter((job) => {
-      const test = job.search(/npm run test(:coverage|:mutation)?\b/);
+      const test = job.search(/npm run test(:coverage)?\b/);
       const lay = job.indexOf("npm run types:lay");
       return test !== -1 && (lay === -1 || lay > test);
     })

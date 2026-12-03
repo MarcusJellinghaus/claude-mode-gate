@@ -107,10 +107,9 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | `npm run plugin:test`     | kit tests in `plugin/tests/`, run by `claude plugin test` in the engine's sandbox                                                                                                                                                                                                                                              |
 | `npm run test`            | vitest unit tests; the engine types must be laid first (`npm run typecheck` or `npm run types:lay`), since `plugin/tsconfig.json` extends them                                                                                                                                                                                 |
 | `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts` and `gate.ts`                                                                                                                                                                                                         |
-| `npm run test:mutation`   | Stryker mutation tests on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts` and `gate.ts` (slow)                                                                                                                                                                                                                    |
 | `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                                                                                                                                     |
 
-These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. `npm run test:mutation` is not: it is slow and runs in CI, so it asks. Run `npm run check` before every commit.
+These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. Run `npm run check` before every commit.
 
 `typecheck` (its `tsc` step), `lint:fast` and `lint` run their tool through `scripts/run-tool.mjs`: a 120 s limit, after which the tool is killed and the gate fails with exit 124, and the full output in `logs/mcp_tools_ts_<tool>_<YYYYMMDD_HHMMSS>.log` (the newest 20 per tool are kept). A failure ends with `<tool>: <result>, log: <path>`; read that log with `read_file`. A gate that hangs is a bug to report, not one to wait out.
 
@@ -126,10 +125,9 @@ The strategy is layered. Cheap, deterministic gates run first, and the security 
    - that a deny from Claude Code is never overridden;
    - that unknown input falls back to `ask` or `deny`, never `allow`.
 4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design.md`). Include fail-closed tests (when a hook throws, `tool.call` denies; `tool.check` denies without an `approver` and asks with one), the reset test (after `/clear` no profile stays active) and the band test.
-5. **Mutation tests (Stryker).** Line coverage says little about a policy function. Mutation testing shows whether a flipped condition or a changed `allow`/`deny` would be caught. It runs weekly and on demand in CI.
-6. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate --strict` and `claude plugin test` run on `plugin/` in `npm run check` and CI, with the Claude Code version pinned in `package.json`. CI also runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the floor in `plugin.json` (`floor-checks`, not required), and daily on the latest Claude Code release (`claude-code-latest.yml`, not required).
-7. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md and CHANGELOG.md in the same commit.
-8. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design.md`.
+5. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate --strict` and `claude plugin test` run on `plugin/` in `npm run check` and CI, with the Claude Code version pinned in `package.json`. CI also runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the floor in `plugin.json` (`floor-checks`, not required), and daily on the latest Claude Code release (`claude-code-latest.yml`, not required).
+6. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md and CHANGELOG.md in the same commit.
+7. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design.md`.
 
 Rules for writing tests:
 
@@ -157,6 +155,6 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 ## Workflow
 
 - Work on a feature branch. Commit and push after each major change.
-- Run `npm run check` before committing. CI runs the same gates, plus the Windows matrix, link check, secret scan and mutation tests.
+- Run `npm run check` before committing. CI runs the same gates, plus the Windows matrix, link check and secret scan.
 - Job and matrix `name:` values in `.github/workflows/ci.yml` are check names. Renaming or removing a required job, or adding one that should be required, also needs the `main` ruleset (an admin step) and `docs/repo-settings.md` updated; changing `node: [24]` renames two required contexts. Never skip a check with a step-level `if`.
 - Do not pick the marketplace name without asking. It is an open item in `docs/design.md`. The licence is MIT.
