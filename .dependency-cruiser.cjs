@@ -9,6 +9,13 @@ module.exports = {
       to: {},
     },
     {
+      name: "paths-is-pure",
+      comment: "paths.ts holds pure path string helpers: it may import nothing.",
+      severity: "error",
+      from: { path: "^plugin/hooks/paths\\.ts$" },
+      to: {},
+    },
+    {
       name: "engine-version-is-pure",
       comment: "engine-version.ts is the pure Claude Code version check: it may import nothing.",
       severity: "error",
@@ -56,10 +63,10 @@ module.exports = {
     },
     {
       name: "config-imports-only-its-modules",
-      comment: "config.ts may import only policy.ts and builtin-profiles.ts.",
+      comment: "config.ts may import only policy.ts, builtin-profiles.ts and paths.ts.",
       severity: "error",
       from: { path: "^plugin/hooks/config\\.ts$" },
-      to: { pathNot: "^plugin/hooks/(builtin-profiles|policy)\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(builtin-profiles|policy|paths)\\.ts$" },
     },
     {
       name: "commands-imports-only-policy-and-config",

@@ -73,7 +73,7 @@ describe("CI workflow", () => {
 });
 
 describe("repo structure", () => {
-  it.each(["plugin/hooks/policy.ts", "plugin/hooks/engine-version.ts"])(
+  it.each(["plugin/hooks/policy.ts", "plugin/hooks/engine-version.ts", "plugin/hooks/paths.ts"])(
     "keeps %s free of the `$` runtime and of imports",
     (path) => {
       const source = read(path);
