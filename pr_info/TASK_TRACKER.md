@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Doc comments on every export in `plugin/hooks/` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `/** */` doc comments on all exports in the seven `plugin/hooks/*.ts` files (comments only, `//` converted, file headers kept)
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `/** */` doc comments on all exports in the seven `plugin/hooks/*.ts` files (comments only, `//` converted, file headers kept)
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: jsdoc rules in `eslint.config.js`, with their test and docs — [step_2.md](./steps/step_2.md)
 

@@ -11,6 +11,7 @@ import type {
   Verdict,
 } from "./policy";
 
+/** What the decision path needs from the session: rule sets, guards, hints and profiles. */
 export interface GateDeps {
   effectiveSet: (call: Call) => RuleSet[];
   dropAllows: (sets: RuleSet[]) => RuleSet[];
@@ -20,6 +21,7 @@ export interface GateDeps {
   availableProfiles: (call: Call) => Profile[];
 }
 
+/** One call to decide, with Claude Code's answer, the ceiling and the session's state. */
 export interface GateInput {
   call: Call;
   // next(e)'s object as is; its own ceiling is the fallback for the question's.
@@ -65,8 +67,10 @@ interface ToolCheckLike extends ToolCallLike {
   readonly input: unknown;
 }
 
+/** What tool.call's .catch does: let the call through when next already ran, else deny. */
 export type CallCatch = "next" | { deny: string };
 
+/** What tool.check's .catch answers: never allow. */
 export interface CheckCatch {
   decision: "deny" | "ask";
   reason: string;
@@ -80,11 +84,13 @@ const FALLBACK_REASON = "mode-gate: the gate decided this call";
 // envelope is the input tool.check would see.
 const ENVELOPE: readonly string[] = ["tool", "tool_use_id", "agentId", "consent", "requestMeta"];
 
+/** Builds a call from a tool.call event, taking the input from the spread arguments. */
 export function callFromToolCall(e: ToolCallLike): Call {
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !ENVELOPE.includes(k)));
   return toCall(e, input);
 }
 
+/** Builds a call from a tool.check event, which carries the input as its own field. */
 export function callFromToolCheck(e: ToolCheckLike): Call {
   return toCall(e, e.input);
 }
@@ -98,7 +104,10 @@ function toCall(e: ToolCallLike, input: unknown): Call {
   };
 }
 
-// A source of claude-code means pass-through: register.ts returns Claude Code's own object.
+/**
+ * Decides one call for both tool hooks, reason text included. A source of claude-code means
+ * pass-through: register.ts returns Claude Code's own object.
+ */
 export function gateDecision(input: GateInput): Decision {
   const { call, claude } = input;
   const base = baseStep(input);
@@ -230,20 +239,25 @@ function claudeVerdictOr(claude: ClaudeVerdict, fallback: Verdict): Verdict {
   return isVerdict(claude.decision) ? claude.decision : fallback;
 }
 
-// Not `??`: a present null is a malformed ceiling, and a malformed ceiling fails closed.
+/**
+ * Picks the question's ceiling, else Claude Code's. Not `??`: a present null is a malformed
+ * ceiling, and a malformed ceiling fails closed.
+ */
 export function effectiveCeiling(question: unknown, claude: unknown): Verdict | undefined {
   const raw = question !== undefined ? question : claude;
   if (raw === undefined) return undefined;
   return isVerdict(raw) ? raw : "deny";
 }
 
-// The mod's answer never carries `rule`: the engine would attribute the verdict to a setting.
+/** The mod's answer never carries `rule`: the engine would attribute the verdict to a setting. */
 export function answerOf(d: Decision): { decision: Verdict; reason: string } {
   return { decision: d.verdict, reason: d.message ?? FALLBACK_REASON };
 }
 
-// Once tool.call has called next, the call is already on its way and must not run twice.
-// Without an approver, an ask would reach nobody, so tool.check denies instead.
+/**
+ * Once tool.call has called next, the call is already on its way and must not run twice.
+ * Without an approver, an ask would reach nobody, so tool.check denies instead.
+ */
 export function catchAction(hook: "call", called: boolean, hasApprover: boolean): CallCatch;
 export function catchAction(hook: "check", called: boolean, hasApprover: boolean): CheckCatch;
 export function catchAction(

@@ -1,7 +1,8 @@
 // Which Claude Code the mod accepts. Pure: no imports, no `$`.
-// The floor equals plugin.json's `engines`; tests/engine-version.test.ts fails while they differ.
-// A constant tuple, so the floor itself never needs parsing.
+
+/** A constant tuple, so the floor itself never needs parsing. */
 const FLOOR_CORE = [2, 1, 326] as const;
+/** The floor equals plugin.json's `engines`; tests/engine-version.test.ts fails while they differ. */
 export const FLOOR = FLOOR_CORE.join(".");
 
 /** The part of `$.session.version()`'s answer the check reads. */
@@ -28,6 +29,7 @@ export function versionPasses(found: EngineVersion | undefined): boolean {
   return patch >= floorPatch;
 }
 
+/** The text shown once when the running Claude Code is below the floor or unknown. */
 export function versionWarning(found: EngineVersion | undefined): string {
   return `mode-gate: needs Claude Code ${FLOOR} or newer; this session runs ${found?.version ?? "unknown"}. Update Claude Code.`;
 }
