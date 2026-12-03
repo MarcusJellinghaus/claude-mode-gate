@@ -79,5 +79,18 @@
         "mcp__mcp-workspace__git_push"
       ]
     }
+  },
+  "redirectHints": {
+    "cat": "use mcp__mcp-workspace__read_file",
+    "head": "use mcp__mcp-workspace__read_file",
+    "tail": "use mcp__mcp-workspace__read_file",
+    "grep": "use mcp__mcp-workspace__search_files or list_directory",
+    "rg": "use mcp__mcp-workspace__search_files or list_directory",
+    "find": "use mcp__mcp-workspace__search_files or list_directory",
+    "ls": "use mcp__mcp-workspace__search_files or list_directory",
+    "git status": "use the read-only mcp__mcp-workspace__git tool",
+    "git diff": "use the read-only mcp__mcp-workspace__git tool",
+    "git log": "use the read-only mcp__mcp-workspace__git tool",
+    "git show": "use the read-only mcp__mcp-workspace__git tool"
   }
 }

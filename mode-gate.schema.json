@@ -26,6 +26,12 @@
         "not": { "enum": ["all", "baseline", "constructor", "prototype"] }
       },
       "additionalProperties": { "$ref": "#/$defs/profile" }
+    },
+    "redirectHints": {
+      "description": "Bash command prefix → hint shown when the mod asks or denies that command.",
+      "type": "object",
+      "propertyNames": { "minLength": 1, "pattern": "^\\S(.*\\S)?$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
     }
   },
   "$defs": {

@@ -28,6 +28,7 @@ export interface ModeGateConfig {
   baseline: ModeGateRuleSet;
   profiles: Record<string, ModeGateProfile>;
   proposals: Record<string, ModeGateProfile>;
+  redirectHints: Record<string, string>;
 }
 
 export type ModeGateLoadResult =

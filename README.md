@@ -27,6 +27,10 @@ Requires Claude Code 2.1.326 or newer.
 
 `MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload or `/clear`. An unknown name switches nothing on and shows as a warning in `/gate-status`. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
 
+## Redirect hints
+
+`redirectHints` in the user config maps a Bash command prefix to a hint, for example `"cat": "use mcp__mcp-workspace__read_file"`. The hint names the tool to use instead when the mod asks or denies that command. A bad entry is a warning and is dropped; the key is ignored in a project's `.mode-gate.json`.
+
 ## Goals
 
 1. Limited access, chosen by you: a baseline you set up with `/gate-setup`, started from your Claude Code allow rules.
