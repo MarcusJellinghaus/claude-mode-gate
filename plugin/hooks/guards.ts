@@ -361,3 +361,46 @@ export function checkPaths(input: {
   }
   return best.hit;
 }
+
+const WHY = "Bash runs only the commands an allow rule holds";
+const FALLBACK = "use a typed tool instead of Bash";
+const READ_HINT = "use Read to read files";
+const GREP_HINT = "use Grep to search file contents";
+const GLOB_HINT = "use Glob to find files";
+const GIT_HINT = "use a read-only git tool if one is available";
+const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
+  ["cat", READ_HINT],
+  ["head", READ_HINT],
+  ["tail", READ_HINT],
+  ["grep", GREP_HINT],
+  ["rg", GREP_HINT],
+  ["find", GLOB_HINT],
+  ["ls", GLOB_HINT],
+  ["git status", GIT_HINT],
+  ["git diff", GIT_HINT],
+  ["git log", GIT_HINT],
+  ["git show", GIT_HINT],
+];
+// A key ends where the command continues with anything but a word character.
+const WORD = /[A-Za-z0-9_-]/;
+
+const startsWithKey = (command: string, key: string): boolean =>
+  command === key || (command.startsWith(key) && !WORD.test(command.charAt(key.length)));
+
+/** The full redirect text for a Bash command: why Bash stops, then the hint; undefined without a command. */
+export function redirectHint(
+  command: string | undefined,
+  userHints: Readonly<Record<string, string>> = {},
+): string | undefined {
+  const c = command?.trim();
+  if (c === undefined || c === "") return undefined;
+  // A Map keeps `__proto__` an ordinary key; a user key overrides a default.
+  const hints = new Map([...DEFAULT_HINTS, ...Object.entries(userHints)]);
+  let best: readonly [string, string] | undefined;
+  for (const [key, text] of hints) {
+    if (startsWithKey(c, key) && (best === undefined || key.length > best[0].length)) {
+      best = [key, text];
+    }
+  }
+  return `${WHY}. ${best?.[1] ?? FALLBACK}`;
+}
