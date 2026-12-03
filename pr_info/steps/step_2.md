@@ -46,7 +46,9 @@
 
 ```ts
 // Severity of each jsdoc rule in a computed config; ESLint reports severities as numbers.
-function jsdocSeverities(config: { rules?: Record<string, unknown> } | undefined): number[];
+// Takes unknown: calculateConfigForFile returns Promise<any>, and an `any` argument to a typed
+// parameter fails @typescript-eslint/no-unsafe-argument in `npm run lint`.
+function jsdocSeverities(config: unknown): unknown[];
 // Rule ids reported for a snippet linted as a file under plugin/hooks/.
 async function reportedRules(snippet: string): Promise<string[]>;
 ```
@@ -54,8 +56,12 @@ async function reportedRules(snippet: string): Promise<string[]>;
 ### ALGORITHM
 
 ```text
-jsdocSeverities: entries of config?.rules ?? {} whose key starts with "jsdoc/"
-                 -> value is an array ? value[0] : value
+jsdocSeverities: if config is not a non-null object with a "rules" key whose value is a
+                 non-null object: return []
+                 entries of Object.entries(rules as Record<string, unknown>) whose key starts with "jsdoc/"
+                 -> Array.isArray(value) ? (value as unknown[])[0] : value
+                 (Array.isArray narrows to any[], so the cast keeps the element unknown; no `any` escapes)
+                 the scope tests compare these unknown values with numbers (=== 0, === 2)
 scope (on):  severities of calculateConfigForFile("plugin/hooks/x.ts") are non-empty, each 0 or 2,
              and "jsdoc/require-jsdoc" is 2
 scope (off): for "scripts/x.mjs", "tests/x.test.ts", "plugin/tests/x.ts", "plugin/types/index.d.ts":
