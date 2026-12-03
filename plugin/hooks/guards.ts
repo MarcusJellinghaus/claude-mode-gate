@@ -1,6 +1,6 @@
 import { candidatesOf, isRooted, joinPath, normalisePath } from "./paths";
 import type { NormalPath, Resolved, Unverifiable } from "./paths";
-import type { Call, GuardResult } from "./policy";
+import type { Call, Decision, GuardResult } from "./policy";
 
 /** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
 export const LOG_FILE_NAME = "mode-gate.log.jsonl";
@@ -360,6 +360,21 @@ export function checkPaths(input: {
     return { ...best.hit, result: { ...best.hit.result, kind: "deny" } };
   }
   return best.hit;
+}
+
+/** The toast text when the path guard caused a deny, else undefined; never for rule denies or uncovered tools. */
+export function toastFor(
+  hit: PathHit | undefined,
+  guards: readonly GuardResult[],
+  d: Decision,
+  tool: unknown,
+): string | undefined {
+  if (hit === undefined || d.source !== "guard" || d.verdict !== "deny") return undefined;
+  // With an ask hit, another guard's deny (#8) caused the deny, not the path guard.
+  if (hit.result.kind === "ask" && guards.some((g) => g !== hit.result && g.kind === "deny")) {
+    return undefined;
+  }
+  return `mode-gate denied ${String(tool)} on ${hit.path}: ${hit.result.message}`;
 }
 
 const WHY = "Bash runs only the commands an allow rule holds";

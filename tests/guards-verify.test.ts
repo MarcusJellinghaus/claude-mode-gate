@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { checkPaths, guardTargets, type GuardContext, type PathHit } from "../plugin/hooks/guards";
+import {
+  checkPaths,
+  guardTargets,
+  toastFor,
+  type GuardContext,
+  type PathHit,
+} from "../plugin/hooks/guards";
 import { joinPath, resolveField, type Resolved, type StatFn } from "../plugin/hooks/paths";
-import type { Call, GuardResult } from "../plugin/hooks/policy";
+import type { Call, Decision, GuardResult } from "../plugin/hooks/policy";
 import { CTX, edit, HOME, PROJECT, ws } from "./guards-fixtures";
 
 const deny = (message: string): GuardResult => ({ kind: "deny", message });
@@ -254,3 +260,33 @@ describe.each([[[]], [[""]], [["   "]], [["relative/home"]]])(
     });
   },
 );
+
+describe("toastFor", () => {
+  const guardDeny: Decision = { verdict: "deny", source: "guard" };
+  const denyHit: PathHit = { result: SETTINGS, path: ".claude/settings.json" };
+  const askHit: PathHit = { result: PACKAGE, path: "package.json" };
+
+  it("names the tool, the path and the message for a path-guard deny", () => {
+    expect(toastFor(denyHit, [SETTINGS], guardDeny, "Edit")).toBe(
+      `mode-gate denied Edit on .claude/settings.json: ${SETTINGS.message}`,
+    );
+  });
+
+  it("toasts an ask hit that the decision turned into a deny", () => {
+    expect(toastFor(askHit, [PACKAGE], guardDeny, "Write")).toBe(
+      `mode-gate denied Write on package.json: ${PACKAGE.message}`,
+    );
+  });
+
+  it("stays quiet for an ask hit when another guard denies", () => {
+    expect(toastFor(askHit, [PACKAGE, deny("other guard")], guardDeny, "Edit")).toBeUndefined();
+  });
+
+  it.each<[string, PathHit | undefined, Decision]>([
+    ["a rule deny", denyHit, { verdict: "deny", source: "rule" }],
+    ["no hit", undefined, guardDeny],
+    ["a guard ask", askHit, { verdict: "ask", source: "guard" }],
+  ])("stays quiet for %s", (_name, hit, d) => {
+    expect(toastFor(hit, hit === undefined ? [] : [hit.result], d, "Edit")).toBeUndefined();
+  });
+});

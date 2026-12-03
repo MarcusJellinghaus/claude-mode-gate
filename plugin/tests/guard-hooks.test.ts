@@ -1,6 +1,7 @@
 import { expect, test } from "claude-code/testing";
-import type { Plugin } from "claude-code/testing";
-import { begin, harness, run } from "./harness";
+import type { Plugin, TestBody } from "claude-code/testing";
+import { USER_CONFIG, begin, harness, run } from "./harness";
+import type { Harness } from "./harness";
 
 const MISSING = "/repo/missing";
 const ENOENT = { deny: `stat ${MISSING} failed: ENOENT` };
@@ -206,4 +207,73 @@ test("the check writes no state", async ($, on) => {
   const from = h.log.length;
   await $.tool.check(edit(SETTINGS, "person"));
   expect(h.log.slice(from)).not.toContain("state.set gate");
+});
+
+// Toast rows: a deny the path guard caused raises one toast; nothing else does.
+
+const toastText = (tool: string, path: string, message: string): string =>
+  `mode-gate denied ${tool} on ${path}: ${message}`;
+const SETTINGS_TOAST = toastText("Edit", SETTINGS, SETTINGS_DENY);
+
+// $.ui.toast returns no promise, so a later toast is the marker that an earlier call raised none.
+async function onlyMarkerToast($: Parameters<TestBody>[0], h: Harness): Promise<void> {
+  await $.tool.check(edit(SETTINGS, "person"));
+  expect(await h.toastedAt(0)).toBe(SETTINGS_TOAST);
+  expect(h.toasts).toEqual([SETTINGS_TOAST]);
+}
+
+test("a path-guard deny raises one toast naming the tool, the path and the reason", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  await $.tool.check(edit(SETTINGS, "person"));
+  expect(await h.toastedAt(0)).toBe(SETTINGS_TOAST);
+  expect(h.toasts).toEqual([SETTINGS_TOAST]);
+});
+
+test("not set up: a cannot-verify deny raises one toast", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  const path = "/repo/a.txt.";
+  const result = await $.tool.check(edit(path, "person"));
+  expect(result).toMatchObject({ decision: "deny" });
+  const message = `cannot verify ${path}: a trailing dot or space`;
+  expect(await h.toastedAt(0)).toBe(toastText("Edit", path, message));
+  expect(h.toasts).toHaveLength(1);
+});
+
+test("headless, a path-guard ask turned deny raises one toast", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  await $.tool.check(edit("/repo/package.json"));
+  expect(await h.toastedAt(0)).toBe(toastText("Edit", "/repo/package.json", PACKAGE_ASK));
+  expect(h.toasts).toHaveLength(1);
+});
+
+test("an interactive guard ask raises no toast and carries the guard message", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  const result = await $.tool.check(edit("/repo/package.json", "person"));
+  expect(result).toMatchObject({ decision: "ask" });
+  expect(result.reason).toContain(PACKAGE_ASK);
+  await onlyMarkerToast($, h);
+});
+
+test("a rule deny and an uncovered tool raise no toast", async ($, on) => {
+  const files = { [USER_CONFIG]: JSON.stringify({ baseline: { deny: ["Edit"] } }) };
+  const h = harness(on, { files });
+  await $.session.start(begin());
+  const ruled = await $.tool.check(edit("/repo/package.json", "person"));
+  expect(ruled).toMatchObject({ decision: "deny" });
+  expect(ruled.reason).toContain("Edit");
+  await $.tool.check({ tool: "Read", input: { file_path: SETTINGS }, approver: "person" });
+  await onlyMarkerToast($, h);
+});
+
+test("a refused toast leaves the decision unchanged", async ($, on) => {
+  const h = harness(on, { toast: "deny" });
+  await $.session.start(begin());
+  const result = await $.tool.check(edit(SETTINGS, "person"));
+  expect(result).toMatchObject({ decision: "deny" });
+  expect(result.reason).toContain(SETTINGS_DENY);
+  expect(await h.toastedAt(0)).toBe(SETTINGS_TOAST);
 });

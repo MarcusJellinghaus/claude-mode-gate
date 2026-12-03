@@ -22,7 +22,7 @@ import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
 import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
 import type { GateDeps } from "./gate";
-import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint } from "./guards";
+import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
@@ -203,6 +203,14 @@ async function pathGuard(
   return checkPaths({ targets: resolved, asks: targets.asks, ctx, setUp });
 }
 
+function showToast($: EngineInterface, text: string): void {
+  try {
+    $.ui.toast(text);
+  } catch {
+    // An older engine may lack ui.toast; the decision stands.
+  }
+}
+
 // A config stored before redirectHints existed has none; the default covers it.
 function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
   const hints = gate.config.ok ? gate.config.config.redirectHints : {};
@@ -250,6 +258,7 @@ export const register: Register = (on) => {
     const setUp = !notSetUp(g.config);
     // Before gateDecision, so the headless profile probe sees the guards.
     const hit = await pathGuard($, call, setUp, g.config);
+    const guards = hit === undefined ? [] : [hit.result];
     const d = gateDecision({
       call,
       claude,
@@ -257,8 +266,10 @@ export const register: Register = (on) => {
       setUp,
       versionOk: g.versionOk,
       headless: e.approver === undefined,
-      deps: depsFor(g, hit === undefined ? [] : [hit.result]),
+      deps: depsFor(g, guards),
     });
+    const toast = toastFor(hit, guards, d, call.toolName);
+    if (toast !== undefined) showToast($, toast);
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
