@@ -24,6 +24,7 @@
       "Bash(npm test)",
       "Bash(mcp-coder gh-tool checkout-issue-branch *)",
       "Bash(python tools/jenkins_watch.py *)",
+      "Bash(python tools/jenkins_watch_follow.py *)",
       "Bash(python -m pytest tests/tools *)",
       "Bash(sleep *)",
       "mcp__mcp-workspace__append_file",
