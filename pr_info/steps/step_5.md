@@ -136,6 +136,10 @@ Where possible, table-drive the rows over (setup, call, expected entries).
     - `$.session.end(clear)` keeps `logFailing: true`.
     - A later successful write sets it to false.
 11. **No extra state writes:** the existing "the check writes no state" row in `guard-hooks.test.ts` and the exact `h.gate()` rows must still pass unchanged.
+12. **Harness rows, moved from step 3** (the test's own `$` has no `fs`, `clock` or `session.id` in the kit, so the mod's log writes drive them):
+    - Two checks in a row: the second reads the first's written log back, also under a `read` override that rejects for `LOG`, and the file has 2 lines.
+    - `clock: 1000` gives `time` `"1970-01-01T00:00:01.000Z"`.
+    - `sessionId: null` still writes the entry, without a session.
 
 ## Docs (same commit)
 
