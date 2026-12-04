@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { effectiveSet } from "../plugin/hooks/assignment";
 import { parseRule } from "../plugin/hooks/config";
 import {
   answerOf,
@@ -9,7 +10,7 @@ import {
   gateDecision,
 } from "../plugin/hooks/gate";
 import type { GateDeps, GateInput } from "../plugin/hooks/gate";
-import type { Call, GuardResult, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
+import type { Call, Decision, GuardResult, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
 
 const FAILED_DENY = "mode-gate: the gate failed, call denied";
 const FAILED_ASK = "mode-gate: the gate failed, asking";
@@ -30,6 +31,11 @@ function ruleSet(
   const { allow = [], ask = [], deny = [] } = lists;
   return { name, allow: allow.map(rule), ask: ask.map(rule), deny: deny.map(rule) };
 }
+
+const profile = (
+  name: string,
+  lists: { allow?: string[]; ask?: string[]; deny?: string[] } = {},
+): Profile => ({ ...ruleSet(name, lists), description: name, delegable: true });
 
 const bash = (command: string, agentId?: string): Call => ({
   toolName: "Bash",
@@ -608,11 +614,6 @@ describe("gateDecision headless", () => {
   const pushAsk = ruleSet("baseline", { ask: ["Bash(git push *)"] });
   const headless = (overrides: Overrides = {}): GateInput =>
     input({ headless: true, ...overrides });
-  const profile = (name: string, allow: string[]): Profile => ({
-    ...ruleSet(name, { allow }),
-    description: name,
-    delegable: true,
-  });
 
   it.each<[string, Overrides, string]>([
     ["a rule ask", { call: bash("git push origin"), sets: [pushAsk] }, "rule"],
@@ -641,9 +642,9 @@ describe("gateDecision headless", () => {
 
   it("names the available profiles that would allow the call", () => {
     const availableProfiles = vi.fn(() => [
-      profile("git-write", ["Bash(git commit *)"]),
-      profile("reader", ["Read"]),
-      profile("git-all", ["Bash(git *)"]),
+      profile("git-write", { allow: ["Bash(git commit *)"] }),
+      profile("reader", { allow: ["Read"] }),
+      profile("git-all", { allow: ["Bash(git *)"] }),
     ]);
     const call = bash("git commit -m x");
     expect(gateDecision(headless({ call, deps: { availableProfiles } }))).toStrictEqual({
@@ -657,7 +658,7 @@ describe("gateDecision headless", () => {
   });
 
   it("probes each profile on top of the effective set", () => {
-    const availableProfiles = (): Profile[] => [profile("pusher", ["Bash(git push *)"])];
+    const availableProfiles = (): Profile[] => [profile("pusher", { allow: ["Bash(git push *)"] })];
     const d = gateDecision(
       headless({ call: bash("git push origin"), sets: [pushAsk], deps: { availableProfiles } }),
     );
@@ -665,14 +666,16 @@ describe("gateDecision headless", () => {
   });
 
   it("says no available profile allows the call when none does", () => {
-    const availableProfiles = (): Profile[] => [profile("reader", ["Read"])];
+    const availableProfiles = (): Profile[] => [profile("reader", { allow: ["Read"] })];
     expect(gateDecision(headless({ deps: { availableProfiles } })).message).toBe(
       `mode-gate: no active rule allows this Bash command. ${NO_PROFILE}`,
     );
   });
 
   it("never tells the user to run /gate-on", () => {
-    const availableProfiles = (): Profile[] => [profile("git-write", ["Bash(git commit *)"])];
+    const availableProfiles = (): Profile[] => [
+      profile("git-write", { allow: ["Bash(git commit *)"] }),
+    ];
     expect(gateDecision(headless()).message).not.toContain("/gate-on");
     expect(gateDecision(headless({ deps: { availableProfiles } })).message).not.toContain(
       "/gate-on",
@@ -685,7 +688,7 @@ describe("gateDecision headless", () => {
     ["a ceiling deny", { ceiling: "deny" }],
     ["an allow", { sets: [commitSet] }],
   ])("adds no profile list to %s", (_name, overrides) => {
-    const availableProfiles = vi.fn(() => [profile("all", ["Bash(git *)"])]);
+    const availableProfiles = vi.fn(() => [profile("all", { allow: ["Bash(git *)"] })]);
     const deps = { availableProfiles };
     expect(gateDecision(headless({ ...overrides, deps }))).toStrictEqual(
       gateDecision(input({ ...overrides, deps })),
@@ -718,7 +721,9 @@ describe("gateDecision headless", () => {
   });
 
   describe.each([false, undefined])("with versionOk %s", (versionOk) => {
-    const availableProfiles = vi.fn(() => [profile("git-write", ["Bash(git commit *)"])]);
+    const availableProfiles = vi.fn(() => [
+      profile("git-write", { allow: ["Bash(git commit *)"] }),
+    ]);
     const off = (overrides: Overrides = {}): GateInput =>
       headless({ versionOk, deps: { availableProfiles }, ...overrides });
 
@@ -741,5 +746,37 @@ describe("gateDecision headless", () => {
       expect(gateDecision(off()).message).not.toContain("git-write");
       expect(availableProfiles).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("gateDecision for a privileged agent's MCP call (unbound subagent)", () => {
+  const COMMIT = "mcp__mcp-workspace__git_commit";
+  const profiles = {
+    "git-write": profile("git-write", { allow: [COMMIT] }),
+    review: profile("review", { ask: [COMMIT] }),
+  };
+  const call: Call = { toolName: COMMIT, input: {}, agentId: "a1" };
+  const hookAllow = { decision: "allow", hook: "PreToolUse" };
+
+  it.each<[string, string[], Decision]>([
+    [
+      "keeps a frontmatter hook's allow when no ask or deny matches",
+      ["git-write"],
+      { verdict: "allow", source: "claude-code" },
+    ],
+    [
+      "asks when an active profile's ask is inherited",
+      ["git-write", "review"],
+      {
+        verdict: "ask",
+        source: "rule",
+        rule: COMMIT,
+        profile: "review",
+        message: `mode-gate: ask by rule ${COMMIT} (review)`,
+      },
+    ],
+  ])("%s", (_name, active, expected) => {
+    const sets = effectiveSet({ baseline: ruleSet("baseline"), profiles, active, assigned: [] });
+    expect(gateDecision(input({ call, claude: hookAllow, sets }))).toStrictEqual(expected);
   });
 });

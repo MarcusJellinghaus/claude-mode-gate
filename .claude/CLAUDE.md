@@ -65,7 +65,7 @@ Don't assert JavaScript, TypeScript or Node behaviour you haven't run. Probe it:
 
 ### Skills, agents and knowledge base
 
-`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, ruff → `npm run lint:fast`, pylint → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
+`.claude/skills`, `.claude/agents` and `.claude/knowledge_base` are deployed by `mcp-coder init --just-skills` and then adapted: the Python tools (`mcp-tools-py`) are replaced by the npm scripts (format → `npm run format`, ruff → `npm run lint:fast`, pylint → `npm run lint`, mypy → `npm run typecheck`, pytest → `npm run test`, vulture → `npm run deadcode`, import-linter → `npm run arch`) and `python.md` is dropped. A refresh redeploys them and re-applies those adaptations: see the refresh list in [README.md](README.md), which also lists what still needs mcp-coder (wiki: `Processes/Chore Implementation`, step 3). Chores are collected in the chore list issue #40.
 
 ### Obsidian knowledge base
 
