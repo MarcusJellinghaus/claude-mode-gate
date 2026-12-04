@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `explain.ts` argument parsing, with its gates — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: `tests/explain-parse.test.ts`, `parseExplainArgs` in `plugin/hooks/explain.ts`, coverage entry, cruiser rules, repo-structure row
+- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [ ] Commit message prepared: `feat(hooks): parse /gate-explain arguments`
+
+### Step 2: `explain.ts` decision text and notes, fixtures, module docs — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: `tests/explain-text.test.ts`, `explainText` in `plugin/hooks/explain.ts`, the three fixtures, `.claude/CLAUDE.md` and `docs/architecture/architecture.md` updates
+- [ ] Quality checks: `npm run format`, `npm run check`, `npm run test:coverage` (95% on `explain.ts`) — fix all issues
+- [ ] Commit message prepared: `feat(hooks): format /gate-explain results with notes`
+
+### Step 3: `guardList` helper in `register.ts`, used by `tool.check` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: extract private `guardList` in `plugin/hooks/register.ts`; existing kit rows pass unchanged
+- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [ ] Commit message prepared: `refactor(hooks): share the guard list of tool.check`
+
+### Step 4: the `/gate-explain` command — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: kit rows in `plugin/tests/gate.test.ts`, `guard-hooks.test.ts`, `tool-hooks.test.ts`; `COMMANDS` entry and `gate-explain` hook in `plugin/hooks/register.ts`; `README.md`, `CHANGELOG.md`, `docs/design.md`
+- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [ ] Commit message prepared: `feat(hooks): add /gate-explain`
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the summary and the issue
+- [ ] PR summary prepared
