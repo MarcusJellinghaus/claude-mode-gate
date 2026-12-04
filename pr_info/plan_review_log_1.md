@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_2.md:108` — medium — The headless table rows never cover a converted guard ask. Rows exist for `rule` ask, `bash-downgrade`, `malformed` and `version`, but not for a guard ask (`guards: [{ kind: "ask", … }]`, `headless: true`, set up), which `gateDecision` turns into a deny with a last chain entry of `cls: "ask"`. As a result, nothing pins `"guard"` in the private `CONVERTIBLE` list, although the plan says the table test pins it (line 49). The issue's headless acceptance criterion lists `guard` among the converted sources. Add a row: headless guard ask → `deny`, flagged with APPROX_HEADLESS.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 108), add a row to the headless table for a converted guard ask: `guards: [{ kind: "ask", … }]`, `headless: true`, set up. The expected result is `deny`, flagged with APPROX_HEADLESS, with the last chain entry `cls: "ask"`. This row pins `"guard"` in the private `CONVERTIBLE` list, as line 49 says the table test does.
+
+**Changes**:
+
+applied
+applied
