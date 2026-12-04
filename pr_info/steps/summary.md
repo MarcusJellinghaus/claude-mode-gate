@@ -39,7 +39,7 @@ The plan review simplified the design in eight ways.
    - while not set up, the `write` plan;
    - while set up, the `add` plan.
 
-   The preview renders that plan without writing, so "with a config present the preview shows only what `add` would add" needs no extra code. `write` and `add` render the same text with a "Wrote <path>" header, which makes "prints exactly what it wrote" true by construction.
+   The preview renders that plan's changes without writing; with a config present it shows only what `add` would change, never the full existing file (step 9). `write` and `add` render the same change lines with a "Wrote <path>" header, followed by the full file text, which makes "prints exactly what it wrote" true by construction.
 
 2. **One collector.** `collect(settings)` reads the sources once. It returns:
    - the baseline-allow candidates (`user`, `policy`);

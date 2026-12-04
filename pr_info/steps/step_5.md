@@ -16,6 +16,8 @@
 ## WHAT (internal)
 
 ```ts
+import { BUILTIN_PROFILE_NAMES, isValidProfileName, profileNameMessage } from "./config"; // first used here
+function isPlainObject(value: unknown): value is Record<string, unknown>; // own copy: config.ts keeps its own private
 function permissionLists(
   source: SourceName,
   value: unknown,

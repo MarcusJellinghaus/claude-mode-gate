@@ -42,7 +42,7 @@ return the rule as before
 | Where                     | Case                                                                  | Expectation                                           |
 | ------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------- |
 | `config-validate.test.ts` | `baseline.allow: ["Bash(npm test && x)"]`                             | one warning, `METACHARACTER_WARNING`, no error        |
-| `config-validate.test.ts` | `baseline.ask: ["Bash(a                                               | b)"]`, `deny` the same                                | no metacharacter warning |
+| `config-validate.test.ts` | `baseline.ask: ["Bash(a \| b)"]`, `deny` the same                     | no metacharacter warning                              |
 | `config-validate.test.ts` | `baseline.allow: ["Bash(npm run check)"]`                             | no warning                                            |
 | `config-validate.test.ts` | `profiles.p.allow` with `;`                                           | the warning at `profiles.p.allow[0]`                  |
 | `commands-check.test.ts`  | `loadConfig` of such a user file, then `checkReport` and `statusText` | both texts contain a `Warning:` line with the message |

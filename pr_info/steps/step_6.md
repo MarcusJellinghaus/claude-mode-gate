@@ -16,6 +16,8 @@
 ## WHAT (internal)
 
 ```ts
+import { parseRule, validateConfig } from "./config"; // first used here
+import type { Rule } from "./policy"; // first used here
 function mapRule(raw: string): string; // Task -> Agent, mcp__s__* -> mcp__s
 function checkRule(entry: Entry, list: "allow" | "ask"): { rule: Rule } | { leftOut: LeftOut };
 function secondPass(file: unknown): { errors: Issue[]; warnings: Issue[] };

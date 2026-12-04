@@ -26,16 +26,27 @@
 ## WHAT (`setup.ts`)
 
 ```ts
-import { isValidProfileName, profileNameMessage, validateConfig, … } from "./config";
 import type { Issue, LoadResult } from "./config";
-import type { Rule } from "./policy";
+// No runtime import yet: steps 5 and 6 add each one where it is first used.
 
 /** One settings source as register.ts read it: the settings object, or why the read failed. */
 export type SourceRead = { value: unknown } | { error: string };
 /** Everything /gate-setup decides on, read by register.ts. */
-export interface SetupInput { args; originKind; load; fileText; settings: Record<SourceName, SourceRead>; root }
+export interface SetupInput {
+  args;
+  originKind;
+  load;
+  fileText;
+  settings: Record<SourceName, SourceRead>;
+  root;
+}
 /** What /gate-setup shows and, when it acts, the file to write. */
-export interface SetupResult { text; exitCode; isTextDisplayOnly: true; write?: { path; text } }
+export interface SetupResult {
+  text;
+  exitCode;
+  isTextDisplayOnly: true;
+  write?: { path; text };
+}
 /** Shown when the file was written but the reload into the session failed. */
 export const RELOAD_FAILED = "mode-gate: file written, reload failed: run /clear or /gate-status";
 /** Decides /gate-setup: preview, write or add, or a refusal. Pure. */
@@ -47,16 +58,17 @@ Internal helpers, each small:
 - `parseArgs(args)` returns `{ mode: "preview" | "write" | "add"; name?: string } | "usage"`.
 - `refusal(text)` returns `{ text, exitCode: 1, isTextDisplayOnly: true }`.
 - `render(plan, header)`.
-- `const BOM = String.fromCodePoint(0xfeff)` and `isPlainObject`, written here because `config.ts` keeps its own private.
+
+Declare nothing that step 4 does not use, so the lint gate passes: `isPlainObject` comes in step 5 and `BOM` in step 9.
 
 ## ALGORITHM (`runSetup`, step 4 version)
 
 ```text
 p = parseArgs(trim(args)); if usage -> refusal(USAGE)            // exact lowercase write|add, name = 2nd token, >2 tokens -> usage
 if p.mode != preview and originKind not in {composer, bridge} -> refusal("only from the prompt")
-if !load.ok -> refusal(load errors; + MODE_GATE_CONFIG workaround when an error has path env.MODE_GATE_CONFIG)
-if load.configPath undefined -> refusal(no config path)
-for user, policy: if settings[s] has error -> refusal(that error)
+if !load.ok || load.configPath === undefined -> refusal(load errors; + MODE_GATE_CONFIG workaround when an error has path env.MODE_GATE_CONFIG)
+   // configPath is undefined only with a load error: the second test is a type guard, not its own case
+for user, policy, project, local: if settings[s] has error -> refusal(that error)   // after the load check, so a load error wins
 setUp = load.setUp; if write && setUp -> refusal("a config exists"); if add && !setUp -> refusal("not set up — run /gate-setup write")
 plan = setUp ? planAdd(…) : planWrite(…)        // step 4: write plan = { baseline: { allow: [], ask: [], deny: [] } }, add plan = nothing to add
 if add && plan.nothingToAdd -> refusal("nothing to add")         // preview shows the same text with exit 0
@@ -94,9 +106,10 @@ Texts:
 | `write` with a config present                        | refused "exists", no `write`                                                                                               |
 | `add` without a config file                          | refused with "not set up — run /gate-setup write"                                                                          |
 | config failed to load (`{` in the file)              | load errors shown, no preview, exit 1                                                                                      |
-| relative `MODE_GATE_CONFIG`; no `HOME`               | refused (no config path / load error), exit 1                                                                              |
 | `MODE_GATE_CONFIG` naming a missing file             | text contains the unset, write, move workaround, exit 1                                                                    |
 | `user` or `policy` read `{ error }`                  | the error shown, exit 1, no `write`, also for the preview                                                                  |
+| `project` read `{ error }`                           | the error shown, exit 1, no `write`                                                                                        |
+| `local` read `{ error }`                             | the error shown, exit 1, no `write`                                                                                        |
 | `write` while not set up, empty sources              | `write.text` parses to `{ baseline: { allow: [], ask: [], deny: [] } }`, and the result text contains `write.text` exactly |
 | preview while not set up                             | names the config path; no `write`                                                                                          |
 | every row above                                      | `isTextDisplayOnly === true`                                                                                               |
