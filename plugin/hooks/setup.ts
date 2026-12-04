@@ -45,8 +45,10 @@ interface ConfigFile {
 }
 
 // changes lists what add does to an existing file; the write plan shows its whole new file instead.
+// profile holds the allows of the profile the plan writes, empty when it writes none.
 interface Plan {
   file: unknown;
+  profile: Rule[];
   changes: string[];
   leftOut: LeftOut[];
   notes: string[];
@@ -109,6 +111,16 @@ const FLAG_NOT_IMPORTED =
   "The --settings (flag) rules are not imported. A run that relies on --settings Bash allows needs a profile started with MODE_GATE_PROFILES.";
 const MANAGED_ONLY =
   "Only the policy (managed) rules were imported: the policy settings set allowManagedPermissionRulesOnly, so Claude Code ignores every other source's rules.";
+const EXAMPLES_URL =
+  "https://github.com/MarcusJellinghaus/claude-mode-gate/blob/main/examples/config.json";
+const LEFT_OUT_MEANING =
+  "A left-out Bash rule asks (denied in subagents and headless runs); a left-out rule for another tool keeps Claude Code's own verdict.";
+const ASK_GAPS =
+  "Claude Code asks added after setup and `flag` asks are not imported, so a mod allow can override them. Plugin-supplied permission rules are not imported. Another mod can rewrite what `settings.read` returns; this preview and the written output are the defence.";
+const LOCAL_SETTINGS =
+  'Most everyday allows ("don\'t ask again") are saved in local settings, so they land in the project profile.';
+const NO_BASH_ALLOW = "No Bash allow in the baseline: every Bash call will ask.";
+const WORKSPACE_PREFIX = "mcp__mcp-workspace__";
 const FLAG_LISTS: readonly string[] = ["allow", "ask", "deny"];
 const MCP_PREFIX = "mcp__";
 const MCP_SERVER_WILDCARD = /^mcp__.+__\*$/;
@@ -410,7 +422,8 @@ function planWrite(collected: Collected, name: string): Plan {
   if (profileAllows.length > 0)
     file.profiles = Object.fromEntries([[name, profileFile(name, profileAllows)]]);
   const notes = [...collected.notes, ...broadAskNotes(asks)];
-  return { file, changes: [], leftOut, notes, nothingToAdd: false };
+  const profile = profileAllows.map((c) => c.rule);
+  return { file, profile, changes: [], leftOut, notes, nothingToAdd: false };
 }
 
 function stringList(value: unknown): string[] {
@@ -496,9 +509,10 @@ function planAdd(collected: Collected, name: string, fileText: string): Plan {
     ...(skipped ? [`Profile ${name} exists and is skipped.`] : []),
     ...narrowedWarnings(kept, collected.inexpressibleAsks),
   ];
-  const notes = [...collected.notes, ...broadAskNotes(newAsks), FORMATTING_NOTE];
+  const notes = [...collected.notes, ...broadAskNotes(newAsks)];
   const nothingToAdd = newAsks.length === 0 && profileAllows.length === 0;
-  return { file, changes, leftOut, notes, nothingToAdd };
+  const profile = profileAllows.map((c) => c.rule);
+  return { file, profile, changes, leftOut, notes, nothingToAdd };
 }
 
 // While set up, add works on the text loadConfig read; without it, add would rebuild the file.
@@ -522,6 +536,59 @@ function secondPass(file: unknown): { errors: Issue[]; warnings: Issue[] } {
 }
 
 const fileTextOf = (file: unknown): string => `${JSON.stringify(file, null, 2)}\n`;
+
+const isBash = (rule: Rule): boolean => rule.tool === "Bash";
+
+// The baseline allows of the file the plan ends with, the existing ones included for add.
+function baselineAllowsOf(file: unknown): Rule[] {
+  const base = isPlainObject(file) ? file["baseline"] : undefined;
+  return existing(stringList(isPlainObject(base) ? base["allow"] : undefined)).map((k) => k.rule);
+}
+
+// An unbound subagent gets no profile allow, and its Bash calls without an allow are denied.
+function profileNotes(profile: readonly Rule[], name: string): string[] {
+  if (profile.length === 0) return [];
+  const start = [
+    `Headless runs (mcp-coder, Jenkins): MODE_GATE_PROFILES=${name}`,
+    `This repo's Bash allows ask until /gate-on ${name} in each session.`,
+  ];
+  if (!profile.some(isBash)) return start;
+  return [
+    ...start,
+    `A subagent starts unbound and gets no profile allow, so its Bash calls this profile allows are denied: move the allows subagents need to the baseline, or assign the profile with the first prompt line "mode-gate-profiles: ${name}".`,
+  ];
+}
+
+function usesWorkspace(c: Collected): boolean {
+  return [...c.baselineAllows, ...c.profileAllows, ...c.asks].some((k) =>
+    k.entry.text.startsWith(WORKSPACE_PREFIX),
+  );
+}
+
+// The same notes for the preview, write and add, so the preview says what the write will.
+function notes(
+  plan: Plan,
+  c: Collected,
+  ctx: { path: string; name: string; mode: "write" | "add" },
+): string[] {
+  const issues = usesWorkspace(c)
+    ? [
+        `The \`issues\` profile in ${EXAMPLES_URL} allows the mcp-workspace tools that write GitHub issues and pull requests.`,
+      ]
+    : [];
+  return [
+    `Config file: ${ctx.path}`,
+    LEFT_OUT_MEANING,
+    `Examples of profiles: ${EXAMPLES_URL}`,
+    ASK_GAPS,
+    LOCAL_SETTINGS,
+    ...profileNotes(plan.profile, ctx.name),
+    ...(baselineAllowsOf(plan.file).some(isBash) ? [] : [NO_BASH_ALLOW]),
+    ...issues,
+    ...plan.notes,
+    ...(ctx.mode === "add" ? [FORMATTING_NOTE] : []),
+  ];
+}
 
 function section(title: string, lines: readonly string[]): string[] {
   return lines.length === 0 ? [] : ["", title, ...lines];
@@ -571,8 +638,10 @@ export function runSetup(input: SetupInput): SetupResult {
   const named = profileName(input.root, args.name);
   if ("refusal" in named) return refusal(named.refusal);
   const collected = collect(values, input.settings.flag);
-  const plan = buildPlan(load.setUp, input.fileText, collected, named.name);
-  if (plan === undefined) return refusal(NO_FILE_TEXT);
+  const built = buildPlan(load.setUp, input.fileText, collected, named.name);
+  if (built === undefined) return refusal(NO_FILE_TEXT);
+  const ctx = { path, name: named.name, mode: load.setUp ? "add" : "write" } as const;
+  const plan = { ...built, notes: notes(built, collected, ctx) };
   if (args.mode === "add" && plan.nothingToAdd) return refusal(NOTHING_TO_ADD);
   const { errors, warnings } = secondPass(plan.file);
   if (errors.length > 0) return refusal([BUG, ...errors.map(issueLine)].join("\n"));

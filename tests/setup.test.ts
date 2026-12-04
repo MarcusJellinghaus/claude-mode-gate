@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ARG_ON_NON_BASH,
-  METACHARACTER_WARNING,
-  OVER_BROAD_ERROR,
   OVER_BROAD_WARNING,
   STAR_POSITION,
   profileNameMessage,
@@ -12,6 +10,18 @@ import { runSetup } from "../plugin/hooks/setup";
 import type { SetupResult } from "../plugin/hooks/setup";
 import { DEFAULT_CONFIG, USER_CONFIG } from "./config-fixtures";
 import { input, loaded, perms, settings } from "./fixtures/setup/inputs";
+import {
+  ASK_GAPS,
+  EXAMPLES_URL,
+  ISSUES_HINT,
+  LEFT_OUT_MEANING,
+  LOCAL_SETTINGS,
+  NO_BASH_ALLOW,
+  SUBAGENT_NOTE,
+  WORKED_EXAMPLE,
+  WORKED_PROFILE,
+} from "./fixtures/setup/notes";
+import { LEFT_OUT_ALLOWS, ROOT_NAMES, WARNED_ALLOWS } from "./fixtures/setup/tables";
 
 const USAGE = "Usage: /gate-setup [write|add] [name]";
 const VALID = JSON.stringify({ baseline: { allow: ["Read"] } });
@@ -241,17 +251,7 @@ describe("runSetup: input shape", () => {
 describe("runSetup: profile names", () => {
   const allowing = settings({ project: perms({ allow: ["Read"] }) });
 
-  it.each([
-    ["C:\\", "project"],
-    ["C:/", "project"],
-    ["/", "project"],
-    ["/a/claude-mode-gate/", "claude-mode-gate"],
-    ["C:\\a\\claude-mode-gate\\", "claude-mode-gate"],
-    ["/a/claude-mode-gate_5", "claude-mode-gate-5"],
-    ["/a/all", "project-all"],
-    ["/a/5x", "project-5x"],
-    ["/a/git-write", "project-git-write"],
-  ])("names the profile for root %j %j", (root, name) => {
+  it.each(ROOT_NAMES)("names the profile for root %j %j", (root, name) => {
     expect(profileNames(write({ root, settings: allowing }))).toStrictEqual([name]);
   });
 
@@ -293,28 +293,24 @@ function warningsOf(r: SetupResult): string {
 }
 
 describe("runSetup: rule conversion and validation", () => {
-  it.each([
-    ["Edit(src/**)", ARG_ON_NON_BASH],
-    ["Bash(git*)", STAR_POSITION],
-    ["Bash", OVER_BROAD_ERROR],
-    ["Bash(*)", OVER_BROAD_ERROR],
-    ["*", OVER_BROAD_ERROR],
-  ])("leaves out the allow %j with the validator's message", (rule, message) => {
-    const { r, file } = writeAllows(rule, "Read");
-    expect(file.baseline.allow).toStrictEqual(["Read"]);
-    expect(r.text).toContain(`- ${rule} (user): ${message}`);
-  });
+  it.each(LEFT_OUT_ALLOWS)(
+    "leaves out the allow %j with the validator's message",
+    (rule, message) => {
+      const { r, file } = writeAllows(rule, "Read");
+      expect(file.baseline.allow).toStrictEqual(["Read"]);
+      expect(r.text).toContain(`- ${rule} (user): ${message}`);
+    },
+  );
 
-  it.each([
-    ["mcp__s", OVER_BROAD_WARNING],
-    ["Bash(a && b)", METACHARACTER_WARNING],
-    ["Frobnicate", "unknown tool `Frobnicate`"],
-  ])("keeps the allow %j and shows its warning under the heading", (rule, message) => {
-    const { r, file } = writeAllows(rule);
-    expect(file.baseline.allow).toStrictEqual([rule]);
-    expect(warningsOf(r)).toContain(message);
-    expect(r.text).not.toContain("Left out");
-  });
+  it.each(WARNED_ALLOWS)(
+    "keeps the allow %j and shows its warning under the heading",
+    (rule, message) => {
+      const { r, file } = writeAllows(rule);
+      expect(file.baseline.allow).toStrictEqual([rule]);
+      expect(warningsOf(r)).toContain(message);
+      expect(r.text).not.toContain("Left out");
+    },
+  );
 
   it("shows no warnings heading for a clean file", () => {
     expect(writeAllows("Read").r.text).not.toContain(WARNINGS_HEADING);
@@ -824,5 +820,105 @@ describe("runSetup: add", () => {
       { args: "", settings: settings({ user: perms({ ask: ["Bash(git push *)"] }) }) },
     );
     expect(runSetup(ins).text).toContain("Removed from baseline.allow: Bash(git push:*)");
+  });
+});
+
+describe("runSetup: notes", () => {
+  const PROFILE_BASH = { project: perms({ allow: ["Bash(npm run check)"] }) };
+
+  function preview(sources: Partial<Parameters<typeof settings>[0]> = {}): string {
+    const r = runSetup(input({ settings: settings(sources) }));
+    expect(r.exitCode).toBe(0);
+    return r.text;
+  }
+
+  it("names the config path and how to start the profile", () => {
+    const text = preview(PROFILE_BASH);
+    expect(text).toContain(`Config file: ${DEFAULT_CONFIG}`);
+    expect(text).toContain("MODE_GATE_PROFILES=claude-mode-gate");
+    expect(text).toContain("/gate-on claude-mode-gate");
+  });
+
+  it("explains unbound subagents for a profile with a Bash allow", () => {
+    expect(preview(PROFILE_BASH)).toContain(SUBAGENT_NOTE);
+  });
+
+  it("does not explain unbound subagents for a profile without a Bash allow", () => {
+    expect(preview({ project: perms({ allow: ["mcp__x__y"] }) })).not.toContain(SUBAGENT_NOTE);
+  });
+
+  it("warns that every Bash call asks without a Bash allow in the baseline", () => {
+    expect(preview(PROFILE_BASH)).toContain(NO_BASH_ALLOW);
+  });
+
+  it("does not warn with a user Bash allow", () => {
+    expect(preview({ user: perms({ allow: ["Bash(npm test)"] }) })).not.toContain(NO_BASH_ALLOW);
+  });
+
+  it("names the issues example for an imported mcp-workspace rule", () => {
+    const text = preview({ user: perms({ allow: ["mcp__mcp-workspace__read_file"] }) });
+    expect(text).toContain(ISSUES_HINT);
+  });
+
+  it("does not name the issues example without one", () => {
+    expect(preview(PROFILE_BASH)).not.toContain(ISSUES_HINT);
+  });
+
+  it.each(["", "write"])("always shows the general notes for args %j", (args) => {
+    const r = runSetup(input({ args }));
+    for (const note of [EXAMPLES_URL, LEFT_OUT_MEANING, ASK_GAPS, LOCAL_SETTINGS])
+      expect(r.text).toContain(note);
+  });
+
+  it("shows the local-settings note but no profile start without repo allows", () => {
+    const text = preview({ user: perms({ allow: ["Read"] }) });
+    expect(text).toContain(LOCAL_SETTINGS);
+    expect(text).not.toContain("MODE_GATE_PROFILES=");
+  });
+
+  it("puts the notes after the file and the left-out list and before the warnings", () => {
+    const text = preview({ user: perms({ allow: ["mcp__s", "Bash"] }) });
+    const at = (part: string): number => text.indexOf(part);
+    expect(at("Left out:")).toBeLessThan(at('"baseline"'));
+    expect(at('"baseline"')).toBeLessThan(at(LEFT_OUT_MEANING));
+    expect(at(LEFT_OUT_MEANING)).toBeLessThan(at(WARNINGS_HEADING));
+  });
+
+  it("renders the same notes for add, with the formatting note", async () => {
+    const old = { baseline: { allow: ["Bash(npm test)"] } };
+    const { r } = await add(old, PROFILE_BASH);
+    for (const note of [EXAMPLES_URL, LEFT_OUT_MEANING, ASK_GAPS, LOCAL_SETTINGS, SUBAGENT_NOTE])
+      expect(r.text).toContain(note);
+    expect(r.text).toContain("MODE_GATE_PROFILES=claude-mode-gate");
+    expect(r.text).toContain("formatting");
+    expect(r.text).not.toContain(NO_BASH_ALLOW);
+  });
+
+  it("warns in add when the file's baseline has no Bash allow", async () => {
+    const { r } = await add({ baseline: { allow: ["Read"] } }, PROFILE_BASH);
+    expect(r.text).toContain(NO_BASH_ALLOW);
+  });
+
+  it("does not start a skipped profile in add", async () => {
+    const old = { profiles: { "claude-mode-gate": OTHER_PROFILE } };
+    const { r } = await add(old, { ...PROFILE_BASH, user: perms({ ask: ["Bash(b)"] }) });
+    expect(r.text).not.toContain("MODE_GATE_PROFILES=");
+    expect(r.text).not.toContain(SUBAGENT_NOTE);
+  });
+
+  it("imports this repo's settings as the worked example", () => {
+    const r = runSetup(input({ args: "write", settings: settings(WORKED_EXAMPLE) }));
+    const file = written(r);
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(WORKED_PROFILE);
+    expect(file.baseline).toStrictEqual({
+      allow: [],
+      ask: ["Bash(git push --force *)", "Bash(git push -f *)"],
+      deny: [],
+    });
+    for (const rule of ["Skill(rebase)", "WebFetch(domain:*)"])
+      expect(r.text).toContain(`- ${rule} (project): ${ARG_ON_NON_BASH}`);
+    for (const rule of ["Bash(git push * --force)", "Bash(git push * -f)"])
+      expect(r.text).toContain(`- ${rule} (project): ${STAR_POSITION}`);
+    expect(r.text).toContain(ISSUES_HINT);
   });
 });
