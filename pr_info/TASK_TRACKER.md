@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Docs sweep and the floor-types check ([step_8.md](./steps/step_8.md))
 
-- [ ] Implementation: read the `floor-checks` result, update `docs/design.md` (Subagents, Headless runs, Failure, Code structure, Events, State line) and the README status line
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: read the `floor-checks` result, update `docs/design.md` (Subagents, Headless runs, Failure, Code structure, Events, State line) and the README status line
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

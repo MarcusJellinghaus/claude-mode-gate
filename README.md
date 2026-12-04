@@ -2,7 +2,7 @@
 
 A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-**Status:** in development. The config loader, the commands below, the permission gate and the path guards work; the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+**Status:** in development. The config loader, the commands below, the permission gate, the path guards and the subagent profile assignments work. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
 Requires Claude Code 2.1.326 or newer.
 
