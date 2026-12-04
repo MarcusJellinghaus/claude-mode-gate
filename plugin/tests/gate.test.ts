@@ -628,7 +628,7 @@ test("/gate-explain gives tool.check's verdict and reason", async ($, on) => {
   });
   expect(text).toContain("source: bash-downgrade");
   expect(text).toContain(`verdict: ${checked.decision}`);
-  expect(text).toContain(`message: ${checked.reason ?? ""}`);
+  expect(text).toContain(`message: ${checked.reason ?? ""}\n`);
 });
 
 test("/gate-explain records, toasts and logs nothing", async ($, on) => {
