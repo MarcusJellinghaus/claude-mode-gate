@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [.claude/README.md](.claude/README.md) lists what the skills and agents still need from mcp-coder, the repo setup carried for it, the agents' baseline scripts and the refresh list. `docs/design.md` (Subagents) keeps the privileged agents, on the precondition that no mod ask or deny rule matches `git_commit`, `git_push`, `github_issue_edit` or `github_issue_set_status`.
 - `/gate-why [n]` shows this session's last n verdicts with the rule and profile that decided them.
 - Decision log: every verdict is written to `logs/mode-gate.log.jsonl`, the newest 1000 kept, without arguments.
 - Band above the prompt shows the baseline and active profiles.

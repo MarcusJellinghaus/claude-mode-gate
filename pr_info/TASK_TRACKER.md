@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md).
 
 See [step_3.md](./steps/step_3.md).
 
-- [ ] Implementation: create `.claude/README.md`, link it from `.claude/CLAUDE.md`, add the `CHANGELOG.md` line, and verify the dependency grep against the README
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `.claude/README.md`, link it from `.claude/CLAUDE.md`, add the `CHANGELOG.md` line, and verify the dependency grep against the README
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
