@@ -274,6 +274,24 @@ function assignmentGuard(
   return text === undefined ? [] : [{ kind: "deny", message: text }];
 }
 
+// The guards a call meets, for tool.check and /gate-explain; reads $ but writes nothing.
+async function guardList(
+  $: EngineInterface,
+  g: LoadedGate,
+  call: Call,
+  setUp: boolean,
+  headless: boolean,
+): Promise<{ hit: PathHit | undefined; requested: string[] | undefined; guards: GuardResult[] }> {
+  const hit = await pathGuard($, call, setUp, g.config);
+  const requested =
+    setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+  const guards = [
+    ...(hit === undefined ? [] : [hit.result]),
+    ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
+  ];
+  return { hit, requested, guards };
+}
+
 // Only a call with a non-empty tool_use_id can be bound later; a failed write rejects into the
 // fail-closed .catch.
 async function recordSpawn($: EngineInterface, call: Call, requested: string[]): Promise<void> {
@@ -380,15 +398,9 @@ export const register: Register = (on) => {
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
     const setUp = !notSetUp(g.config);
-    // Before gateDecision, so the headless profile probe sees the guards.
-    const hit = await pathGuard($, call, setUp, g.config);
     const headless = e.approver === undefined;
-    const requested =
-      setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
-    const guards = [
-      ...(hit === undefined ? [] : [hit.result]),
-      ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
-    ];
+    // Before gateDecision, so the headless profile probe sees the guards.
+    const { hit, requested, guards } = await guardList($, g, call, setUp, headless);
     const d = gateDecision({
       call,
       claude,

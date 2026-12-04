@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `guardList` helper in `register.ts`, used by `tool.check` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: extract private `guardList` in `plugin/hooks/register.ts`; existing kit rows pass unchanged
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `refactor(hooks): share the guard list of tool.check`
+- [x] Implementation: extract private `guardList` in `plugin/hooks/register.ts`; existing kit rows pass unchanged
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `refactor(hooks): share the guard list of tool.check`
 
 ### Step 4: the `/gate-explain` command — [step_4.md](./steps/step_4.md)
 
