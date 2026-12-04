@@ -106,6 +106,7 @@ Table rows (one per source, call kind and headless state):
 - `versionOk: undefined`, non-Bash call whose only allow is a mod rule → source `claude-code`, notes include VERSION_NOTE after the claude-code notes.
 - `ceiling` (`ceiling: "deny"`) → ceiling note, nothing else.
 - Headless, set up: `rule` ask → deny flagged APPROX_HEADLESS; `deny` rule → exact; guard deny → exact; `bash-downgrade`, `malformed` → flagged; `version` (chain `[]`) → flagged; `subagent-bash` deny → not a conversion (only APPROX_AGENT when `agent`); `ceiling` → not flagged.
+- Headless, set up, guard ask (`guards: [{ kind: "ask", message }]`) → `deny`, last chain entry `cls: "ask"`, flagged APPROX_HEADLESS (pins `"guard"` in `CONVERTIBLE`).
 - Headless and not set up: guard deny (no chain) → exact, NOT_SET_UP only.
 - Not set up, no guard → `claude-code` allow with NOT_SET_UP last; `chain: -`.
 - `configOk: false` → CONFIG_INVALID line.
