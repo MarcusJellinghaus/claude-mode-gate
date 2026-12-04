@@ -141,11 +141,61 @@ describe("availableProfiles", () => {
     expect(availableProfiles(gate([]), undefined)).toStrictEqual([gitWrite, review]);
   });
 
-  it("gives nothing for a subagent", () => {
-    expect(availableProfiles(gate([]), "a1")).toStrictEqual([]);
+  it("gives nothing for a failed load", () => {
+    expect(availableProfiles(gate([], failed), undefined)).toStrictEqual([]);
+  });
+});
+
+describe("availableProfiles for a subagent", () => {
+  const solo: Profile = { ...gitWrite, name: "solo", delegable: false };
+  const withSolo = okResult({ profiles: { "git-write": gitWrite, review, solo } });
+  type Assignments = NonNullable<GateState["assignments"]>;
+  const tree = (
+    assignments: Assignments,
+    active = ["git-write", "review"],
+    result: LoadResult = withSolo,
+  ) => withConfig({ active, started: true, assignments }, result);
+
+  it("gives nothing to an unbound subagent", () => {
+    expect(availableProfiles(gate(["git-write"]), "a1")).toStrictEqual([]);
+    expect(availableProfiles(tree({ b1: { parent: "main", profiles: [] } }), "a1")).toStrictEqual(
+      [],
+    );
+  });
+
+  it("offers a child of the main session the active delegable profiles plus the others", () => {
+    const g = tree({ a1: { parent: "main", profiles: [] } }, ["review"]);
+    expect(availableProfiles(g, "a1")).toStrictEqual([review, solo]);
+  });
+
+  it("does not offer a profile the child already holds", () => {
+    const g = tree({ a1: { parent: "main", profiles: ["review"] } });
+    expect(availableProfiles(g, "a1")).toStrictEqual([gitWrite, solo]);
+  });
+
+  it("offers a child of a bound agent that agent's profiles minus its own", () => {
+    const g = tree({
+      p1: { parent: "main", profiles: ["git-write", "review"] },
+      c1: { parent: "p1", profiles: ["git-write"] },
+    });
+    expect(availableProfiles(g, "c1")).toStrictEqual([review, solo]);
+  });
+
+  it("offers a child of a bound agent named main that agent's profiles, not the active ones", () => {
+    const g = tree({
+      main: { parent: "main", profiles: ["review"] },
+      c1: { parent: "main", profiles: [] },
+    });
+    expect(availableProfiles(g, "c1")).toStrictEqual([review, solo]);
+  });
+
+  it("offers a child of an unbound agent only the non-delegable profiles", () => {
+    const g = tree({ c1: { parent: "p9", profiles: [] } });
+    expect(availableProfiles(g, "c1")).toStrictEqual([solo]);
   });
 
   it("gives nothing for a failed load", () => {
-    expect(availableProfiles(gate([], failed), undefined)).toStrictEqual([]);
+    const g = tree({ a1: { parent: "main", profiles: [] } }, ["review"], failed);
+    expect(availableProfiles(g, "a1")).toStrictEqual([]);
   });
 });

@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Subagent profile hint ([step_4.md](./steps/step_4.md))
 
-- [ ] Implementation: new and updated rows in `tests/gate-hints.test.ts`, `tests/gate-path.test.ts`, `tests/commands-live.test.ts` and `plugin/tests/tool-hooks.test.ts`; subagent candidates in `availableProfiles`; `subagentHint` in `gate.ts`; README and CHANGELOG lines
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new and updated rows in `tests/gate-hints.test.ts`, `tests/gate-path.test.ts`, `tests/commands-live.test.ts` and `plugin/tests/tool-hooks.test.ts`; subagent candidates in `availableProfiles`; `subagentHint` in `gate.ts`; README and CHANGELOG lines
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Assignment guard and pending-record write in `tool.check` ([step_5.md](./steps/step_5.md))
 

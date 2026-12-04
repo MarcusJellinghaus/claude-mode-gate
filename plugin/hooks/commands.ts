@@ -154,11 +154,26 @@ export function effectiveInput(
   return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId) };
 }
 
-/** The profiles the main session could still switch on; a subagent gets none. */
+/**
+ * The profiles that could still help a caller: for the main session the ones not switched on;
+ * for a bound subagent the ones its parent holds and it lacks, plus the non-delegable ones.
+ */
 export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
-  if (agentId !== undefined) return [];
-  const { profiles } = loaded(gate.config);
-  return Object.values(profiles).filter((p) => !gate.active.includes(p.name));
+  const all = Object.values(loaded(gate.config).profiles);
+  if (agentId === undefined) return all.filter((p) => !gate.active.includes(p.name));
+  const bound = new Map(Object.entries(gate.assignments ?? {}));
+  const entry = bound.get(agentId);
+  if (entry === undefined) return [];
+  const parentHeld = parentHolds(gate, bound.has(entry.parent), entry.parent);
+  const own = heldBy(gate, agentId);
+  return all.filter((p) => !p.delegable || (parentHeld.includes(p.name) && !own.includes(p.name)));
+}
+
+// The stored parent `main` is the main session only when no agent of that id is bound. Hint
+// text only: an unbound agent named `main` is taken for the main session here.
+function parentHolds(gate: GateState, parentBound: boolean, parent: string): string[] {
+  if (parentBound) return heldBy(gate, parent);
+  return parent === "main" ? heldBy(gate, undefined) : [];
 }
 
 function line(label: string, names: readonly string[]): string | undefined {

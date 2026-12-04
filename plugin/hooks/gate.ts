@@ -51,6 +51,9 @@ const VERSION = "Claude Code version check did not pass; the mod's allow rules a
 const CEILING = "the organisation's ceiling denies this call";
 const NO_PROFILE = "no available profile allows this call";
 const PROFILES = "profiles that would allow it: ";
+const SUBAGENT_REPORT = "stop and report this step to your parent";
+const PARENT_REPORT = "stop and report to your parent";
+const MAIN_ONLY = "only the main session can do this; hand the step back";
 
 // The mod's own asks; Claude Code's asks pass through, headless or not.
 const MOD_ASKS: readonly Source[] = ["rule", "guard", "bash-downgrade", "malformed", "version"];
@@ -129,24 +132,37 @@ function headlessStep(step: Step, input: GateInput): Step {
   return { d: { ...d, verdict: "deny" }, note: headlessNote(d, input), asked: d.verdict };
 }
 
-// Never "run /gate-on": headless, nobody can run it.
+// Never "run /gate-on" for the main session: headless, nobody can run it.
 function headlessNote(d: Decision, input: GateInput): string | undefined {
-  const names = profileProbe(input);
   if (input.versionOk !== true) return d.source === "version" ? undefined : VERSION;
+  if (input.call.agentId !== undefined) return subagentHint(input);
+  const names = profileProbe(input).map((p) => p.name);
   return names.length > 0 ? PROFILES + names.join(", ") : NO_PROFILE;
 }
 
-// Ignores the ceiling: a named profile may still be capped by it.
-function profileProbe(input: GateInput): string[] {
-  if (input.versionOk !== true) return [];
+// Called only once the version check passed. Ignores the ceiling: a named profile may still
+// be capped by it.
+function profileProbe(input: GateInput): Profile[] {
   const { call, claude, deps } = input;
   const sets = deps.effectiveSet(call);
   const allows = (p: Profile): boolean =>
     decide({ call, sets: [...sets, p], guards: deps.guards, claude }).verdict === "allow";
-  return deps
-    .availableProfiles(call)
-    .filter(allows)
-    .map((p) => p.name);
+  return deps.availableProfiles(call).filter(allows);
+}
+
+// A subagent cannot switch profiles on: it learns who could give it one.
+function subagentHint(input: GateInput): string {
+  const found = profileProbe(input);
+  const delegable = found.filter((p) => p.delegable).map((p) => p.name);
+  const other = found.filter((p) => !p.delegable).map((p) => p.name);
+  const parts: string[] = [];
+  if (delegable.length > 0) {
+    parts.push(`profiles your parent could assign: ${delegable.join(", ")}; ${PARENT_REPORT}`);
+  }
+  if (other.length > 0) {
+    parts.push(`${MAIN_ONLY} (the user may need /gate-on ${other.join(" ")} there)`);
+  }
+  return parts.length === 0 ? SUBAGENT_REPORT : parts.join("; otherwise ");
 }
 
 function baseStep(input: GateInput): Step {
@@ -163,7 +179,9 @@ function versionRule(input: GateInput): Step {
   const run = (s: RuleSet[]): Decision =>
     decide({ call, sets: s, guards: deps.guards, claude, ...chain });
   const full = run(sets);
-  if (input.versionOk === true) return { d: full };
+  if (input.versionOk === true) {
+    return { d: full, note: full.source === "subagent-bash" ? subagentHint(input) : undefined };
+  }
   const reduced = run(deps.dropAllows(sets));
   if (isBashSubagent(call)) {
     return full.verdict === "deny" ? { d: full } : { d: reduced, note: VERSION };
