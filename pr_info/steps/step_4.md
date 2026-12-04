@@ -39,12 +39,17 @@ function subagentHint(input: GateInput): string;
 `availableProfiles`, subagent branch:
 
 ```text
-entry = new Map(Object.entries(gate.assignments ?? {})).get(agentId)
+bound = new Map(Object.entries(gate.assignments ?? {}))
+entry = bound.get(agentId)
 if entry undefined: return []                                         // unbound: generic text
-parentHeld = heldBy(gate, entry.parent === "main" ? undefined : entry.parent)
+parentHeld = bound.has(entry.parent) ? heldBy(gate, entry.parent)    // a bound parent, an agent named `main` included
+           : entry.parent === "main" ? heldBy(gate, undefined)        // no agent entry: the main session
+           : []                                                       // an unbound agent parent holds nothing
 own = heldBy(gate, agentId)
 return Object.values(profiles).filter(p => p.delegable ? parentHeld.includes(p.name) && !own.includes(p.name) : true)
 ```
+
+The stored `parent` is `call.agentId ?? "main"` (the issue fixes that shape), so the string alone cannot tell the main session from an agent whose id is `main`. A bound parent is therefore looked up by its own assignment first, so a bound agent named `main` never gets `gate.active`. **Known limitation:** an _unbound_ agent whose id is `main` (binding race or a missing binding) and its children cannot be told apart from the main session's children, so such a child's hint offers the main session's active profiles. This affects only the hint text: authority comes from `bindAssignment`, which takes the held set from `parentAgentId`, never from this string. Add one `commands-live` row for a bound parent named `main`, whose child is offered that agent's profiles and not `gate.active`.
 
 `subagentHint`:
 
@@ -74,6 +79,8 @@ Wiring inside `gate.ts`:
 The texts are fixed in `summary.md` ("Fixed texts").
 
 ## Tests
+
+**File size:** `tests/gate-path.test.ts` is at 745 of its 750-line limit (`check_file_size`). Edit its existing rows in place. Any new row, and any lengthened row that would push the file past 750 lines, goes into `tests/gate-hints.test.ts`. This departs from the issue's acceptance criterion, which names `tests/gate-path.test.ts` for the gate rows. Note the departure in the PR.
 
 Existing rows to update. Each now ends with `. stop and report this step to your parent` unless noted:
 

@@ -123,7 +123,13 @@ Kit rows in `plugin/tests/tool-hooks.test.ts`, with a `lister` profile (delegabl
 - Probe (above): the binding is `{ parent: "main", profiles: [] }` and `pending` no longer holds `t1`.
 - A marked spawn binds `["lister"]`, and then `$.tool.call({ ...LS, agentId: "agent-t1" })` runs (`RAN`).
 - A bound subagent's Bash deny through `$.tool.call` carries the profile hint. With an empty assignment while the parent holds `lister`, the answer is `{ deny: "mode-gate: <LS_HINT>. profiles your parent could assign: lister; stop and report to your parent" }`.
-- No binding (one table-driven `for` loop): spawn answer `agentId: ""`, spawn answer without `agentId`, `spawnOf("")`, `resume: { agentId: "agent-t1" }`, `parentAgentId: "x"`, and a spawn with no pending record (`spawnOf("t9")`).
+- No binding (one table-driven `for` loop): spawn answer `agentId: ""`, spawn answer without `agentId`, `spawnOf("")`, `resume: { agentId: "agent-t1" }`, `parentAgentId: "x"`, and a spawn with no pending record (`spawnOf("t9")`). So that each row passes only because `bindAssignment` refused, every row also asserts that:
+  - the spawn reached the bottom hook (`h.log` contains `agent.spawn <tool_use_id>`);
+  - the spawn resolved with the bottom hook's answer: its `agentId` for the rows whose answer carries one, the given answer for the `""` and missing-`agentId` rows;
+  - `assignments` holds no entry for that id.
+
+  The engine may refuse a case before the bottom hook: a `parentAgentId` the session does not know, or a `resume` of an agent it cannot rebuild, answers `{ deny }`. If it does, that row asserts the `{ deny }` and the missing `agent.spawn` log line instead, and its name says the engine refused it. Write one line about it in the PR. The `bindAssignment` rows in `tests/commands-live.test.ts` (caller mismatch, `resume: true`) then carry the check for that case.
+
 - An existing assignment is not overwritten: seed `assignments: { "agent-t1": { parent: "main", profiles: [] } }`, then a marked check `t1` and the spawn leave it `[]`.
 - Two spawns with different markers (`t1` with `lister`, `t2` with a second profile) keep their own assignments.
 - Reset after `/clear` (`$.session.end(clear)`) drops `assignments` and `pending`.

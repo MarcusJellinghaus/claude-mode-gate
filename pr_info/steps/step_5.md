@@ -43,6 +43,7 @@ export function assignmentDenyText(
     unknown: readonly string[];
   },
   subagent: boolean,
+  headless: boolean,
 ): string | undefined;
 ```
 
@@ -70,9 +71,12 @@ parts = []
 unknown      → `unknown profiles: ${names}`
 nonDelegable → `not delegable: ${names}; only the main session can do this; hand the step back (the user may need /gate-on ${spaced} there)`
 notHeld      → subagent ? `not assigned to you: ${names}; stop and report to your parent`
+             : headless ? `not active in this session: ${names}`
                         : `not active in this session: ${names} (the user can switch them on with /gate-on)`
 return parts.length === 0 ? undefined : parts.join(". ")
 ```
+
+`assignmentDenyText` takes a third parameter, `headless: boolean`. The `register.ts` guard passes `e.approver === undefined`, the same test `tool.check` uses for `headless`. Headless, the main-session not-held text never suggests `/gate-on`, which keeps the `gate.ts` rule that nobody can run it there. The non-delegable text keeps its `/gate-on` wording, because the issue fixes that text.
 
 `promptOf`: when `input` is a non-null object, return the value of its own `prompt` entry (`Object.entries(input).find(([k]) => k === "prompt")?.[1]`), else `undefined`.
 
@@ -80,7 +84,7 @@ return parts.length === 0 ? undefined : parts.join(". ")
 
 ```text
 requested = setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined
-guards = [...(hit ? [hit.result] : []), ...(requested ? assignmentGuard(g, call.agentId, requested) : [])]
+guards = [...(hit ? [hit.result] : []), ...(requested ? assignmentGuard(g, call.agentId, requested, e.approver === undefined) : [])]
 d = gateDecision({ …, deps: depsFor(g, guards) }); toast as today
 if requested !== undefined and d.verdict !== "deny": await recordSpawn($, call, requested)
 return d.source === "claude-code" ? claude : answerOf(d)
@@ -94,11 +98,13 @@ function assignmentGuard(
   g: LoadedGate,
   agentId: string | undefined,
   requested: string[],
+  headless: boolean,
 ): GuardResult[] {
   const { profiles } = effectiveInput(g, agentId);
   const text = assignmentDenyText(
     checkAssignment(requested, heldBy(g, agentId), profiles),
     agentId !== undefined,
+    headless,
   );
   return text === undefined ? [] : [{ kind: "deny", message: text }];
 }
@@ -156,7 +162,7 @@ if (options.stateDeny?.(e.value) === true) {
 - `assignmentDenyText`:
   - `undefined` for all-empty lists;
   - one row per list;
-  - the not-held text for a main-session caller and for a subagent caller;
+  - the not-held text for a main-session caller (interactive, and headless without `/gate-on`) and for a subagent caller;
   - all three lists in the order unknown, non-delegable, not held.
 
 Kit rows in `plugin/tests/tool-hooks.test.ts`. Define `agentCheck(toolUseId, prompt, more)`, which builds a `$.tool.check` input for tool `Agent` with `input: { prompt, description: "d", subagent_type: "general-purpose" }`, `tool_use_id` and `approver: "person"`.
@@ -166,6 +172,7 @@ Kit rows in `plugin/tests/tool-hooks.test.ts`. Define `agentCheck(toolUseId, pro
 - No record for `tool_use_id: ""` or for no `tool_use_id`.
 - No record on a deny: Claude Code's deny (`check` option), and a baseline `deny: ["Agent"]`.
 - Assignment guard, main session: a marked call for a profile that is not active is denied with `mode-gate: not active in this session: lister …`. No record, and `h.toasts` stays empty.
+- Assignment guard, headless main session (no `approver`): the same call is denied with `mode-gate: not active in this session: lister`, with no `/gate-on` in the text.
 - Assignment guard, subagent: an unbound caller (`agentId: "a1"`) marking an active profile is denied with `not assigned to you: lister; stop and report to your parent`.
 - `Task` is checked like `Agent`: an unknown name is denied.
 - Not set up (`files: {}`): a marked call passes with Claude Code's verdict, and no record is written.

@@ -40,7 +40,7 @@ pending?: Record<string /* tool_use_id */, { requested: string[]; caller: string
 | `isAgentCall(toolName)`, `promptOf(input)`          | Recognise an Agent call and read its prompt.                                                                                                |
 | `recordPending(gate, toolUseId, requested, caller)` | Writes the pending record.                                                                                                                  |
 | `bindAssignment(gate, spawn)`                       | The whole bind step, every check included.                                                                                                  |
-| `assignmentDenyText(found, subagent)`               | The deny text, or `undefined` when nothing is wrong.                                                                                        |
+| `assignmentDenyText(found, subagent, headless)`     | The deny text, or `undefined` when nothing is wrong.                                                                                        |
 | `switchedOff(before, after)`                        | The names `/gate-off` removed.                                                                                                              |
 
 ### `gate.ts`: one profile hint for subagents
@@ -96,13 +96,14 @@ Assignment deny in `commands.ts` (`assignmentDenyText`). One part per non-empty 
 | unknown                      | `unknown profiles: <names>`                                                                                                |
 | nonDelegable                 | `not delegable: <names>; only the main session can do this; hand the step back (the user may need /gate-on <names> there)` |
 | notHeld, main-session caller | `not active in this session: <names> (the user can switch them on with /gate-on)`                                          |
+| notHeld, headless main       | `not active in this session: <names>` (headless, nobody can run `/gate-on`)                                                |
 | notHeld, subagent caller     | `not assigned to you: <names>; stop and report to your parent`                                                             |
 
 The headless main-session "never tells the user to run /gate-on" row stays main-session only: the issue fixes the non-delegable wording with `/gate-on`.
 
 ### Plan decisions within the issue's requirements
 
-- `effectiveSet` applies an assigned name only while it is in `active` (the main session's). Every grant is a subset of `active` down the tree, so this is a sound fail-closed check for "an assigned name no longer in the caller's held set does not apply".
+- **Deliberate deviation:** `effectiveSet` applies an assigned name only while it is in `active`, the main session's set. It does not check the caller's held set along the parent chain. The issue's constraint reads: "An assigned name that is not in the caller's current active/held set does not apply (fail closed), even though `revoke` keeps them in step." The signature the issue fixes, `effectiveSet({ baseline, profiles, active, assigned? })`, carries only `active`, so this is the check that signature allows. For a direct child of the main session it is exact. For grandchildren it relies on `revoke` keeping the state in step: a bind intersects with the parent's held set, an assignment is never overwritten, and only `revoke` shrinks one, removing the names from every level of the flat map at once.
 - `bindAssignment` takes the held set from `parentAgentId` (absent means the main session), never from the stored `caller` string. An agent whose id is `main` therefore never holds `gate.active`.
 - An emptied assignment stays as an empty entry. Only pending records emptied by `revoke` are deleted; a record that was written empty (unmarked call) stays, so it can still bind.
 - Own-key lookups use `Map` built from `Object.entries` and `Object.fromEntries` for writes. No `obj[key]`, so no `security/detect-object-injection` suppressions.
