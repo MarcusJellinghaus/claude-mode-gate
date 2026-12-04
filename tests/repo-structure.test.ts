@@ -82,6 +82,13 @@ describe("repo structure", () => {
     },
   );
 
+  it("keeps plugin/hooks/assignment.ts free of the `$` runtime and of runtime imports", () => {
+    const source = read("plugin/hooks/assignment.ts");
+    expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
+    const imports = source.match(/^\s*import\s.*$/gm) ?? [];
+    expect(imports.filter((line) => !/^\s*import\s+type\s/.test(line))).toEqual([]);
+  });
+
   it("names exactly one hooks module, and the file exists", () => {
     const hooks = JSON.parse(read("plugin/hooks/hooks.json")) as { modules?: string[] };
     expect(hooks.modules).toEqual(["./register.ts"]);

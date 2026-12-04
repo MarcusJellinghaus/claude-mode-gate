@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `assignment.ts` — `parseAssignmentMarker` and `checkAssignment` ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: `tests/assignment.test.ts` rows, `plugin/hooks/assignment.ts` with both functions, coverage and dependency-cruiser gates, repo-structure test, CLAUDE.md and architecture docs
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/assignment.test.ts` rows, `plugin/hooks/assignment.ts` with both functions, coverage and dependency-cruiser gates, repo-structure test, CLAUDE.md and architecture docs
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `assignment.ts` — `effectiveSet` and `revoke` ([step_2.md](./steps/step_2.md))
 
