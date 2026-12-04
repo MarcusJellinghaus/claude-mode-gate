@@ -47,11 +47,17 @@ export interface SetupResult {
   isTextDisplayOnly: true;
   write?: { path; text };
 }
-/** Shown when the file was written but the reload into the session failed. */
-export const RELOAD_FAILED = "mode-gate: file written, reload failed: run /clear or /gate-status";
 /** Decides /gate-setup: preview, write or add, or a refusal. Pure. */
 export function runSetup(input: SetupInput): SetupResult;
 ```
+
+Each export has an importer in this step, so `npm run deadcode` (knip) passes:
+
+- `SetupInput` and `SourceRead`: the builder in `tests/fixtures/setup/inputs.ts` imports both types (`input(overrides: Partial<SetupInput>)` fills `settings` with `SourceRead` values).
+- `SetupResult`: `tests/setup.test.ts` imports the type for its shared assertion helper `expectDisplayOnly(r: SetupResult)`, used by the "every row above" row.
+- `runSetup`: `tests/setup.test.ts`.
+
+`RELOAD_FAILED` is not declared here: step 12 adds it, where `register.ts` first imports it.
 
 Internal helpers, each small:
 
@@ -112,4 +118,6 @@ Texts:
 | `local` read `{ error }`                             | the error shown, exit 1, no `write`                                                                                        |
 | `write` while not set up, empty sources              | `write.text` parses to `{ baseline: { allow: [], ask: [], deny: [] } }`, and the result text contains `write.text` exactly |
 | preview while not set up                             | names the config path; no `write`                                                                                          |
+| `add` with a valid config present (step 4 stub plan) | refused with "nothing to add", exit 1, no `write`                                                                          |
+| preview with a valid config present                  | shows "nothing to add", exit 0, no `write`                                                                                 |
 | every row above                                      | `isTextDisplayOnly === true`                                                                                               |

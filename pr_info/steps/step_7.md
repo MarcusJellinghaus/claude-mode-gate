@@ -46,17 +46,18 @@ file      = { baseline: { allow: baseAllow, ask: asks, deny: [] }, profiles?: { 
 
 ## Tests
 
-| Case                                                          | Expectation                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------- |
-| ask `Bash(git push --force *)` in `project`                   | in `baseline.ask`                                    |
-| asks from `user`, `policy`, `project`, `local`                | all in `baseline.ask`, in source order               |
-| allow `Bash(git push:*)` and ask `Bash(git push *)` in `user` | ask kept, allow dropped and listed                   |
-| `project` allow equal to a `user` ask                         | dropped from the profile and listed                  |
-| allow `Read` in `user` and `local`                            | only in the baseline (not repeated in the profile)   |
-| allows `Bash(x:*)` then `Bash(x *)` in `local`                | only `Bash(x:*)` kept                                |
-| the same ask in `project` and `local`                         | written once                                         |
-| ask `Edit`                                                    | `baseline.ask` holds `Edit`, `Write`, `NotebookEdit` |
-| ask `Read`                                                    | `Read`, `Grep`, `Glob`                               |
-| ask `*`, `Bash`, `mcp__x` in `local`                          | imported and flagged in the preview                  |
-| ask `Bash` in `user`                                          | imported, not flagged                                |
-| allow `Agent` (mapped from `Task`) and ask `Task`             | the ask becomes `Agent`, the allow is dropped        |
+| Case                                                                              | Expectation                                                      |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| ask `Bash(git push --force *)` in `project`                                       | in `baseline.ask`                                                |
+| asks from `user`, `policy`, `project`, `local`                                    | all in `baseline.ask`, in source order                           |
+| allow `Bash(git push:*)` and ask `Bash(git push *)` in `user`                     | ask kept, allow dropped and listed                               |
+| `project` allow equal to a `user` ask                                             | dropped from the profile and listed                              |
+| allow `Read` in `user` and `local`                                                | only in the baseline (not repeated in the profile)               |
+| allows `Bash(x:*)` then `Bash(x *)` in `local`                                    | only `Bash(x:*)` kept                                            |
+| the same ask in `project` and `local`                                             | written once                                                     |
+| ask `Edit`                                                                        | `baseline.ask` holds `Edit`, `Write`, `NotebookEdit`             |
+| ask `Read`                                                                        | `Read`, `Grep`, `Glob`                                           |
+| ask `*`, `Bash`, `mcp__x` in `local`                                              | imported and flagged in the preview                              |
+| ask `Bash` in `user`                                                              | imported, not flagged                                            |
+| allow `Agent` (mapped from `Task`) and ask `Task`                                 | the ask becomes `Agent`, the allow is dropped                    |
+| `policy` sets `allowManagedPermissionRulesOnly: true`; `project` ask `Bash(rm *)` | not in `baseline.ask` (managed-only imports only `policy` rules) |

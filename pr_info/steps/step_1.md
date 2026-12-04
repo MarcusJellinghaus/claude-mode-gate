@@ -20,12 +20,6 @@ Each export below gets a `/** */` comment that passes `jsdoc/informative-docs`.
 ```ts
 /** … */ export const OVER_BROAD_ERROR = "…"; // the existing private constant, now exported
 /** … */ export const OVER_BROAD_WARNING = "…"; // ditto
-/** … */ export const RESERVED_NAMES: readonly string[] = [
-  "all",
-  "baseline",
-  "constructor",
-  "prototype",
-]; // existing, exported
 /** … */ export function isValidProfileName(name: string): boolean; // existing, exported
 /** … */ export function profileNameMessage(name: string): string; // text moved out of checkProfile
 /** … */ export function samePattern(a: Rule, b: Rule): boolean; // patternKey(a) === patternKey(b)
@@ -35,6 +29,7 @@ Each export below gets a `/** */` comment that passes `jsdoc/informative-docs`.
 ## HOW
 
 - Move the inline message in `checkProfile` into `profileNameMessage(name)`. The text stays identical: `Profile name "${name}" must be lowercase letters, digits and hyphens, start with a letter, and not be reserved.` `checkProfile` calls the new function.
+- `RESERVED_NAMES` stays a private const: `isValidProfileName` already applies it, and nothing else imports it, so exporting it would fail `npm run deadcode`.
 - `samePattern` wraps the private `patternKey`, which stays private.
 - `BUILTIN_PROFILE_NAMES` uses the `builtinProfiles` import that `config.ts` already has.
 

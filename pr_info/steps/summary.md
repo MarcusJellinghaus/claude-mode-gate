@@ -65,7 +65,7 @@ The plan review simplified the design in eight ways.
 
 - **`config.ts`** gains exports, each with a `/** */` comment:
   - `samePattern` (wraps the private `patternKey`);
-  - `isValidProfileName`, `profileNameMessage` (the text `checkProfile` builds inline today) and `RESERVED_NAMES`;
+  - `isValidProfileName` and `profileNameMessage` (the text `checkProfile` builds inline today); `RESERVED_NAMES` stays private, since `isValidProfileName` applies it;
   - `BUILTIN_PROFILE_NAMES`;
   - `OVER_BROAD_ERROR` and `OVER_BROAD_WARNING`.
 

@@ -17,11 +17,19 @@
 ## WHERE
 
 - `plugin/hooks/register.ts`
+- `plugin/hooks/setup.ts` (add the `RELOAD_FAILED` export; `register.ts` is its first importer)
 - `plugin/tests/harness.ts`
 - `plugin/tests/gate.test.ts`
 - `README.md`, `CHANGELOG.md`
 
 ## WHAT
+
+`setup.ts`:
+
+```ts
+/** Shown when the file was written but the reload into the session failed. */
+export const RELOAD_FAILED = "mode-gate: file written, reload failed: run /clear or /gate-status";
+```
 
 `register.ts`:
 
