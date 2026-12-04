@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { availableProfiles, dropAllows, effectiveSet, withConfig } from "../plugin/hooks/commands";
+import { effectiveSet } from "../plugin/hooks/assignment";
+import {
+  availableProfiles,
+  dropAllows,
+  effectiveInput,
+  heldBy,
+  withConfig,
+} from "../plugin/hooks/commands";
+import type { GateState } from "../plugin/hooks/commands";
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { Profile, Rule, RuleSet } from "../plugin/hooks/policy";
@@ -32,52 +40,82 @@ const failed = failedResult({
 const gate = (active: string[], result: LoadResult = config) =>
   withConfig({ active, started: true }, result);
 
-describe("effectiveSet: main session", () => {
-  it("gives the baseline plus the active profiles in active order", () => {
-    expect(effectiveSet(gate(["git-write"]), undefined)).toStrictEqual([
-      baseline(config),
-      gitWrite,
-    ]);
-    expect(effectiveSet(gate(["review", "git-write"]), undefined)).toStrictEqual([
-      baseline(config),
-      review,
-      gitWrite,
-    ]);
+const bound = (assignments: NonNullable<GateState["assignments"]>) =>
+  withConfig({ active: ["git-write", "review"], started: true, assignments }, config);
+
+describe("heldBy", () => {
+  const g = bound({ "agent-1": { parent: "main", profiles: ["review"] } });
+
+  it("gives the main session's active profiles when there is no agent id", () => {
+    expect(heldBy(g, undefined)).toStrictEqual(["git-write", "review"]);
   });
 
-  it("skips an active name the config does not define", () => {
-    expect(effectiveSet(gate(["gone", "git-write"]), undefined)).toStrictEqual([
-      baseline(config),
-      gitWrite,
-    ]);
+  it("gives a bound agent its assigned profiles", () => {
+    expect(heldBy(g, "agent-1")).toStrictEqual(["review"]);
   });
 
-  it("skips an active name that only resolves through the prototype chain", () => {
-    expect(effectiveSet(gate(["constructor"]), undefined)).toStrictEqual([baseline(config)]);
+  it("gives nothing to an unbound agent id", () => {
+    expect(heldBy(g, "agent-2")).toStrictEqual([]);
   });
 
-  it("gives only the empty baseline for a failed load", () => {
-    expect(effectiveSet(gate(["git-write"], failed), undefined)).toStrictEqual([emptyBaseline]);
+  it("gives nothing to an empty agent id", () => {
+    expect(heldBy(g, "")).toStrictEqual([]);
   });
 
-  it("gives the empty baseline for a not-set-up load", () => {
-    expect(effectiveSet(gate([], notSetUpResult()), undefined)).toStrictEqual([emptyBaseline]);
+  it("gives an agent whose id is main nothing, never the main session's profiles", () => {
+    expect(heldBy(g, "main")).toStrictEqual([]);
+  });
+
+  it("gives nothing for a malformed entry", () => {
+    const malformed = { parent: "main", profiles: "review" } as unknown as {
+      parent: string;
+      profiles: string[];
+    };
+    expect(heldBy(bound({ "agent-1": malformed }), "agent-1")).toStrictEqual([]);
+  });
+
+  it("gives nothing for an id that only resolves through the prototype chain", () => {
+    expect(heldBy(g, "__proto__")).toStrictEqual([]);
+    expect(heldBy(gate(["git-write"]), "constructor")).toStrictEqual([]);
   });
 });
 
-describe("effectiveSet: subagent", () => {
-  it("keeps the baseline in full, its allow list included", () => {
-    const [first] = effectiveSet(gate(["git-write"]), "a1");
-    expect(first).toStrictEqual(baseline(config));
-    expect(first?.allow).not.toHaveLength(0);
+describe("effectiveInput", () => {
+  it("gives the main session no assigned key", () => {
+    const input = effectiveInput(gate(["git-write"]), undefined);
+    expect(input).toStrictEqual({
+      baseline: baseline(config),
+      profiles: { "git-write": gitWrite, review },
+      active: ["git-write"],
+    });
+    expect(input).not.toHaveProperty("assigned");
   });
 
-  it("drops each active profile's allow list and keeps ask and deny", () => {
-    expect(effectiveSet(gate(["review", "git-write"]), "a1")).toStrictEqual([
+  it("gives an unbound agent an empty assignment, never the main session's allow lists", () => {
+    const input = effectiveInput(gate(["review", "git-write"]), "a1");
+    expect(input.assigned).toStrictEqual([]);
+    const inherited = ({ name, ask, deny }: Profile): RuleSet => ({ name, allow: [], ask, deny });
+    expect(effectiveSet(input)).toStrictEqual([
       baseline(config),
-      { ...review, allow: [] },
-      { ...gitWrite, allow: [] },
+      inherited(review),
+      inherited(gitWrite),
     ]);
+  });
+
+  it("gives a bound agent its profiles as assigned", () => {
+    const g = bound({ "agent-1": { parent: "main", profiles: ["review"] } });
+    expect(effectiveInput(g, "agent-1").assigned).toStrictEqual(["review"]);
+  });
+
+  it("gives the empty baseline and no profiles for a failed load", () => {
+    const input = effectiveInput(gate(["git-write"], failed), undefined);
+    expect(input).toStrictEqual({ baseline: emptyBaseline, profiles: {}, active: ["git-write"] });
+  });
+
+  it("gives the empty baseline for a not-set-up load", () => {
+    expect(effectiveInput(gate([], notSetUpResult()), undefined).baseline).toStrictEqual(
+      emptyBaseline,
+    );
   });
 });
 

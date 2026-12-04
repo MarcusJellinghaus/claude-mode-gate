@@ -2,11 +2,12 @@
 // Every gating hook must have a .catch handler that fails closed.
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
+import { effectiveSet } from "./assignment";
 import {
   availableProfiles,
   checkReport,
   dropAllows,
-  effectiveSet,
+  effectiveInput,
   failureText,
   gateOff,
   gateOn,
@@ -227,7 +228,7 @@ function showToast($: EngineInterface, text: string): void {
 function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
   const hints = gate.config.ok ? gate.config.config.redirectHints : {};
   return {
-    effectiveSet: (call) => effectiveSet(gate, call.agentId),
+    effectiveSet: (call) => effectiveSet(effectiveInput(gate, call.agentId)),
     dropAllows,
     guards,
     redirectHint: (command) => redirectHint(command, hints),

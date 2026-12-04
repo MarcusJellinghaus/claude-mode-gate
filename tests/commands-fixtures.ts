@@ -109,8 +109,8 @@ export function fullGate(overrides: Partial<GateState> = {}): GateState {
     headless: false,
     logFailing: true,
     seenIds: ["call-1"],
-    assignments: { "agent-1": ["git-write"] },
-    pending: { "call-2": ["git-write"] },
+    assignments: { "agent-1": { parent: "main", profiles: ["git-write"] } },
+    pending: { "call-2": { requested: ["git-write"], caller: "main" } },
     ...overrides,
   };
 }

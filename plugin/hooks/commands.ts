@@ -11,8 +11,8 @@ export interface GateState {
   headless?: boolean;
   logFailing?: boolean;
   seenIds?: string[];
-  assignments?: Record<string, unknown>;
-  pending?: Record<string, unknown>;
+  assignments?: Record<string, { parent: string; profiles: string[] }>;
+  pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
   versionOk?: boolean;
 }
@@ -125,13 +125,33 @@ export function dropAllows<T extends RuleSet>(sets: readonly T[]): T[] {
 }
 
 /**
- * The rule sets a call is judged by: the baseline plus the active profiles. A subagent gets no
- * allow rules from profiles until #8 records which it may use.
+ * The profiles a caller holds and may hand on: the main session's active ones, a subagent's own
+ * assignment, else none. An agent id is never taken for the main session, whatever it spells.
  */
-export function effectiveSet(gate: LoadedGate, agentId: string | undefined): RuleSet[] {
+export function heldBy(gate: GateState, agentId: string | undefined): string[] {
+  if (agentId === undefined) return gate.active;
+  // Own keys only, so __proto__ or constructor never resolve to an entry.
+  const entry = new Map(Object.entries(gate.assignments ?? {})).get(agentId);
+  // State read from disk is not trusted to hold an array.
+  return Array.isArray(entry?.profiles) ? entry.profiles : [];
+}
+
+/**
+ * What assignment.ts's effectiveSet needs for a caller. Every subagent gets `assigned`, so no
+ * subagent sees the main session's allow lists.
+ */
+export function effectiveInput(
+  gate: LoadedGate,
+  agentId: string | undefined,
+): {
+  baseline: RuleSet;
+  profiles: Record<string, Profile>;
+  active: string[];
+  assigned?: string[];
+} {
   const { baseline, profiles } = loaded(gate.config);
-  const active = gate.active.flatMap((name) => findProfile(profiles, name) ?? []);
-  return [baseline, ...(agentId === undefined ? active : dropAllows(active))];
+  const base = { baseline, profiles, active: gate.active };
+  return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId) };
 }
 
 /** The profiles the main session could still switch on; a subagent gets none. */

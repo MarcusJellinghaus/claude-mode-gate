@@ -147,7 +147,7 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/config.ts` may import only `policy.ts`, `builtin-profiles.ts` and `paths.ts`.
 - `plugin/hooks/paths.ts` is pure: it imports nothing and uses no `$`. It holds the path string helpers.
 - `plugin/hooks/guards.ts` is pure: it imports `paths.ts` at runtime and only types from `policy.ts`, and uses no `$`. It holds the path guard and the redirect hint.
-- `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts, and the live helpers (effective set, available profiles, drop allow lists).
+- `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts, and the live helpers (held profiles, the effective-set input, available profiles, drop allow lists).
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks.
 - `plugin/hooks/assignment.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the subagent assignment logic: marker, check, effective set, revoke.

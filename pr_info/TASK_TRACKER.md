@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Record types, `heldBy`, `effectiveInput` and the `effectiveSet` switch ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation: `heldBy` and `effectiveInput` rows in `tests/commands-live.test.ts`, `GateState` record types in `commands.ts` and `plugin/types/index.d.ts`, `register.ts` switched to `assignment.ts`'s `effectiveSet`, old `effectiveSet` removed, fixtures and seeds updated, CLAUDE.md and architecture docs
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `heldBy` and `effectiveInput` rows in `tests/commands-live.test.ts`, `GateState` record types in `commands.ts` and `plugin/types/index.d.ts`, `register.ts` switched to `assignment.ts`'s `effectiveSet`, old `effectiveSet` removed, fixtures and seeds updated, CLAUDE.md and architecture docs
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Subagent profile hint ([step_4.md](./steps/step_4.md))
 
