@@ -20,6 +20,46 @@ Last 2 verdicts (this session):
 2026-10-09T10:15:07.000Z allow Bash source=rule rule=Bash(git commit *) profile=git-write agent=main
 ```
 
+- `/gate-explain [--agent <id>] <tool> <input>` dry runs one call and shows what the gate would decide and why: verdict, source, rule, profile, message, the rule chain and notes. For Bash the input is the command as typed; for any other tool a JSON object. It runs the same guards and decision path as the live hooks, assuming Claude Code allows the call; the notes say what that assumption and the result leave open. It writes nothing: no log entry, toast or assignment. `/gate-explain Bash npm install`:
+
+```text
+verdict: ask
+source: bash-downgrade
+rule: -
+profile: -
+message: mode-gate: no active rule allows this Bash command. Bash runs only the commands an allow rule holds. use a typed tool instead of Bash
+chain: -
+notes:
+  - unless Claude Code denies
+  - an organisation's managed settings may still ask or deny
+```
+
+`/gate-explain mcp__mcp-workspace__edit_file {"file_path": ".claude/settings.json"}`:
+
+```text
+verdict: deny
+source: guard
+rule: -
+profile: -
+message: mode-gate: .claude/settings*.json is protected: Claude Code settings can run hooks
+chain:
+  2 deny .claude/settings*.json is protected: Claude Code settings can run hooks
+notes: -
+```
+
+`--agent <id>` explains the call as made by a subagent with no assigned profiles, so the result is an approximation: a real assignment could allow the call. `/gate-explain --agent a1 Bash git status`:
+
+```text
+verdict: deny
+source: subagent-bash
+rule: -
+profile: -
+message: mode-gate: Bash runs only the commands an allow rule holds. use a read-only git tool if one is available. stop and report this step to your parent
+chain: -
+notes:
+  - approximation: explained as an unbound subagent; a real assignment could allow this call
+```
+
 ## Band
 
 A line above the prompt shows the rule sets in force, so a forgotten profile stays visible:

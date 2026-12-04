@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: the `/gate-explain` command — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: kit rows in `plugin/tests/gate.test.ts`, `guard-hooks.test.ts`, `tool-hooks.test.ts`; `COMMANDS` entry and `gate-explain` hook in `plugin/hooks/register.ts`; `README.md`, `CHANGELOG.md`, `docs/design.md`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): add /gate-explain`
+- [x] Implementation: kit rows in `plugin/tests/gate.test.ts`, `guard-hooks.test.ts`, `tool-hooks.test.ts`; `COMMANDS` entry and `gate-explain` hook in `plugin/hooks/register.ts`; `README.md`, `CHANGELOG.md`, `docs/design.md`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): add /gate-explain`
 
 ## Pull Request
 

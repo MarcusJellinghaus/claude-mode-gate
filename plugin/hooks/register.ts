@@ -29,6 +29,7 @@ import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
 import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
+import { explainText, parseExplainArgs } from "./explain";
 import {
   answerOf,
   callFromToolCall,
@@ -70,6 +71,12 @@ const COMMANDS: readonly CommandSpec[] = [
     name: "gate-why",
     description: "Show the last verdicts and the rule that decided them",
     argumentHint: "[n]",
+    immediate: true,
+  },
+  {
+    name: "gate-explain",
+    description: "Dry run one call and show the verdict and the rule chain",
+    argumentHint: "[--agent <id>] <tool> <input>",
     immediate: true,
   },
 ];
@@ -357,6 +364,37 @@ function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
+// Maps the stored gate to explainText's plain flags, as bandInput does for bandText.
+function explainFlags(g: LoadedGate, agent: boolean): Parameters<typeof explainText>[1] {
+  return {
+    setUp: !notSetUp(g.config),
+    configOk: g.config.ok,
+    headless: g.headless === true,
+    versionOk: g.versionOk,
+    agent,
+  };
+}
+
+// The dry run of /gate-explain: tool.check's guards and decision with Claude Code's allow
+// assumed. An --agent call is judged unbound: assignments and pending records are stripped.
+async function explainCall($: EngineInterface, call: Call): Promise<string> {
+  const lg = await loadedGate($);
+  const setUp = !notSetUp(lg.config);
+  const headless = lg.headless === true;
+  const g = call.agentId === undefined ? lg : { ...lg, assignments: {}, pending: {} };
+  const { guards } = await guardList($, g, call, setUp, headless);
+  const d = gateDecision({
+    call,
+    claude: { decision: "allow" },
+    setUp,
+    versionOk: lg.versionOk,
+    headless,
+    withChain: true,
+    deps: depsFor(g, guards),
+  });
+  return explainText(d, explainFlags(lg, call.agentId !== undefined));
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -497,4 +535,11 @@ export const register: Register = (on) => {
     const session = await $.session.id().catch(() => undefined);
     return { text: whyText(text, e.args, session) };
   }).catch(() => ({ text: failureText("gate-why") }));
+
+  // A dry run: no log line, toast, pending record or binding.
+  on("command.run", { command: "gate-explain" }, async ($, e) => {
+    const parsed = parseExplainArgs(e.args);
+    if ("usage" in parsed) return { text: parsed.usage };
+    return { text: await explainCall($, parsed.call) };
+  }).catch(() => ({ text: failureText("gate-explain") }));
 };

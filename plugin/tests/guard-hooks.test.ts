@@ -288,3 +288,16 @@ test("a refused toast leaves the decision unchanged", async ($, on) => {
   expect(result.reason).toContain(SETTINGS_DENY);
   expect(await h.toastedAt(0)).toBe(SETTINGS_TOAST);
 });
+
+// /gate-explain runs the same path guard, its stat walk included.
+test("/gate-explain and tool.check deny a path landing on a protected file alike", async ($, on) => {
+  const stat = (p: string) =>
+    p === "/repo/docs/notes.md" ? { realPath: "/home/u/.claude/settings.json" } : ITSELF;
+  harness(on, { stat });
+  await $.session.start(begin());
+  const explained = await $.command.run(run("gate-explain", 'Edit {"file_path": "docs/notes.md"}'));
+  const checked = await $.tool.check(edit("docs/notes.md", "person"));
+  expect(checked).toMatchObject({ decision: "deny" });
+  expect(explained.text).toContain("verdict: deny");
+  expect(explained.text).toContain(`message: ${checked.reason ?? ""}\n`);
+});
