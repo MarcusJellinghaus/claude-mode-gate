@@ -1,5 +1,12 @@
-import { BUILTIN_PROFILE_NAMES, isValidProfileName, profileNameMessage } from "./config";
+import {
+  BUILTIN_PROFILE_NAMES,
+  isValidProfileName,
+  parseRule,
+  profileNameMessage,
+  validateConfig,
+} from "./config";
 import type { Issue, LoadResult } from "./config";
+import type { Rule } from "./policy";
 
 type SourceName = "user" | "policy" | "project" | "local" | "flag";
 type Mode = "preview" | "write" | "add";
@@ -39,6 +46,7 @@ interface ConfigFile {
 interface Plan {
   file: ConfigFile;
   leftOut: LeftOut[];
+  notes: string[];
   nothingToAdd: boolean;
 }
 
@@ -49,6 +57,11 @@ interface Entry {
   source: SourceName;
 }
 
+interface Checked {
+  entry: Entry;
+  rule: Rule;
+}
+
 interface LeftOut {
   raw: string;
   source: string;
@@ -56,9 +69,10 @@ interface LeftOut {
 }
 
 interface Collected {
-  baselineAllows: Entry[];
-  profileAllows: Entry[];
+  baselineAllows: Checked[];
+  profileAllows: Checked[];
   leftOut: LeftOut[];
+  notes: string[];
 }
 
 type CheckedSource = (typeof CHECKED_SOURCES)[number];
@@ -71,6 +85,15 @@ const WORKAROUND =
   "To create it: unset MODE_GATE_CONFIG, run /gate-setup write (it writes the default path), then move the file to the MODE_GATE_CONFIG path.";
 const NOT_SET_UP = "No config yet: not set up — run /gate-setup write.";
 const NOTHING_TO_ADD = "Nothing to add to the config.";
+const BUG = "/gate-setup bug: built config is invalid, nothing written.";
+const WARNINGS_HEADING = "Validator warnings for the whole file (existing ones included):";
+const FLAG_SKIPPED = "flag settings could not be read and were skipped.";
+const FLAG_NOT_IMPORTED =
+  "The --settings (flag) rules are not imported. A run that relies on --settings Bash allows needs a profile started with MODE_GATE_PROFILES.";
+const MANAGED_ONLY =
+  "Only the policy (managed) rules were imported: the policy settings set allowManagedPermissionRulesOnly, so Claude Code ignores every other source's rules.";
+const FLAG_LISTS: readonly string[] = ["allow", "ask", "deny"];
+const MCP_SERVER_WILDCARD = /^mcp__.+__\*$/;
 
 // Writes change what the gate allows, so only a person at the prompt may start them.
 const PROMPT_ORIGINS: readonly string[] = ["composer", "bridge"];
@@ -114,6 +137,26 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Claude Code spellings the config writes differently: `Task` is `Agent`, and `mcp__s__*` is the bare server.
+function mapRule(raw: string): string {
+  if (raw === "Task") return "Agent";
+  if (raw.startsWith("Task(")) return `Agent${raw.slice(4)}`;
+  if (MCP_SERVER_WILDCARD.test(raw)) return raw.slice(0, -3);
+  return raw;
+}
+
+// Validates the rule alone, so the validator's own messages say why it is left out.
+function checkRule(entry: Entry, list: "allow" | "ask"): { rule: Rule } | { leftOut: LeftOut } {
+  const lists = list === "allow" ? { allow: [entry.text] } : { ask: [entry.text] };
+  const errors = validateConfig({ baseline: lists }, "user").filter((i) => i.severity === "error");
+  const parsed = parseRule(entry.text);
+  if (errors.length > 0 || !parsed.ok) {
+    const reason = errors.map((e) => e.message).join("; ");
+    return { leftOut: { raw: entry.raw, source: entry.source, reason } };
+  }
+  return { rule: parsed.rule };
+}
+
 function ruleList(source: SourceName, list: string, value: unknown, leftOut: LeftOut[]): Entry[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -122,7 +165,7 @@ function ruleList(source: SourceName, list: string, value: unknown, leftOut: Lef
   }
   const entries: Entry[] = [];
   for (const raw of value as unknown[]) {
-    if (typeof raw === "string") entries.push({ raw, text: raw, source });
+    if (typeof raw === "string") entries.push({ raw, text: mapRule(raw), source });
     else leftOut.push({ raw: JSON.stringify(raw), source, reason: "not a string" });
   }
   return entries;
@@ -144,15 +187,44 @@ function permissionLists(
   return { allow, ask, leftOut };
 }
 
+// Claude Code then ignores the rules of every other source, so the config must too.
+function isManagedOnly(policy: unknown): boolean {
+  if (!isPlainObject(policy)) return false;
+  const perms = policy["permissions"];
+  return (
+    policy["allowManagedPermissionRulesOnly"] === true ||
+    (isPlainObject(perms) && perms["allowManagedPermissionRulesOnly"] === true)
+  );
+}
+
+// Flag rules last only for one run, so they are never imported; the note says what that means.
+function flagNotes(flag: SourceRead): string[] {
+  if ("error" in flag) return [FLAG_SKIPPED];
+  const perms = isPlainObject(flag.value) ? flag.value["permissions"] : undefined;
+  const hasRules =
+    isPlainObject(perms) &&
+    Object.entries(perms).some(
+      ([key, list]) => FLAG_LISTS.includes(key) && Array.isArray(list) && list.length > 0,
+    );
+  return hasRules ? [FLAG_NOT_IMPORTED] : [];
+}
+
 // User and policy rules apply everywhere, so they go into the baseline; project and local rules belong to this repo.
-function collect(values: [CheckedSource, unknown][]): Collected {
-  const collected: Collected = { baselineAllows: [], profileAllows: [], leftOut: [] };
-  for (const [source, value] of values) {
+function collect(values: [CheckedSource, unknown][], flag: SourceRead): Collected {
+  const managedOnly = values.some(([source, value]) => source === "policy" && isManagedOnly(value));
+  const read = managedOnly ? values.filter(([source]) => source === "policy") : values;
+  const notes = [...(managedOnly ? [MANAGED_ONLY] : []), ...flagNotes(flag)];
+  const collected: Collected = { baselineAllows: [], profileAllows: [], leftOut: [], notes };
+  for (const [source, value] of read) {
     const lists = permissionLists(source, value);
     const target =
       source === "user" || source === "policy" ? collected.baselineAllows : collected.profileAllows;
-    target.push(...lists.allow);
     collected.leftOut.push(...lists.leftOut);
+    for (const entry of lists.allow) {
+      const checked = checkRule(entry, "allow");
+      if ("leftOut" in checked) collected.leftOut.push(checked.leftOut);
+      else target.push({ entry, rule: checked.rule });
+    }
   }
   return collected;
 }
@@ -186,30 +258,53 @@ function profileName(
 // The add plan finds nothing to add until it merges the settings sources into the file.
 function buildPlan(setUp: boolean, collected: Collected, name: string): Plan {
   const file: ConfigFile = {
-    baseline: { allow: collected.baselineAllows.map((e) => e.text), ask: [], deny: [] },
+    baseline: { allow: collected.baselineAllows.map((c) => c.entry.text), ask: [], deny: [] },
   };
   if (collected.profileAllows.length > 0) {
     const profile: ProfileFile = {
       description: `Rules from ${name}'s Claude Code settings`,
       delegable: true,
-      allow: collected.profileAllows.map((e) => e.text),
+      allow: collected.profileAllows.map((c) => c.entry.text),
     };
     // fromEntries, so the name never resolves through the prototype chain.
     file.profiles = Object.fromEntries([[name, profile]]);
   }
-  return { file, leftOut: collected.leftOut, nothingToAdd: setUp };
+  return { file, leftOut: collected.leftOut, notes: collected.notes, nothingToAdd: setUp };
+}
+
+// Each rule passed alone, so an error here is a bug; the warnings cover rules only the whole file shows.
+function secondPass(file: ConfigFile): { errors: Issue[]; warnings: Issue[] } {
+  const issues = validateConfig(file, "user");
+  return {
+    errors: issues.filter((i) => i.severity === "error"),
+    warnings: issues.filter((i) => i.severity === "warning"),
+  };
 }
 
 const fileTextOf = (file: ConfigFile): string => `${JSON.stringify(file, null, 2)}\n`;
 
-function leftOutLines(leftOut: readonly LeftOut[]): string[] {
-  if (leftOut.length === 0) return [];
-  return ["", "Left out:", ...leftOut.map((l) => `- ${l.raw} (${l.source}): ${l.reason}`)];
+function section(title: string, lines: readonly string[]): string[] {
+  return lines.length === 0 ? [] : ["", title, ...lines];
 }
 
-function render(plan: Plan, header: string): string {
+function render(plan: Plan, header: string, warnings: readonly Issue[]): string {
   if (plan.nothingToAdd) return `${header}\n${NOTHING_TO_ADD}`;
-  return [header, ...leftOutLines(plan.leftOut), "", fileTextOf(plan.file)].join("\n");
+  const leftOut = plan.leftOut.map((l) => `- ${l.raw} (${l.source}): ${l.reason}`);
+  return [
+    header,
+    ...section("Left out:", leftOut),
+    "",
+    fileTextOf(plan.file).trimEnd(),
+    ...section(
+      "Notes:",
+      plan.notes.map((n) => `- ${n}`),
+    ),
+    ...section(
+      WARNINGS_HEADING,
+      warnings.map((w) => `- ${w.path}: ${w.message}`),
+    ),
+    "",
+  ].join("\n");
 }
 
 /** Decides /gate-setup: a preview, a write or an add, or a refusal. Pure, so register.ts only does the I/O. */
@@ -230,17 +325,19 @@ export function runSetup(input: SetupInput): SetupResult {
   if (args.mode === "add" && !load.setUp) return refusal(NOT_SET_UP);
   const named = profileName(input.root, args.name);
   if ("refusal" in named) return refusal(named.refusal);
-  const plan = buildPlan(load.setUp, collect(values), named.name);
+  const plan = buildPlan(load.setUp, collect(values, input.settings.flag), named.name);
   if (args.mode === "add" && plan.nothingToAdd) return refusal(NOTHING_TO_ADD);
+  const { errors, warnings } = secondPass(plan.file);
+  if (errors.length > 0) return refusal([BUG, ...errors.map(issueLine)].join("\n"));
   if (args.mode === "preview")
     return {
-      text: render(plan, `Preview, nothing written: ${path}`),
+      text: render(plan, `Preview, nothing written: ${path}`, warnings),
       exitCode: 0,
       isTextDisplayOnly: true,
     };
   const text = fileTextOf(plan.file);
   return {
-    text: render(plan, `Wrote ${path}`),
+    text: render(plan, `Wrote ${path}`, warnings),
     exitCode: 0,
     isTextDisplayOnly: true,
     write: { path, text },

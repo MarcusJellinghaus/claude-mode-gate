@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { profileNameMessage } from "../plugin/hooks/config";
+import {
+  ARG_ON_NON_BASH,
+  METACHARACTER_WARNING,
+  OVER_BROAD_ERROR,
+  OVER_BROAD_WARNING,
+  STAR_POSITION,
+  profileNameMessage,
+  validateConfig,
+} from "../plugin/hooks/config";
 import { runSetup } from "../plugin/hooks/setup";
 import type { SetupResult } from "../plugin/hooks/setup";
 import { DEFAULT_CONFIG, USER_CONFIG } from "./config-fixtures";
@@ -160,7 +168,9 @@ interface WrittenFile {
 
 function written(r: SetupResult): WrittenFile {
   expectWritten(r);
-  return JSON.parse(r.write?.text ?? "") as WrittenFile;
+  const file: unknown = JSON.parse(r.write?.text ?? "");
+  expect(validateConfig(file, "user").filter((i) => i.severity === "error")).toStrictEqual([]);
+  return file as WrittenFile;
 }
 
 function write(overrides: Parameters<typeof input>[0] = {}): WrittenFile {
@@ -264,4 +274,128 @@ describe("runSetup: profile names", () => {
       },
     });
   });
+});
+
+const WARNINGS_HEADING = "Validator warnings for the whole file (existing ones included):";
+const FLAG_SKIPPED = "flag settings could not be read and were skipped";
+const FLAG_NOTE = "--settings";
+const MANAGED_ONLY = "allowManagedPermissionRulesOnly";
+
+function writeAllows(...allow: string[]): { r: SetupResult; file: WrittenFile } {
+  const r = runSetup(input({ args: "write", settings: settings({ user: perms({ allow }) }) }));
+  return { r, file: written(r) };
+}
+
+// The text after the warnings heading, so a warning is not matched in the file text.
+function warningsOf(r: SetupResult): string {
+  const at = r.text.indexOf(WARNINGS_HEADING);
+  return at === -1 ? "" : r.text.slice(at);
+}
+
+describe("runSetup: rule conversion and validation", () => {
+  it.each([
+    ["Edit(src/**)", ARG_ON_NON_BASH],
+    ["Bash(git*)", STAR_POSITION],
+    ["Bash", OVER_BROAD_ERROR],
+    ["Bash(*)", OVER_BROAD_ERROR],
+    ["*", OVER_BROAD_ERROR],
+  ])("leaves out the allow %j with the validator's message", (rule, message) => {
+    const { r, file } = writeAllows(rule, "Read");
+    expect(file.baseline.allow).toStrictEqual(["Read"]);
+    expect(r.text).toContain(`- ${rule} (user): ${message}`);
+  });
+
+  it.each([
+    ["mcp__s", OVER_BROAD_WARNING],
+    ["Bash(a && b)", METACHARACTER_WARNING],
+    ["Frobnicate", "unknown tool `Frobnicate`"],
+  ])("keeps the allow %j and shows its warning under the heading", (rule, message) => {
+    const { r, file } = writeAllows(rule);
+    expect(file.baseline.allow).toStrictEqual([rule]);
+    expect(warningsOf(r)).toContain(message);
+    expect(r.text).not.toContain("Left out");
+  });
+
+  it("shows no warnings heading for a clean file", () => {
+    expect(writeAllows("Read").r.text).not.toContain(WARNINGS_HEADING);
+  });
+
+  it("writes mcp__s__* as the bare server", () => {
+    expect(writeAllows("mcp__s__*").file.baseline.allow).toStrictEqual(["mcp__s"]);
+  });
+
+  it("writes Task as Agent and lists Task(x) by its original text", () => {
+    const { r, file } = writeAllows("Task", "Task(x)");
+    expect(file.baseline.allow).toStrictEqual(["Agent"]);
+    expect(r.text).toContain(`- Task(x) (user): ${ARG_ON_NON_BASH}`);
+    expect(r.text).not.toContain("Agent(x)");
+  });
+
+  it("lists a mapped mcp rule by its original text", () => {
+    const { r, file } = writeAllows("mcp___s__*");
+    expect(file.baseline.allow).toStrictEqual([]);
+    expect(r.text).toContain("- mcp___s__* (user):");
+    expect(r.text).not.toContain("- mcp___s (user)");
+  });
+
+  it("converts the project allows too", () => {
+    const file = write({ settings: settings({ local: perms({ allow: ["Task", "Bash"] }) }) });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(["Agent"]);
+  });
+});
+
+describe("runSetup: flag settings", () => {
+  it.each(["allow", "ask", "deny"])("does not import flag rules in %s and says so", (list) => {
+    const flag = perms({ [list]: ["Bash(x)"] });
+    const r = runSetup(input({ args: "write", settings: settings({ flag }) }));
+    expect(written(r)).toStrictEqual({ baseline: { allow: [], ask: [], deny: [] } });
+    expect(r.text).toContain(FLAG_NOTE);
+  });
+
+  it.each([{}, null, { permissions: "x" }, { permissions: { allow: [], defaultMode: "plan" } }])(
+    "adds no flag note for %j",
+    (value) => {
+      const r = runSetup(input({ settings: settings({ flag: { value } }) }));
+      expect(r.text).not.toContain(FLAG_NOTE);
+      expect(r.text).not.toContain(FLAG_SKIPPED);
+    },
+  );
+
+  it("notes a failed flag read and still shows the preview", () => {
+    const r = runSetup(input({ settings: settings({ flag: { error: "EACCES" } }) }));
+    expect(r.exitCode).toBe(0);
+    expect(r.text).toContain("Preview, nothing written");
+    expect(r.text).toContain(FLAG_SKIPPED);
+  });
+});
+
+describe("runSetup: managed-only", () => {
+  const others = {
+    user: perms({ allow: ["Read"] }),
+    project: perms({ allow: ["Bash(npm test)"] }),
+  };
+
+  it.each([
+    { allowManagedPermissionRulesOnly: true, permissions: { allow: ["Grep"] } },
+    { permissions: { allowManagedPermissionRulesOnly: true, allow: ["Grep"] } },
+  ])("imports only the policy rules for %j", (value) => {
+    const r = runSetup(
+      input({ args: "write", settings: settings({ ...others, policy: { value } }) }),
+    );
+    const file = written(r);
+    expect(file.baseline.allow).toStrictEqual(["Grep"]);
+    expect(file.profiles).toBeUndefined();
+    expect(r.text).toContain(MANAGED_ONLY);
+  });
+
+  it.each([{ allowManagedPermissionRulesOnly: "true" }, null])(
+    "ignores the policy value %j",
+    (value) => {
+      const r = runSetup(
+        input({ args: "write", settings: settings({ ...others, policy: { value } }) }),
+      );
+      expect(written(r).baseline.allow).toStrictEqual(["Read"]);
+      expect(r.text).not.toContain(MANAGED_ONLY);
+    },
+  );
 });
