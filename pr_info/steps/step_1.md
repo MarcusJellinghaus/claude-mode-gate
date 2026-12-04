@@ -122,6 +122,7 @@ Read the text with `(await ui.find({ type: "Text" }))?.text`, or `await ui.drawn
 5. **Version below the floor:** `version: { version: "2.1.300", base: "2.1.300" }` gives text that ends with ` (version check failed)`.
 6. **After `session.end`:** a `read` returning a mutable `content` (start with `"{}"`), then start and `$.session.end(clear)`, show the neutral text (no `baseline`, no `(config invalid)`, no `not set up`). Set `content = "{"`, run `/gate-status` (lazy load), and the band then contains `(config invalid)`.
 7. **Survey:** mount with `{ ...BAND, hasSurvey: true }` and find no Text containing `mode-gate:`.
+8. **Own slot only:** start the session, mount `{ plugin: "other", surface: "terminal", component: "AbovePrompt", props: BAND }`, and find no Text containing `mode-gate:`. If the kit cannot mount a plugin that is not loaded, note that in the commit message and cover the criterion instead with the `mode-gate` mount of row 1 plus the matcher without a `plugin` key (the default scopes it to the mod's own slot).
 
 `tests/repo-structure.test.ts`: add a row like the `assignment.ts` one, "keeps plugin/hooks/log-format.ts free of the `$` runtime and of runtime imports". It is outside the shared `it.each`.
 

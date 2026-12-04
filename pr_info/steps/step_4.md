@@ -117,6 +117,7 @@ The file text always ends with `\n`.
 - Clearing a gate whose flag is undefined or false returns the same object (`toBe`).
 - Clearing a gate with `true` gives `logFailing: false`.
 - Setting `true` on an unflagged gate gives `true`; setting it on a gate already `true` returns the same object.
+- `withLogFailing(undefined, true)` gives `initial()` with `logFailing: true`, which covers the `undefined` branch.
 - `reset` still keeps the flag.
 
 `npm run test:coverage` must keep `log-format.ts` and `commands.ts` at 95% or more.
