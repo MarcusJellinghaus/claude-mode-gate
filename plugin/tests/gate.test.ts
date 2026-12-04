@@ -127,7 +127,10 @@ for (const isInteractive of [true, false]) {
 }
 
 test("a second session.start keeps the session's state and updates headless", async ($, on) => {
-  const seed = { assignments: { a: "1" }, pending: { p: "1" } };
+  const seed = {
+    assignments: { a: { parent: "main", profiles: ["x"] } },
+    pending: { p: { requested: ["x"], caller: "main" } },
+  };
   const h = harness(on, { seed });
   await $.session.start(begin(true));
   await $.command.run(run("gate-on", "git-write"));
@@ -140,8 +143,8 @@ const other: SessionEndInput = { ...clear, reason: "other" };
 for (const end of [clear, other]) {
   test(`a session.end (${end.reason}) resets the state without reading a file`, async ($, on) => {
     const seed = {
-      assignments: { a: "1" },
-      pending: { p: "1" },
+      assignments: { a: { parent: "main", profiles: ["x"] } },
+      pending: { p: { requested: ["x"], caller: "main" } },
       seenIds: ["t1"],
       logFailing: true,
     };

@@ -67,8 +67,8 @@ export interface ModeGateState {
   headless?: boolean;
   logFailing?: boolean;
   seenIds?: string[];
-  assignments?: Record<string, unknown>;
-  pending?: Record<string, unknown>;
+  assignments?: Record<string, { parent: string; profiles: string[] }>;
+  pending?: Record<string, { requested: string[]; caller: string }>;
   versionOk?: boolean;
 }
 

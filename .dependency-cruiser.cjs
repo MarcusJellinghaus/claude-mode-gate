@@ -101,6 +101,19 @@ module.exports = {
       from: { path: "^plugin/hooks/commands\\.ts$" },
       to: { dependencyTypesNot: ["type-only"] },
     },
+    {
+      name: "assignment-imports-only-policy",
+      comment: "assignment.ts is pure: it may import only types from policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/assignment\\.ts$" },
+      to: { pathNot: "^plugin/hooks/policy\\.ts$" },
+    },
+    {
+      name: "assignment-imports-only-types",
+      severity: "error",
+      from: { path: "^plugin/hooks/assignment\\.ts$" },
+      to: { dependencyTypesNot: ["type-only"] },
+    },
   ],
   options: {
     tsConfig: { fileName: "tsconfig.json" },

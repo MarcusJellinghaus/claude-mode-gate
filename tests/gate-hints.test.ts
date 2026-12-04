@@ -1,12 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseRule } from "../plugin/hooks/config";
 import { gateDecision } from "../plugin/hooks/gate";
 import type { GateDeps, GateInput } from "../plugin/hooks/gate";
-import type { Call, GuardResult, Rule, RuleSet } from "../plugin/hooks/policy";
+import type { Call, GuardResult, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
 
 const VERSION_TEXT = "Claude Code version check did not pass; the mod's allow rules are off";
 const SUBAGENT_TEXT = "mode-gate: a subagent may run only the Bash commands an allow rule holds";
 const NO_PROFILE = "no available profile allows this call";
+const REPORT = "stop and report this step to your parent";
+const PARENT = "stop and report to your parent";
+const MAIN_ONLY = "only the main session can do this; hand the step back";
 
 function rule(raw: string): Rule {
   const parsed = parseRule(raw);
@@ -101,9 +104,9 @@ describe("gateDecision redirect hint", () => {
 
   it("gives a subagent's Bash deny the hint alone, else its own text", () => {
     const call = bash("git push", "a1");
-    expect(gateDecision(input({ call })).message).toBe("mode-gate: H");
+    expect(gateDecision(input({ call })).message).toBe(`mode-gate: H. ${REPORT}`);
     expect(gateDecision(input({ call, deps: { redirectHint: () => undefined } })).message).toBe(
-      SUBAGENT_TEXT,
+      `${SUBAGENT_TEXT}. ${REPORT}`,
     );
   });
 
@@ -146,5 +149,103 @@ describe("gateDecision redirect hint", () => {
       input({ sets: [commitSet], claude, deps: { redirectHint: alwaysHint } }),
     );
     expect(d).toStrictEqual({ verdict: "ask", source: "claude-code" });
+  });
+});
+
+describe("subagent profile hint", () => {
+  const push = bash("git push origin", "a1");
+  const subRead: Call = { ...read, agentId: "a1" };
+  const profile = (name: string, allow: string[], delegable = true): Profile => ({
+    ...ruleSet(name, { allow }),
+    description: name,
+    delegable,
+  });
+  const offered = (...found: Profile[]): Overrides => ({
+    call: push,
+    sets: [commitSet],
+    deps: { availableProfiles: () => found },
+  });
+
+  it.each<[string, Overrides, string]>([
+    ["no candidate, also an unbound id", offered(), REPORT],
+    [
+      "a delegable candidate that allows the call",
+      offered(profile("pusher", ["Bash(git push *)"])),
+      `profiles your parent could assign: pusher; ${PARENT}`,
+    ],
+    [
+      "a non-delegable candidate that allows the call",
+      offered(profile("solo", ["Bash(git push *)"], false)),
+      `${MAIN_ONLY} (the user may need /gate-on solo there)`,
+    ],
+    [
+      "both kinds of candidate",
+      offered(
+        profile("a", ["Bash(git push *)"]),
+        profile("c", ["Bash(git *)"], false),
+        profile("b", ["Bash(git push origin)"]),
+        profile("d", ["Bash"], false),
+      ),
+      `profiles your parent could assign: a, b; ${PARENT}; ` +
+        `otherwise ${MAIN_ONLY} (the user may need /gate-on c d there)`,
+    ],
+    ["a candidate that does not allow the call", offered(profile("reader", ["Read"])), REPORT],
+  ])("ends a subagent's Bash deny with the hint for %s", (_name, overrides, text) => {
+    expect(gateDecision(input(overrides))).toStrictEqual({
+      verdict: "deny",
+      source: "subagent-bash",
+      message: `mode-gate: H. ${text}`,
+    });
+  });
+
+  it("gives a headless-converted subagent ask the hint instead of the profile list", () => {
+    const sets = [ruleSet("baseline", { ask: ["Read"] })];
+    const deps = { availableProfiles: () => [profile("reader", ["Read"])] };
+    const d = gateDecision(input({ call: subRead, sets, headless: true, deps }));
+    expect(d).toMatchObject({ verdict: "deny", source: "rule" });
+    expect(d.message).toBe(`mode-gate: ask by rule Read (baseline). ${REPORT}`);
+  });
+
+  it("gives a headless-converted subagent guard ask the generic hint", () => {
+    const guards: GuardResult[] = [{ kind: "ask", message: "check" }];
+    const deps = { availableProfiles: () => [profile("reader", ["Read"])] };
+    const d = gateDecision(input({ call: subRead, guards, headless: true, deps }));
+    expect(d).toStrictEqual({
+      verdict: "deny",
+      source: "guard",
+      message: `mode-gate: check. ${REPORT}`,
+    });
+  });
+
+  // An allow rule holds the call, so the subagent Bash step lets the deny further on speak.
+  const pushSet = ruleSet("p", { allow: ["Bash(git push *)"] });
+  it.each<[string, Overrides, string]>([
+    [
+      "a rule deny",
+      { sets: [ruleSet("p", { allow: ["Bash(git push *)"], deny: ["Bash(git push *)"] })] },
+      "mode-gate: deny by rule Bash(git push *) (p)",
+    ],
+    [
+      "a guard deny",
+      { sets: [pushSet], guards: [{ kind: "deny", message: "blocked" }] },
+      "mode-gate: blocked",
+    ],
+    ["a deny with versionOk false", { sets: [commitSet], versionOk: false }, "mode-gate: H"],
+  ])("gives a subagent's %s no hint", (_name, overrides, message) => {
+    const availableProfiles = vi.fn(() => [profile("pusher", ["Bash(git push *)"])]);
+    const d = gateDecision(input({ call: push, ...overrides, deps: { availableProfiles } }));
+    expect(d.message).toBe(message);
+    expect(availableProfiles).not.toHaveBeenCalled();
+  });
+
+  it("keeps the main session's headless text", () => {
+    const main = { call: bash("git push origin"), headless: true };
+    const deps = { availableProfiles: () => [profile("pusher", ["Bash(git push *)"], false)] };
+    expect(gateDecision(input({ ...main, deps })).message).toBe(
+      "mode-gate: no active rule allows this Bash command. H. profiles that would allow it: pusher",
+    );
+    expect(gateDecision(input(main)).message).toBe(
+      `mode-gate: no active rule allows this Bash command. H. ${NO_PROFILE}`,
+    );
   });
 });

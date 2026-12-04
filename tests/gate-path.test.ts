@@ -15,6 +15,7 @@ const FAILED_DENY = "mode-gate: the gate failed, call denied";
 const FAILED_ASK = "mode-gate: the gate failed, asking";
 const CEILING_DENY = "mode-gate: the organisation's ceiling denies this call";
 const SUBAGENT_TEXT = "mode-gate: a subagent may run only the Bash commands an allow rule holds";
+const REPORT = "stop and report this step to your parent";
 
 function rule(raw: string): Rule {
   const parsed = parseRule(raw);
@@ -391,7 +392,7 @@ describe("gateDecision for a subagent", () => {
     expect(gateDecision(input({ call, sets: [commitSet], deps: { redirectHint } }))).toStrictEqual({
       verdict: "deny",
       source: "subagent-bash",
-      message: "mode-gate: run it from the main session",
+      message: `mode-gate: run it from the main session. ${REPORT}`,
     });
     expect(redirectHint).toHaveBeenCalledWith("git push");
   });
@@ -402,7 +403,7 @@ describe("gateDecision for a subagent", () => {
     expect(gateDecision(input({ call, deps: { redirectHint } }))).toStrictEqual({
       verdict: "deny",
       source: "subagent-bash",
-      message: SUBAGENT_TEXT,
+      message: `${SUBAGENT_TEXT}. ${REPORT}`,
     });
     expect(redirectHint).toHaveBeenCalledWith(undefined);
   });
@@ -458,7 +459,7 @@ describe("gateDecision reasons", () => {
       { call: { toolName: "Bash", input: null } },
       "mode-gate: malformed tool input",
     ],
-    ["a subagent's Bash", { call: bash("git push", "a1") }, SUBAGENT_TEXT],
+    ["a subagent's Bash", { call: bash("git push", "a1") }, `${SUBAGENT_TEXT}. ${REPORT}`],
     ["a ceiling deny", { ceiling: "deny" }, CEILING_DENY],
   ])("gives %s its text", (_name, overrides, message) => {
     expect(gateDecision(input(overrides)).message).toBe(message);
@@ -679,7 +680,6 @@ describe("gateDecision headless", () => {
   });
 
   it.each<[string, Overrides]>([
-    ["a subagent's Bash deny", { call: bash("git push", "a1") }],
     ["a rule deny", { sets: [ruleSet("p", { deny: ["Bash(git commit *)"] })] }],
     ["a guard deny", { guards: [{ kind: "deny", message: "blocked" }] }],
     ["a ceiling deny", { ceiling: "deny" }],

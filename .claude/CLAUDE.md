@@ -107,7 +107,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | `npm run plugin:validate` | `claude plugin validate plugin --strict`, locally with the pinned Claude Code; CI also runs it on the floor                                                                                                                                                                                                                    |
 | `npm run plugin:test`     | kit tests in `plugin/tests/`, run by `claude plugin test` in the engine's sandbox                                                                                                                                                                                                                                              |
 | `npm run test`            | vitest unit tests; the engine types must be laid first (`npm run typecheck` or `npm run types:lay`), since `plugin/tsconfig.json` extends them                                                                                                                                                                                 |
-| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts`, `gate.ts`, `paths.ts` and `guards.ts`                                                                                                                                                                                |
+| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts`, `gate.ts`, `paths.ts`, `guards.ts` and `assignment.ts`                                                                                                                                                               |
 | `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                                                                                                                                     |
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. Run `npm run check` before every commit.
@@ -147,13 +147,14 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/config.ts` may import only `policy.ts`, `builtin-profiles.ts` and `paths.ts`.
 - `plugin/hooks/paths.ts` is pure: it imports nothing and uses no `$`. It holds the path string helpers.
 - `plugin/hooks/guards.ts` is pure: it imports `paths.ts` at runtime and only types from `policy.ts`, and uses no `$`. It holds the path guard and the redirect hint.
-- `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts, and the live helpers (effective set, available profiles, drop allow lists).
+- `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts, and the live helpers (held profiles, the effective-set input, available profiles, drop allow lists).
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks.
+- `plugin/hooks/assignment.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the subagent assignment logic: marker, check, effective set, revoke.
 - `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
-- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`).
+- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`). The one exception is the `agent.spawn` `.catch`, which passes through with `next(e)`: the subagent then starts unbound, the restrictive side for assignment.
 
 ## Workflow
 

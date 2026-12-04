@@ -1,19 +1,27 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
-// Every gating hook must have a .catch handler that fails closed.
+// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
+import { checkAssignment, effectiveSet, parseAssignmentMarker, revoke } from "./assignment";
 import {
+  assignmentDenyText,
   availableProfiles,
+  bindAssignment,
   checkReport,
   dropAllows,
-  effectiveSet,
+  effectiveInput,
   failureText,
   gateOff,
   gateOn,
+  heldBy,
+  isAgentCall,
   notSetUp,
+  promptOf,
+  recordPending,
   reset,
   start,
   statusText,
+  switchedOff,
   withConfig,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
@@ -227,12 +235,39 @@ function showToast($: EngineInterface, text: string): void {
 function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
   const hints = gate.config.ok ? gate.config.config.redirectHints : {};
   return {
-    effectiveSet: (call) => effectiveSet(gate, call.agentId),
+    effectiveSet: (call) => effectiveSet(effectiveInput(gate, call.agentId)),
     dropAllows,
     guards,
     redirectHint: (command) => redirectHint(command, hints),
     availableProfiles: (call) => availableProfiles(gate, call.agentId),
   };
+}
+
+// An invalid marker is a deny guard result, so explain and the log see it like a path guard.
+function assignmentGuard(
+  g: LoadedGate,
+  agentId: string | undefined,
+  requested: string[],
+  headless: boolean,
+): GuardResult[] {
+  const { profiles } = effectiveInput(g, agentId);
+  const text = assignmentDenyText(
+    checkAssignment(requested, heldBy(g, agentId), profiles),
+    agentId !== undefined,
+    headless,
+  );
+  return text === undefined ? [] : [{ kind: "deny", message: text }];
+}
+
+// Only a call with a non-empty tool_use_id can be bound later; a failed write rejects into the
+// fail-closed .catch.
+async function recordSpawn($: EngineInterface, call: Call, requested: string[]): Promise<void> {
+  const id = call.toolCallId;
+  if (id === undefined || id === "") return;
+  await transact($, (g) => ({
+    gate: recordPending(g, id, requested, call.agentId ?? "main"),
+    message: "",
+  }));
 }
 
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
@@ -270,20 +305,41 @@ export const register: Register = (on) => {
     const setUp = !notSetUp(g.config);
     // Before gateDecision, so the headless profile probe sees the guards.
     const hit = await pathGuard($, call, setUp, g.config);
-    const guards = hit === undefined ? [] : [hit.result];
+    const headless = e.approver === undefined;
+    const requested =
+      setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+    const guards = [
+      ...(hit === undefined ? [] : [hit.result]),
+      ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
+    ];
     const d = gateDecision({
       call,
       claude,
       ceiling: e.ceiling,
       setUp,
       versionOk: g.versionOk,
-      headless: e.approver === undefined,
+      headless,
       deps: depsFor(g, guards),
     });
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
+    if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
+
+  // Binds the spawn's pending record to the new agent id once next(e) knows it. Its .catch is the
+  // one that does not fail closed: on an error the subagent starts unbound, the restrictive side.
+  on("agent.spawn", async ($, e, next) => {
+    const r = await next(e);
+    const spawn = {
+      toolUseId: e.tool_use_id,
+      agentId: r.deny === undefined ? r.agentId : undefined,
+      parentAgentId: e.parentAgentId,
+      resume: e.resume !== undefined,
+    };
+    await transact($, (g) => ({ gate: bindAssignment(g, spawn), message: "" }));
+    return r;
+  }).catch(($, e, next) => next(e));
 
   // Never allows on its own: it refuses, or hands the call on to the permission check.
   on("tool.call", { tool: "Bash" }, async ($, e, next) => {
@@ -310,7 +366,11 @@ export const register: Register = (on) => {
 
   on("command.run", { command: "gate-off" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => gateOff(withConfig(g, config), e.args, e.origin.kind));
+    const text = await transact($, (g) => {
+      const lg = withConfig(g, config);
+      const o = gateOff(lg, e.args, e.origin.kind);
+      return { ...o, gate: revoke(o.gate, switchedOff(lg, o.gate)) };
+    });
     return { text };
   }).catch(() => ({ text: failureText("gate-off") }));
 

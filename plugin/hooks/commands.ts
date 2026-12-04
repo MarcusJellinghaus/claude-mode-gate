@@ -11,8 +11,8 @@ export interface GateState {
   headless?: boolean;
   logFailing?: boolean;
   seenIds?: string[];
-  assignments?: Record<string, unknown>;
-  pending?: Record<string, unknown>;
+  assignments?: Record<string, { parent: string; profiles: string[] }>;
+  pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
   versionOk?: boolean;
 }
@@ -125,20 +125,157 @@ export function dropAllows<T extends RuleSet>(sets: readonly T[]): T[] {
 }
 
 /**
- * The rule sets a call is judged by: the baseline plus the active profiles. A subagent gets no
- * allow rules from profiles until #8 records which it may use.
+ * The profiles a caller holds and may hand on: the main session's active ones, a subagent's own
+ * assignment, else none. An agent id is never taken for the main session, whatever it spells.
  */
-export function effectiveSet(gate: LoadedGate, agentId: string | undefined): RuleSet[] {
-  const { baseline, profiles } = loaded(gate.config);
-  const active = gate.active.flatMap((name) => findProfile(profiles, name) ?? []);
-  return [baseline, ...(agentId === undefined ? active : dropAllows(active))];
+export function heldBy(gate: GateState, agentId: string | undefined): string[] {
+  if (agentId === undefined) return gate.active;
+  // Own keys only, so __proto__ or constructor never resolve to an entry.
+  const entry = new Map(Object.entries(gate.assignments ?? {})).get(agentId);
+  // State read from disk is not trusted to hold an array.
+  return Array.isArray(entry?.profiles) ? entry.profiles : [];
 }
 
-/** The profiles the main session could still switch on; a subagent gets none. */
+/**
+ * What assignment.ts's effectiveSet needs for a caller. Every subagent gets `assigned`, so no
+ * subagent sees the main session's allow lists.
+ */
+export function effectiveInput(
+  gate: LoadedGate,
+  agentId: string | undefined,
+): {
+  baseline: RuleSet;
+  profiles: Record<string, Profile>;
+  active: string[];
+  assigned?: string[];
+} {
+  const { baseline, profiles } = loaded(gate.config);
+  const base = { baseline, profiles, active: gate.active };
+  return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId) };
+}
+
+/**
+ * The profiles that could still help a caller: for the main session the ones not switched on;
+ * for a bound subagent the ones its parent holds and it lacks, plus the non-delegable ones.
+ */
 export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
-  if (agentId !== undefined) return [];
-  const { profiles } = loaded(gate.config);
-  return Object.values(profiles).filter((p) => !gate.active.includes(p.name));
+  const all = Object.values(loaded(gate.config).profiles);
+  if (agentId === undefined) return all.filter((p) => !gate.active.includes(p.name));
+  const bound = new Map(Object.entries(gate.assignments ?? {}));
+  const entry = bound.get(agentId);
+  if (entry === undefined) return [];
+  const parentHeld = parentHolds(gate, bound.has(entry.parent), entry.parent);
+  const own = heldBy(gate, agentId);
+  return all.filter((p) => !p.delegable || (parentHeld.includes(p.name) && !own.includes(p.name)));
+}
+
+// The stored parent `main` is the main session only when no agent of that id is bound. Hint
+// text only: an unbound agent named `main` is taken for the main session here.
+function parentHolds(gate: GateState, parentBound: boolean, parent: string): string[] {
+  if (parentBound) return heldBy(gate, parent);
+  return parent === "main" ? heldBy(gate, undefined) : [];
+}
+
+/**
+ * Whether a call starts a subagent: the Agent tool, or its old name Task; exact names, so
+ * TaskCreate and the like never count.
+ */
+export function isAgentCall(toolName: unknown): boolean {
+  return toolName === "Agent" || toolName === "Task";
+}
+
+/** The Agent call's own prompt field, unknown as the engine gives it; never an inherited one. */
+export function promptOf(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) return undefined;
+  return Object.entries(input).find(([key]) => key === "prompt")?.[1];
+}
+
+/**
+ * Keeps an allowed Agent call's request under its tool_use_id until agent.spawn binds it.
+ * An existing record stays and the same gate comes back, so the writer writes nothing.
+ */
+export function recordPending(
+  gate: GateState | undefined,
+  toolUseId: string,
+  requested: string[],
+  caller: string,
+): GateState {
+  const base = gate ?? initial();
+  const pending = base.pending ?? {};
+  if (Object.hasOwn(pending, toolUseId)) return base;
+  // fromEntries defines own keys, so an id such as __proto__ is stored, not resolved.
+  const record = { requested, caller };
+  return {
+    ...base,
+    pending: Object.fromEntries([...Object.entries(pending), [toolUseId, record]]),
+  };
+}
+
+/**
+ * Links a started subagent to the pending request of the Agent call that spawned it, never by
+ * order and never twice. The grant is cut to what the spawning caller holds now.
+ */
+export function bindAssignment(
+  gate: GateState | undefined,
+  spawn: {
+    toolUseId: string;
+    agentId: string | undefined;
+    parentAgentId: string | undefined;
+    resume: boolean;
+  },
+): GateState {
+  const base = gate ?? initial();
+  const { toolUseId, agentId, parentAgentId } = spawn;
+  if (agentId === undefined || agentId === "" || toolUseId === "" || spawn.resume) return base;
+  const pending = Object.entries(base.pending ?? {});
+  const record = new Map(pending).get(toolUseId);
+  if (record?.caller !== (parentAgentId ?? "main")) return base;
+  const assignments = base.assignments ?? {};
+  if (Object.hasOwn(assignments, agentId)) return base;
+  // The held set comes from parentAgentId, never from the stored caller string.
+  const held = heldBy(base, parentAgentId);
+  // State read from disk is not trusted to hold an array.
+  const { requested } = record;
+  const profiles = Array.isArray(requested) ? requested.filter((n) => held.includes(n)) : [];
+  return {
+    ...base,
+    assignments: Object.fromEntries([
+      ...Object.entries(assignments),
+      [agentId, { parent: record.caller, profiles }],
+    ]),
+    pending: Object.fromEntries(pending.filter(([id]) => id !== toolUseId)),
+  };
+}
+
+/**
+ * The deny text for an invalid assignment, naming who can fix it; undefined when every requested
+ * name is fine. Headless, nobody can run /gate-on, so the main-session text does not offer it.
+ */
+export function assignmentDenyText(
+  found: {
+    notHeld: readonly string[];
+    nonDelegable: readonly string[];
+    unknown: readonly string[];
+  },
+  subagent: boolean,
+  headless: boolean,
+): string | undefined {
+  const { notHeld, nonDelegable, unknown } = found;
+  const names = (list: readonly string[]): string => list.join(", ");
+  const parts: string[] = [];
+  if (unknown.length > 0) parts.push(`unknown profiles: ${names(unknown)}`);
+  if (nonDelegable.length > 0)
+    parts.push(
+      `not delegable: ${names(nonDelegable)}; only the main session can do this; hand the step back (the user may need /gate-on ${nonDelegable.join(" ")} there)`,
+    );
+  if (notHeld.length > 0) parts.push(notHeldText(names(notHeld), subagent, headless));
+  return parts.length === 0 ? undefined : parts.join(". ");
+}
+
+function notHeldText(names: string, subagent: boolean, headless: boolean): string {
+  if (subagent) return `not assigned to you: ${names}; stop and report to your parent`;
+  const active = `not active in this session: ${names}`;
+  return headless ? active : `${active} (the user can switch them on with /gate-on)`;
 }
 
 function line(label: string, names: readonly string[]): string | undefined {
@@ -273,6 +410,11 @@ export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (names.length === 0) return usage;
   if (names.includes("all")) return names.length === 1 ? allOff(gate) : usage;
   return gateOffText(gate, names);
+}
+
+/** The profile names a transition took out of `active`, so /gate-off can revoke their delegated copies. */
+export function switchedOff(before: GateState, after: GateState): string[] {
+  return before.active.filter((n) => !after.active.includes(n));
 }
 
 function issueLine(label: "Error" | "Warning", issue: Issue): string {
