@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An allow rule containing a shell metacharacter (`BASH_METACHARACTERS`) now gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings: allow rules never match a command with one, so the rule has no effect. The rule still loads.
 - [.claude/README.md](.claude/README.md) lists what the skills and agents still need from mcp-coder, the repo setup carried for it, the agents' baseline scripts and the refresh list. `docs/design.md` (Subagents) keeps the privileged agents, on the precondition that no mod ask or deny rule matches `git_commit`, `git_push`, `github_issue_edit` or `github_issue_set_status`.
 - `/gate-explain [--agent <id>] <tool> <input>` dry runs one call: verdict, source, rule, profile, message, rule chain and notes on what the result leaves open (Claude Code's own verdict, assumed allow; managed settings; the version check; config invalid; not set up). It runs the path guard and the assignment guard through the guard list `tool.check` now shares, and the same decision path, and writes nothing: no log entry, toast, pending record or binding. `--agent` explains the id as an unbound subagent and flags the result as an approximation, as it does a headless conversion.
 - `/gate-why [n]` shows this session's last n verdicts with the rule and profile that decided them.

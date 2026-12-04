@@ -11,7 +11,7 @@ Requires Claude Code 2.1.326 or newer.
 - `/gate-on <profile>...` switches profiles on, from the prompt only.
 - `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back.
 - `/gate-status` shows the baseline, the active profiles and the config state.
-- `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
+- `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
 - `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. A `-` marks an absent tool, rule or profile:
 
 ```text

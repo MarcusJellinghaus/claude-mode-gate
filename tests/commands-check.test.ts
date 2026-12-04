@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { checkReport } from "../plugin/hooks/commands";
+import { checkReport, statusText, withConfig } from "../plugin/hooks/commands";
+import { loadConfig, METACHARACTER_WARNING } from "../plugin/hooks/config";
 import type { Issue, LoadResult } from "../plugin/hooks/config";
 import { failedResult, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PATH = "/home/me/.config/mode-gate/config.json";
 
@@ -104,5 +106,32 @@ describe("checkReport", () => {
     expect(Number.isInteger(exitCode)).toBe(true);
     expect(exitCode).toBeGreaterThanOrEqual(0);
     expect(exitCode).toBeLessThanOrEqual(255);
+  });
+});
+
+describe("the metacharacter warning in the reports", () => {
+  const chained = { description: "d", allow: ["Bash(npm test && x)"] };
+
+  it("shows in /gate-check and /gate-status for a user file", async () => {
+    const user = JSON.stringify({ baseline: { allow: ["Bash(npm test && x)"] } });
+    const result = await loadConfig(fakeDeps({ [USER_CONFIG]: user }));
+    const line = `Warning: user baseline.allow[0]: ${METACHARACTER_WARNING}`;
+    expect(checkReport(result).text.split("\n")).toContain(line);
+    expect(statusText(withConfig({ active: [], started: true }, result)).split("\n")).toContain(
+      line,
+    );
+  });
+
+  it("is among the proposal warnings for .mode-gate.json", async () => {
+    const project = JSON.stringify({ profiles: { p: chained } });
+    const result = await loadConfig(
+      fakeDeps({ [USER_CONFIG]: "{}", "/repo/.mode-gate.json": project }),
+    );
+    expect(result.warnings).toContainEqual({
+      severity: "warning",
+      source: "project",
+      path: "profiles.p.allow[0]",
+      message: METACHARACTER_WARNING,
+    });
   });
 });

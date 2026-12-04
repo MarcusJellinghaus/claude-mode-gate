@@ -1,6 +1,6 @@
 import { builtinProfiles } from "./builtin-profiles";
 import { isAbsolutePath, joinPath } from "./paths";
-import { decide } from "./policy";
+import { BASH_METACHARACTERS, decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
 
 /** Rejection text for a rule other than Bash that carries an argument. */
@@ -236,6 +236,12 @@ export const OVER_BROAD_ERROR =
 /** Warning text for an allow of a whole MCP server, which still loads. */
 export const OVER_BROAD_WARNING =
   "Over-broad allow: the rule allows every tool of the MCP server. Name the tools to allow.";
+/** Warning for an allow rule holding a Bash metacharacter: decide never matches such a rule. */
+export const METACHARACTER_WARNING =
+  "Allow rule contains a shell metacharacter; allow rules never match a command with one, so it has no effect.";
+
+const hasMetacharacter = (rule: Rule): boolean =>
+  rule.kind !== "whole" && BASH_METACHARACTERS.some((m) => rule.arg.includes(m));
 
 // The server ends at the first "__" after the prefix, so a bare server has none.
 function isBareMcpServer(tool: string): boolean {
@@ -295,6 +301,8 @@ function checkEntry(
   const severity = list === "allow" ? overBroadSeverity(parsed.rule) : undefined;
   if (severity !== undefined)
     issue(severity, path, severity === "error" ? OVER_BROAD_ERROR : OVER_BROAD_WARNING);
+  if (list === "allow" && hasMetacharacter(parsed.rule))
+    issue("warning", path, METACHARACTER_WARNING);
   return severity === "error" ? undefined : parsed.rule;
 }
 
