@@ -2,7 +2,7 @@
 // Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
-import { checkAssignment, effectiveSet, parseAssignmentMarker } from "./assignment";
+import { checkAssignment, effectiveSet, parseAssignmentMarker, revoke } from "./assignment";
 import {
   assignmentDenyText,
   availableProfiles,
@@ -21,6 +21,7 @@ import {
   reset,
   start,
   statusText,
+  switchedOff,
   withConfig,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
@@ -365,7 +366,11 @@ export const register: Register = (on) => {
 
   on("command.run", { command: "gate-off" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => gateOff(withConfig(g, config), e.args, e.origin.kind));
+    const text = await transact($, (g) => {
+      const lg = withConfig(g, config);
+      const o = gateOff(lg, e.args, e.origin.kind);
+      return { ...o, gate: revoke(o.gate, switchedOff(lg, o.gate)) };
+    });
     return { text };
   }).catch(() => ({ text: failureText("gate-off") }));
 

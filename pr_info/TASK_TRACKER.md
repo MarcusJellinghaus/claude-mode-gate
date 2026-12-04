@@ -61,9 +61,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 7: Revocation in `/gate-off` ([step_7.md](./steps/step_7.md))
 
-- [ ] Implementation: `switchedOff` rows and kit rows; `switchedOff` in `commands.ts`; `revoke` in the `/gate-off` `transact` step in `register.ts`; README and CHANGELOG lines
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `switchedOff` rows and kit rows; `switchedOff` in `commands.ts`; `revoke` in the `/gate-off` `transact` step in `register.ts`; README and CHANGELOG lines
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: Docs sweep and the floor-types check ([step_8.md](./steps/step_8.md))
 

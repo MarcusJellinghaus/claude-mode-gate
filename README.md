@@ -9,7 +9,7 @@ Requires Claude Code 2.1.326 or newer.
 ## Commands
 
 - `/gate-on <profile>...` switches profiles on, from the prompt only.
-- `/gate-off <profile>... | all` switches profiles off, from the prompt only.
+- `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back.
 - `/gate-status` shows the baseline, the active profiles and the config state.
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
 

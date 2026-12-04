@@ -412,6 +412,11 @@ export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   return gateOffText(gate, names);
 }
 
+/** The profile names a transition took out of `active`, so /gate-off can revoke their delegated copies. */
+export function switchedOff(before: GateState, after: GateState): string[] {
+  return before.active.filter((n) => !after.active.includes(n));
+}
+
 function issueLine(label: "Error" | "Warning", issue: Issue): string {
   const where = issue.path === "" ? issue.source : `${issue.source} ${issue.path}`;
   return `${label}: ${where}: ${issue.message}`;

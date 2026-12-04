@@ -10,6 +10,7 @@ import {
   isAgentCall,
   promptOf,
   recordPending,
+  switchedOff,
   withConfig,
 } from "../plugin/hooks/commands";
 import type { GateState } from "../plugin/hooks/commands";
@@ -397,5 +398,21 @@ describe("bindAssignment", () => {
 
   it("gives a fresh state with nothing bound for an undefined gate", () => {
     expect(bindAssignment(undefined, spawn())).toStrictEqual({ active: [], started: false });
+  });
+});
+
+describe("switchedOff", () => {
+  const state = (active: string[]): GateState => ({ active, started: true });
+
+  it("gives the names that left active, in their old order", () => {
+    expect(switchedOff(state(["c", "a", "b"]), state(["a"]))).toStrictEqual(["c", "b"]);
+  });
+
+  it("gives nothing when active is unchanged", () => {
+    expect(switchedOff(state(["a", "b"]), state(["a", "b"]))).toStrictEqual([]);
+  });
+
+  it("gives every name for an all-off", () => {
+    expect(switchedOff(state(["a", "b"]), state([]))).toStrictEqual(["a", "b"]);
   });
 });

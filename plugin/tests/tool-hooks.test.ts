@@ -502,3 +502,45 @@ test("a failed bind passes the spawn through, unbound", async ($, on) => {
   expect(h.gate()?.assignments).toBeUndefined();
   expect(h.gate()?.pending).toEqual({ t1: { requested: [], caller: "main" } });
 });
+
+// Revocation rows: /gate-off removes the switched-off names from every delegated copy.
+
+const SWITCHED_OFF = "Switched off: lister\nActive: none";
+
+test("/gate-off revokes a bound agent's copy, and /gate-on does not restore it", async ($, on) => {
+  const h = harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t1", MARKED));
+  await $.agent.spawn(spawnOf("t1"));
+  const result = await $.command.run(run("gate-off", "lister"));
+  expect(result.text).toBe(SWITCHED_OFF);
+  expect(h.gate()?.assignments).toEqual({ "agent-t1": { parent: "main", profiles: [] } });
+  expect(await $.tool.call({ ...LS, agentId: "agent-t1" })).toHaveProperty("deny");
+  await $.command.run(run("gate-on", "lister"));
+  expect(h.gate()?.assignments).toEqual({ "agent-t1": { parent: "main", profiles: [] } });
+  expect(await $.tool.call({ ...LS, agentId: "agent-t1" })).toHaveProperty("deny");
+});
+
+test("/gate-off all clears a pending record it empties", async ($, on) => {
+  const h = harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t2", MARKED));
+  expect(h.gate()?.pending).toEqual({ t2: { requested: ["lister"], caller: "main" } });
+  await $.command.run(run("gate-off", "all"));
+  expect(h.gate()?.pending ?? {}).not.toHaveProperty("t2");
+});
+
+test("/gate-off says the same with or without a bound agent", async ($, on) => {
+  harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  const alone = await $.command.run(run("gate-off", "lister"));
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t1", MARKED));
+  await $.agent.spawn(spawnOf("t1"));
+  const withBound = await $.command.run(run("gate-off", "lister"));
+  expect(withBound.text).toBe(alone.text);
+  expect(withBound.text).toBe(SWITCHED_OFF);
+});
