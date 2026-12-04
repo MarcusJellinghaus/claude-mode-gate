@@ -35,3 +35,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+pr_info/steps/step_1.md:23 — medium — Step 1 exports `RESERVED_NAMES`, but nothing imports it. `setup.ts` only imports `BUILTIN_PROFILE_NAMES`, `isValidProfileName` and `profileNameMessage` (step 5), and the step 1 test table never uses it. `knip.json` does not set `ignoreExportsUsedInFile`, so `npm run deadcode` reports the unused export and `npm run check` fails from step 1 on. Fix: add a test row that asserts `RESERVED_NAMES`, or leave it private.
+pr_info/steps/step_4.md:51 — medium — Step 4 exports `RELOAD_FAILED` and `SetupResult`, and also `SourceRead` unless the builder imports it. Nothing imports `RELOAD_FAILED` until `register.ts` in step 12, and no step 4 test uses it or `SetupResult`. knip then fails `npm run check` for steps 4–11. Fix: add `RELOAD_FAILED` in step 12, and state which test or builder in `tests/fixtures/setup/inputs.ts` imports each exported type.
+pr_info/steps/step_4.md:98 — medium — The step 4 algorithm has branches for the set-up state (the `add` plan stub, `add && nothingToAdd`, and the "nothing to add" preview with exit 0), but no test row reaches them. The coverage gate requires 95% of branches per file, and `setup.ts` joins it in this commit, so the step can fail `npm run check`. Fix: add two rows: `add` with a valid config present refuses with "nothing to add", exit 1 and no `write`; the preview with a config present shows "nothing to add" with exit 0.
+pr_info/steps/step_7.md:33 — low — Asks are first imported in step 7, but no row there checks `allowManagedPermissionRulesOnly` again. Step 6 tested managed-only before asks existed, so a `project` or `local` ask that slips into the baseline under managed-only would go unnoticed. Fix: add a row: with managed-only set in `policy`, a `project` ask is not imported.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md:23, make `RESERVED_NAMES` a private (non-exported) const, so `npm run deadcode` does not report an unused export.
+- In pr_info/steps/step_4.md, move the `RELOAD_FAILED` export to step 12, where `register.ts` first imports it. For each exported type in step 4 (`SetupResult`, `SourceRead`), name the step 4 test or the builder in `tests/fixtures/setup/inputs.ts` that imports it. Any type that nothing imports in step 4 must stay unexported until the step that first imports it, so knip passes at every step.
+- In pr_info/steps/step_4.md, add two test rows for the set-up state, so the `add` stub and the 'nothing to add' branches reach the 95% branch coverage gate. Row 1: `add` with a valid config present refuses with 'nothing to add', exits 1 and does not `write`. Row 2: the preview with a valid config present shows 'nothing to add' and exits 0.
+- In pr_info/steps/step_7.md, add a negative test row: with `allowManagedPermissionRulesOnly` set in `policy`, an ask from the `project` source is not imported into the baseline.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
