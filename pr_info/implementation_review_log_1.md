@@ -21,3 +21,23 @@ tasks
 **Changes**:
 
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+plugin/hooks/setup.ts:599 — low — When `add` has nothing to add, `render` returns only the header, the changes and "Nothing to add". The left-out list and the notes are dropped. So if every repo allow was left out (narrowed by an inexpressible ask, or the same pattern as an ask), the preview never says which rules were left out or why. The issue requires the preview to show the left-out rules and the reasons.
+plugin/tests/gate.test.ts:1 — low — This branch takes the file from 745 to 857 lines, so `check_file_size` now flags it (limit 750). The issue forbids a new kit file, so the fix is to add the file to `.large-files-allowlist`, not to split it.
+
+**Decisions**:
+
+tasks
+
+- Fix `render` in plugin/hooks/setup.ts:599 so the 'Nothing to add' preview keeps the left-out list and the notes, not just the header, the changes and 'Nothing to add'. The preview must still say which rules were left out and why. Add a setup.test.ts case where every repo allow is left out, one narrowed by an inexpressible ask and one with the same pattern as an ask. Assert that the preview shows 'Nothing to add' together with each left-out rule and its reason.
+- Add plugin/tests/gate.test.ts to `.large-files-allowlist` so `check_file_size` passes at its new length of 857 lines. Do not split it, because the issue forbids a new kit file. Confirm with check_file_size that the file is no longer flagged.
+
+**Changes**:
+
+applied
+applied
+applied
