@@ -1,11 +1,12 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
-// Every gating hook must have a .catch handler that fails closed.
+// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
 import { checkAssignment, effectiveSet, parseAssignmentMarker } from "./assignment";
 import {
   assignmentDenyText,
   availableProfiles,
+  bindAssignment,
   checkReport,
   dropAllows,
   effectiveInput,
@@ -324,6 +325,20 @@ export const register: Register = (on) => {
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
+
+  // Binds the spawn's pending record to the new agent id once next(e) knows it. Its .catch is the
+  // one that does not fail closed: on an error the subagent starts unbound, the restrictive side.
+  on("agent.spawn", async ($, e, next) => {
+    const r = await next(e);
+    const spawn = {
+      toolUseId: e.tool_use_id,
+      agentId: r.deny === undefined ? r.agentId : undefined,
+      parentAgentId: e.parentAgentId,
+      resume: e.resume !== undefined,
+    };
+    await transact($, (g) => ({ gate: bindAssignment(g, spawn), message: "" }));
+    return r;
+  }).catch(($, e, next) => next(e));
 
   // Never allows on its own: it refuses, or hands the call on to the permission check.
   on("tool.call", { tool: "Bash" }, async ($, e, next) => {

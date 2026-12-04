@@ -212,6 +212,42 @@ export function recordPending(
 }
 
 /**
+ * Links a started subagent to the pending request of the Agent call that spawned it, never by
+ * order and never twice. The grant is cut to what the spawning caller holds now.
+ */
+export function bindAssignment(
+  gate: GateState | undefined,
+  spawn: {
+    toolUseId: string;
+    agentId: string | undefined;
+    parentAgentId: string | undefined;
+    resume: boolean;
+  },
+): GateState {
+  const base = gate ?? initial();
+  const { toolUseId, agentId, parentAgentId } = spawn;
+  if (agentId === undefined || agentId === "" || toolUseId === "" || spawn.resume) return base;
+  const pending = Object.entries(base.pending ?? {});
+  const record = new Map(pending).get(toolUseId);
+  if (record?.caller !== (parentAgentId ?? "main")) return base;
+  const assignments = base.assignments ?? {};
+  if (Object.hasOwn(assignments, agentId)) return base;
+  // The held set comes from parentAgentId, never from the stored caller string.
+  const held = heldBy(base, parentAgentId);
+  // State read from disk is not trusted to hold an array.
+  const { requested } = record;
+  const profiles = Array.isArray(requested) ? requested.filter((n) => held.includes(n)) : [];
+  return {
+    ...base,
+    assignments: Object.fromEntries([
+      ...Object.entries(assignments),
+      [agentId, { parent: record.caller, profiles }],
+    ]),
+    pending: Object.fromEntries(pending.filter(([id]) => id !== toolUseId)),
+  };
+}
+
+/**
  * The deny text for an invalid assignment, naming who can fix it; undefined when every requested
  * name is fine. Headless, nobody can run /gate-on, so the main-session text does not offer it.
  */

@@ -47,6 +47,8 @@ export interface HarnessOptions {
   check?: (e: EventOf["tool.check"]) => ResultOf["tool.check"];
   // The tool's run, behind the permission check; its log line shows the call got through.
   run?: (e: EventOf["tool.run"]) => ResultOf["tool.run"];
+  // Claude Code's answer to a spawn beneath the mod; default { model: "m", agentId: `agent-${e.tool_use_id}` }.
+  spawn?: (e: EventOf["agent.spawn"]) => ResultOf["agent.spawn"];
   // Answers $.fs.stat per POSIX path; default: the path exists and resolves to itself, spelled POSIX.
   // A throwing test hook is skipped by the kit, so a missing path is a `{ deny }`.
   stat?: (path: string) => { realPath?: string } | { deny: string };
@@ -59,6 +61,10 @@ export interface HarnessOptions {
 // No bottom tool.call: in the kit, $.tool.call never reaches the test's own tool.call hook.
 const allowAll = (): ResultOf["tool.check"] => ({ decision: "allow" });
 const ran = (): ResultOf["tool.run"] => ({ result: "bottom: ran" });
+const started = (e: EventOf["agent.spawn"]): ResultOf["agent.spawn"] => ({
+  model: "m",
+  agentId: `agent-${e.tool_use_id}`,
+});
 
 export interface Harness {
   envNames: string[];
@@ -170,7 +176,7 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     wake();
     return { value: undefined };
   });
-  const { check = allowAll, run: runTool = ran } = options;
+  const { check = allowAll, run: runTool = ran, spawn = started } = options;
   on("tool.check", (_$, e) => {
     h.log.push(`tool.check ${e.tool}`);
     return check(e);
@@ -178,6 +184,10 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   on("tool.run", (_$, e) => {
     h.log.push(`tool.run ${e.tool}`);
     return runTool(e);
+  });
+  on("agent.spawn", (_$, e) => {
+    h.log.push(`agent.spawn ${e.tool_use_id}`);
+    return spawn(e);
   });
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
   on("session.end", (_$, e) => ({ sessionId: e.sessionId }));

@@ -3,6 +3,7 @@ import { effectiveSet } from "../plugin/hooks/assignment";
 import {
   assignmentDenyText,
   availableProfiles,
+  bindAssignment,
   dropAllows,
   effectiveInput,
   heldBy,
@@ -313,5 +314,88 @@ describe("assignmentDenyText", () => {
     expect(assignmentDenyText(found, true, false)).toBe(
       `unknown profiles: x. ${NON_DELEGABLE}. not assigned to you: review; stop and report to your parent`,
     );
+  });
+});
+
+describe("bindAssignment", () => {
+  const spawn = (more: Partial<Parameters<typeof bindAssignment>[1]> = {}) => ({
+    toolUseId: "t1",
+    agentId: "agent-t1",
+    parentAgentId: undefined,
+    resume: false,
+    ...more,
+  });
+  const waiting = (
+    record: { requested: string[]; caller: string },
+    more: Partial<GateState> = {},
+  ): GateState => ({
+    active: ["git-write"],
+    started: true,
+    pending: { t1: record, t0: { requested: [], caller: "main" } },
+    ...more,
+  });
+
+  it("binds the request the caller still holds and deletes the pending record", () => {
+    const g = waiting({ requested: ["git-write", "review"], caller: "main" });
+    expect(bindAssignment(g, spawn())).toStrictEqual({
+      ...g,
+      assignments: { "agent-t1": { parent: "main", profiles: ["git-write"] } },
+      pending: { t0: { requested: [], caller: "main" } },
+    });
+  });
+
+  it("binds an empty list for an empty request", () => {
+    const g = waiting({ requested: [], caller: "main" });
+    expect(bindAssignment(g, spawn()).assignments).toStrictEqual({
+      "agent-t1": { parent: "main", profiles: [] },
+    });
+  });
+
+  it("intersects a nested caller's request with its own profiles, not the active ones", () => {
+    const g = waiting(
+      { requested: ["git-write", "review"], caller: "a1" },
+      { assignments: { a1: { parent: "main", profiles: ["review"] } } },
+    );
+    expect(bindAssignment(g, spawn({ parentAgentId: "a1" })).assignments).toStrictEqual({
+      a1: { parent: "main", profiles: ["review"] },
+      "agent-t1": { parent: "a1", profiles: ["review"] },
+    });
+  });
+
+  it("binds an empty list when the stored request is not an array", () => {
+    const malformed = { requested: "git-write", caller: "main" } as unknown as {
+      requested: string[];
+      caller: string;
+    };
+    expect(bindAssignment(waiting(malformed), spawn()).assignments).toStrictEqual({
+      "agent-t1": { parent: "main", profiles: [] },
+    });
+  });
+
+  const g = waiting({ requested: ["git-write"], caller: "main" });
+  const refused: [string, GateState, ReturnType<typeof spawn>][] = [
+    ["no agent id", g, spawn({ agentId: undefined })],
+    ["an empty agent id", g, spawn({ agentId: "" })],
+    ["an empty tool_use_id", g, spawn({ toolUseId: "" })],
+    ["a resume", g, spawn({ resume: true })],
+    ["no pending record", g, spawn({ toolUseId: "t9" })],
+    ["a main record spawned under another agent", g, spawn({ parentAgentId: "x" })],
+    ["an agent's record spawned from main", waiting({ requested: [], caller: "a1" }), spawn()],
+    [
+      "an existing assignment",
+      waiting(
+        { requested: ["git-write"], caller: "main" },
+        { assignments: { "agent-t1": { parent: "main", profiles: [] } } },
+      ),
+      spawn(),
+    ],
+  ];
+  for (const [name, before, input] of refused)
+    it(`returns the identical gate for ${name}`, () => {
+      expect(bindAssignment(before, input)).toBe(before);
+    });
+
+  it("gives a fresh state with nothing bound for an undefined gate", () => {
+    expect(bindAssignment(undefined, spawn())).toStrictEqual({ active: [], started: false });
   });
 });

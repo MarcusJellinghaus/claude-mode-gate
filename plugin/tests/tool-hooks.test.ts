@@ -1,5 +1,6 @@
+import type { AgentSpawnInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
-import { USER_CONFIG, begin, harness, run } from "./harness";
+import { USER_CONFIG, begin, clear, harness, run } from "./harness";
 
 interface Lists {
   allow?: string[];
@@ -379,4 +380,125 @@ test("a refused pending-record write fails closed", async ($, on) => {
     decision: "deny",
     reason: FAILED_DENY,
   });
+});
+
+// Binding rows: agent.spawn links an Agent call's pending record to the started agent's id.
+
+// The full agent.spawn input, as the engine raises it for a built-in agent.
+const spawnOf = (toolUseId: string, more: Partial<AgentSpawnInput> = {}): AgentSpawnInput => ({
+  tool_use_id: toolUseId,
+  prompt: "",
+  description: "d",
+  subagentType: "general-purpose",
+  provider: { plugin: "engine", tier: "core" },
+  parentModel: "m",
+  background: false,
+  fork: false,
+  ...more,
+});
+const STARTED = { model: "m", agentId: "agent-t1" };
+
+test("probe 5: a spawn through $.agent.spawn reaches the mod's agent.spawn hook", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  await $.tool.check(agentCheck("t1", "list the files"));
+  expect(await $.agent.spawn(spawnOf("t1"))).toEqual(STARTED);
+  expect(h.gate()?.assignments).toEqual({ "agent-t1": { parent: "main", profiles: [] } });
+  expect(h.gate()?.pending).not.toHaveProperty("t1");
+});
+
+test("a marked spawn binds the profile, and the subagent's Bash call runs", async ($, on) => {
+  const h = harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t1", MARKED));
+  await $.agent.spawn(spawnOf("t1"));
+  expect(h.gate()?.assignments).toEqual({ "agent-t1": { parent: "main", profiles: ["lister"] } });
+  expect(await $.tool.call({ ...LS, agentId: "agent-t1" })).toEqual(RAN);
+});
+
+test("a bound subagent's refused Bash call names what its parent could assign", async ($, on) => {
+  harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t1", "list the files"));
+  await $.agent.spawn(spawnOf("t1"));
+  expect(await $.tool.call({ ...LS, agentId: "agent-t1" })).toEqual({
+    deny: `mode-gate: ${LS_HINT}. profiles your parent could assign: lister; stop and report to your parent`,
+  });
+});
+
+const unbound: {
+  name: string;
+  input: AgentSpawnInput;
+  answer?: { model: string; agentId?: string };
+}[] = [
+  { name: "an empty agent id", input: spawnOf("t1"), answer: { model: "m", agentId: "" } },
+  { name: "no agent id", input: spawnOf("t1"), answer: { model: "m" } },
+  { name: "an empty tool_use_id", input: spawnOf("") },
+  { name: "a resume", input: spawnOf("t1", { resume: { agentId: "agent-t1" } }) },
+  { name: "a parent that is not the caller", input: spawnOf("t1", { parentAgentId: "x" }) },
+  { name: "no pending record", input: spawnOf("t9") },
+];
+for (const { name, input, answer } of unbound)
+  test(`a spawn with ${name} binds nothing`, async ($, on) => {
+    const spawn = answer === undefined ? undefined : () => answer;
+    const h = harness(on, { ...configured({}), ...(spawn === undefined ? {} : { spawn }) });
+    await $.session.start(begin());
+    await $.tool.check(agentCheck("t1", "list the files"));
+    const result = await $.agent.spawn(input);
+    expect(h.log).toContain(`agent.spawn ${input.tool_use_id}`);
+    expect(result).toEqual(answer ?? { model: "m", agentId: `agent-${input.tool_use_id}` });
+    expect(h.gate()?.assignments ?? {}).toEqual({});
+  });
+
+test("a spawn never overwrites an existing assignment", async ($, on) => {
+  const seed = { assignments: { "agent-t1": { parent: "main", profiles: [] } } };
+  const h = harness(on, { ...configured({}, LISTER), seed });
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  await $.tool.check(agentCheck("t1", MARKED));
+  await $.agent.spawn(spawnOf("t1"));
+  expect(h.gate()?.assignments).toEqual(seed.assignments);
+});
+
+const READER = { reader: { description: "Read files", allow: ["Read"] } };
+
+test("two spawns keep their own assignments", async ($, on) => {
+  const h = harness(on, configured({}, { ...LISTER, ...READER }));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister reader"));
+  await $.tool.check(agentCheck("t1", MARKED));
+  await $.tool.check(agentCheck("t2", "mode-gate-profiles: reader\nread the files"));
+  await $.agent.spawn(spawnOf("t2"));
+  await $.agent.spawn(spawnOf("t1"));
+  expect(h.gate()?.assignments).toEqual({
+    "agent-t2": { parent: "main", profiles: ["reader"] },
+    "agent-t1": { parent: "main", profiles: ["lister"] },
+  });
+});
+
+test("/clear drops assignments and pending records, a hot reload keeps them", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  await $.tool.check(agentCheck("t1", "x"));
+  await $.tool.check(agentCheck("t2", "x"));
+  await $.agent.spawn(spawnOf("t1"));
+  await $.session.start(begin());
+  expect(h.gate()?.assignments).toEqual({ "agent-t1": { parent: "main", profiles: [] } });
+  expect(h.gate()?.pending).toEqual({ t2: { requested: [], caller: "main" } });
+  await $.session.end(clear);
+  expect(h.gate()?.assignments).toBeUndefined();
+  expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("a failed bind passes the spawn through, unbound", async ($, on) => {
+  const stateDeny = (v: { assignments?: object }) => Object.keys(v.assignments ?? {}).length > 0;
+  const h = harness(on, { ...configured({}), stateDeny });
+  await $.session.start(begin());
+  await $.tool.check(agentCheck("t1", "x"));
+  expect(await $.agent.spawn(spawnOf("t1"))).toEqual(STARTED);
+  expect(h.log).toContain("state.set gate denied");
+  expect(h.gate()?.assignments).toBeUndefined();
+  expect(h.gate()?.pending).toEqual({ t1: { requested: [], caller: "main" } });
 });

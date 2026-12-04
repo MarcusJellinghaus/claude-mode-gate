@@ -21,6 +21,7 @@ Requires Claude Code 2.1.326 or newer.
 - The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` (below) overrides them.
 - A subagent's refused Bash call then ends with a profile hint: the profiles its parent could assign, the profiles only the main session can switch on (`/gate-on <names>` there), or `stop and report this step to your parent` when no profile would help. A headless subagent's converted ask carries the same hint instead of the profile list.
 - A parent assigns profiles to a subagent with the first line of its Agent prompt, `mode-gate-profiles: a, b`. The Agent call is denied when the marker names a profile the caller does not hold, a non-delegable one or an unknown one.
+- The assignment applies to the spawned subagent by its agent id. A subagent's effective rules are the baseline, its assigned profiles, and the main session's deny and ask lists.
 - Until the Claude Code version check at session start passes, the mod's allow rules are off. Its deny and ask rules still apply.
 - An organisation ceiling of `deny` denies the call, also when the mod is not set up.
 - Without a user config (not set up) the mod adds no rules, and Claude Code decides.
