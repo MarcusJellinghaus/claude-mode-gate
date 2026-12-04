@@ -461,6 +461,24 @@ describe("runSetup: add", () => {
     expect(preview.text).toContain("Profile claude-mode-gate exists and is skipped.");
   });
 
+  it("previews nothing to add with each left-out repo allow and its reason", async () => {
+    const force = "Bash(git push * --force)";
+    const old = { baseline: { allow: ["Read"], ask: ["Bash(git status)"] } };
+    const local = perms({ allow: ["Bash(git status)", "Bash(git push *)"], ask: [force] });
+    const ins = await addInput(old, { args: "", settings: settings({ local }) });
+    const r = runSetup(ins);
+    expect(r.exitCode).toBe(0);
+    expect(r.write).toBeUndefined();
+    expect(r.text).toContain("Nothing to add");
+    expect(r.text).toContain(
+      "- Bash(git status) (local): same pattern as ask Bash(git status); the ask wins",
+    );
+    expect(r.text).toContain(
+      `- Bash(git push *) (local): narrowed by the ask \`${force}\`, which mode-gate cannot express`,
+    );
+    expect(r.text).toContain(LEFT_OUT_MEANING);
+  });
+
   it("refuses add with no repo allows and no new asks", async () => {
     const ins = await addInput(OLD, { settings: settings({ user: perms({ allow: ["Grep"] }) }) });
     expectRefused(runSetup(ins), "Nothing to add");

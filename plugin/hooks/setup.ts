@@ -596,17 +596,23 @@ function render(plan: Plan, header: string, showFile: boolean, warnings: readonl
     "Changes:",
     plan.changes.map((c) => `- ${c}`),
   );
-  if (plan.nothingToAdd) return [header, ...changes, "", NOTHING_TO_ADD].join("\n");
-  const leftOut = plan.leftOut.map((l) => `- ${l.raw} (${l.source}): ${l.reason}`);
+  const leftOut = section(
+    "Left out:",
+    plan.leftOut.map((l) => `- ${l.raw} (${l.source}): ${l.reason}`),
+  );
+  const noteLines = section(
+    "Notes:",
+    plan.notes.map((n) => `- ${n}`),
+  );
+  // Still lists what was left out and why, since that is often the reason nothing is left.
+  if (plan.nothingToAdd)
+    return [header, ...changes, ...leftOut, ...noteLines, "", NOTHING_TO_ADD].join("\n");
   return [
     header,
     ...changes,
-    ...section("Left out:", leftOut),
+    ...leftOut,
     ...(showFile ? ["", fileTextOf(plan.file).trimEnd()] : []),
-    ...section(
-      "Notes:",
-      plan.notes.map((n) => `- ${n}`),
-    ),
+    ...noteLines,
     ...section(
       WARNINGS_HEADING,
       warnings.map((w) => `- ${w.path}: ${w.message}`),
