@@ -176,6 +176,72 @@ function parentHolds(gate: GateState, parentBound: boolean, parent: string): str
   return parent === "main" ? heldBy(gate, undefined) : [];
 }
 
+/**
+ * Whether a call starts a subagent: the Agent tool, or its old name Task; exact names, so
+ * TaskCreate and the like never count.
+ */
+export function isAgentCall(toolName: unknown): boolean {
+  return toolName === "Agent" || toolName === "Task";
+}
+
+/** The Agent call's own prompt field, unknown as the engine gives it; never an inherited one. */
+export function promptOf(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) return undefined;
+  return Object.entries(input).find(([key]) => key === "prompt")?.[1];
+}
+
+/**
+ * Keeps an allowed Agent call's request under its tool_use_id until agent.spawn binds it.
+ * An existing record stays and the same gate comes back, so the writer writes nothing.
+ */
+export function recordPending(
+  gate: GateState | undefined,
+  toolUseId: string,
+  requested: string[],
+  caller: string,
+): GateState {
+  const base = gate ?? initial();
+  const pending = base.pending ?? {};
+  if (Object.hasOwn(pending, toolUseId)) return base;
+  // fromEntries defines own keys, so an id such as __proto__ is stored, not resolved.
+  const record = { requested, caller };
+  return {
+    ...base,
+    pending: Object.fromEntries([...Object.entries(pending), [toolUseId, record]]),
+  };
+}
+
+/**
+ * The deny text for an invalid assignment, naming who can fix it; undefined when every requested
+ * name is fine. Headless, nobody can run /gate-on, so the main-session text does not offer it.
+ */
+export function assignmentDenyText(
+  found: {
+    notHeld: readonly string[];
+    nonDelegable: readonly string[];
+    unknown: readonly string[];
+  },
+  subagent: boolean,
+  headless: boolean,
+): string | undefined {
+  const { notHeld, nonDelegable, unknown } = found;
+  const names = (list: readonly string[]): string => list.join(", ");
+  const parts: string[] = [];
+  if (unknown.length > 0) parts.push(`unknown profiles: ${names(unknown)}`);
+  if (nonDelegable.length > 0)
+    parts.push(
+      `not delegable: ${names(nonDelegable)}; only the main session can do this; hand the step back (the user may need /gate-on ${nonDelegable.join(" ")} there)`,
+    );
+  if (notHeld.length > 0) parts.push(notHeldText(names(notHeld), subagent, headless));
+  return parts.length === 0 ? undefined : parts.join(". ");
+}
+
+function notHeldText(names: string, subagent: boolean, headless: boolean): string {
+  if (subagent) return `not assigned to you: ${names}; stop and report to your parent`;
+  const active = `not active in this session: ${names}`;
+  return headless ? active : `${active} (the user can switch them on with /gate-on)`;
+}
+
 function line(label: string, names: readonly string[]): string | undefined {
   return names.length === 0 ? undefined : `${label}: ${names.join(", ")}`;
 }

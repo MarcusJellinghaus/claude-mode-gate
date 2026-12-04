@@ -22,6 +22,28 @@ const WHY = "Bash runs only the commands an allow rule holds";
 const LS_HINT = `${WHY}. use Glob to find files`;
 const REPORT = "stop and report this step to your parent";
 const SUB_DENY = `mode-gate: ${LS_HINT}. ${REPORT}`;
+const FAILED_ASK = "mode-gate: the gate failed, asking";
+const LISTER = { lister: { description: "List files", allow: ["Bash(ls)"] } };
+const MARKED = "mode-gate-profiles: lister\nlist the files";
+
+// An Agent call as $.tool.check takes it; `headless` leaves the approver out.
+const agentCheck = (
+  toolUseId: string | undefined,
+  prompt: string,
+  {
+    tool = "Agent",
+    agentId,
+    headless = false,
+  }: Partial<Record<"tool" | "agentId", string>> & {
+    headless?: boolean;
+  } = {},
+) => ({
+  tool,
+  input: { prompt, description: "d", subagent_type: "general-purpose" },
+  ...(toolUseId === undefined ? {} : { tool_use_id: toolUseId }),
+  ...(agentId === undefined ? {} : { agentId }),
+  ...(headless ? {} : { approver: "person" as const }),
+});
 
 // Probe rows: what the kit does with the inputs and the refusals the later rows rely on.
 
@@ -245,5 +267,116 @@ test("tool.check fails closed with an ask when someone can answer", async ($, on
   expect(await $.tool.check({ ...LS_INPUT, approver: "person" })).toMatchObject({
     decision: "ask",
     reason: "mode-gate: the gate failed, asking",
+  });
+});
+
+// Assignment rows: the marker in an Agent prompt and the pending record it leaves.
+
+test("probe 4: an allowed Agent call's tool_use_id reaches the mod's tool.check", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  const result = await $.tool.check(agentCheck("t1", "list the files"));
+  expect(result).toMatchObject({ decision: "allow" });
+  expect(h.gate()?.pending).toEqual({ t1: { requested: [], caller: "main" } });
+});
+
+test("a marked Agent call for an active profile records the request", async ($, on) => {
+  const h = harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  expect(await $.tool.check(agentCheck("t1", MARKED))).toMatchObject({ decision: "allow" });
+  expect(h.gate()?.pending).toEqual({ t1: { requested: ["lister"], caller: "main" } });
+});
+
+test("an Agent call without a usable tool_use_id records nothing", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("", "x"))).toMatchObject({ decision: "allow" });
+  expect(await $.tool.check(agentCheck(undefined, "x"))).toMatchObject({ decision: "allow" });
+  expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("a denied Agent call records nothing", async ($, on) => {
+  const deny = { decision: "deny", reason: "core says no" } as const;
+  const h = harness(on, { ...configured({}), check: () => deny });
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", "x"))).toEqual(deny);
+  expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("an Agent call a baseline rule denies records nothing", async ($, on) => {
+  const h = harness(on, configured({ deny: ["Agent"] }));
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", "x"))).toMatchObject({ decision: "deny" });
+  expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("the main session cannot assign a profile that is not active", async ($, on) => {
+  const h = harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", MARKED))).toMatchObject({
+    decision: "deny",
+    reason:
+      "mode-gate: not active in this session: lister (the user can switch them on with /gate-on)",
+  });
+  expect(h.gate()?.pending).toBeUndefined();
+  expect(h.toasts).toEqual([]);
+});
+
+test("a headless main session's refused assignment does not suggest /gate-on", async ($, on) => {
+  harness(on, configured({}, LISTER));
+  await $.session.start(begin(false));
+  expect(await $.tool.check(agentCheck("t1", MARKED, { headless: true }))).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: not active in this session: lister",
+  });
+});
+
+test("a subagent cannot assign a profile it does not hold", async ($, on) => {
+  harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  expect(await $.tool.check(agentCheck("t1", MARKED, { agentId: "a1" }))).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: not assigned to you: lister; stop and report to your parent",
+  });
+});
+
+test("a Task call is checked like an Agent call", async ($, on) => {
+  harness(on, configured({}, LISTER));
+  await $.session.start(begin());
+  const marked = "mode-gate-profiles: nope\nx";
+  expect(await $.tool.check(agentCheck("t1", marked, { tool: "Task" }))).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: unknown profiles: nope",
+  });
+});
+
+test("without a config file a marked Agent call passes and records nothing", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", MARKED))).toEqual({ decision: "allow" });
+  expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("with a failed config every marked name is unknown", async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: "{" } });
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", MARKED))).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: unknown profiles: lister",
+  });
+});
+
+test("a refused pending-record write fails closed", async ($, on) => {
+  harness(on, { ...configured({}), stateDeny: (v) => v.pending !== undefined });
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("t1", "x"))).toMatchObject({
+    decision: "ask",
+    reason: FAILED_ASK,
+  });
+  expect(await $.tool.check(agentCheck("t2", "x", { headless: true }))).toMatchObject({
+    decision: "deny",
+    reason: FAILED_DENY,
   });
 });

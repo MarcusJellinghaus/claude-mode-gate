@@ -37,6 +37,8 @@ export interface HarnessOptions {
   competing?: GateState;
   // Merged into the first write of `gate` only, so a reset cannot bring it back.
   seed?: Partial<GateState>;
+  // Answers a `gate` write this predicate matches with { deny }, so the mod's $.state.set rejects.
+  stateDeny?: (value: GateState) => boolean;
   // The answer to $.session.version(); "unanswered" leaves it to the kit, so the call rejects.
   version?: { version: string; base?: string } | "unanswered";
   // Answers $.session.version() with this value instead of `version`, as another plugin could.
@@ -181,6 +183,10 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   on("session.end", (_$, e) => ({ sessionId: e.sessionId }));
   on("state.set", { plugin: "mode-gate", key: "gate" }, async (_$, e, next) => {
     h.log.push("state.set gate");
+    if (options.stateDeny?.(e.value) === true) {
+      h.log.push("state.set gate denied");
+      return { deny: "test: write refused" };
+    }
     if (!missed && competing !== undefined) {
       missed = true;
       h.writes.push(competing);

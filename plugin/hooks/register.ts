@@ -2,8 +2,9 @@
 // Every gating hook must have a .catch handler that fails closed.
 import type { CommandSpec, EngineInterface, Register } from "claude-code";
 import { update } from "claude-code";
-import { effectiveSet } from "./assignment";
+import { checkAssignment, effectiveSet, parseAssignmentMarker } from "./assignment";
 import {
+  assignmentDenyText,
   availableProfiles,
   checkReport,
   dropAllows,
@@ -11,7 +12,11 @@ import {
   failureText,
   gateOff,
   gateOn,
+  heldBy,
+  isAgentCall,
   notSetUp,
+  promptOf,
+  recordPending,
   reset,
   start,
   statusText,
@@ -236,6 +241,33 @@ function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
   };
 }
 
+// An invalid marker is a deny guard result, so explain and the log see it like a path guard.
+function assignmentGuard(
+  g: LoadedGate,
+  agentId: string | undefined,
+  requested: string[],
+  headless: boolean,
+): GuardResult[] {
+  const { profiles } = effectiveInput(g, agentId);
+  const text = assignmentDenyText(
+    checkAssignment(requested, heldBy(g, agentId), profiles),
+    agentId !== undefined,
+    headless,
+  );
+  return text === undefined ? [] : [{ kind: "deny", message: text }];
+}
+
+// Only a call with a non-empty tool_use_id can be bound later; a failed write rejects into the
+// fail-closed .catch.
+async function recordSpawn($: EngineInterface, call: Call, requested: string[]): Promise<void> {
+  const id = call.toolCallId;
+  if (id === undefined || id === "") return;
+  await transact($, (g) => ({
+    gate: recordPending(g, id, requested, call.agentId ?? "main"),
+    message: "",
+  }));
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -271,18 +303,25 @@ export const register: Register = (on) => {
     const setUp = !notSetUp(g.config);
     // Before gateDecision, so the headless profile probe sees the guards.
     const hit = await pathGuard($, call, setUp, g.config);
-    const guards = hit === undefined ? [] : [hit.result];
+    const headless = e.approver === undefined;
+    const requested =
+      setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+    const guards = [
+      ...(hit === undefined ? [] : [hit.result]),
+      ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
+    ];
     const d = gateDecision({
       call,
       claude,
       ceiling: e.ceiling,
       setUp,
       versionOk: g.versionOk,
-      headless: e.approver === undefined,
+      headless,
       deps: depsFor(g, guards),
     });
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
+    if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 

@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Assignment guard and pending-record write in `tool.check` ([step_5.md](./steps/step_5.md))
 
-- [ ] Implementation: rows for `isAgentCall`, `promptOf`, `recordPending`, `assignmentDenyText` and the kit rows (probe first); the four helpers in `commands.ts`; harness `stateDeny` option; guard and record write in `register.ts`; README and CHANGELOG lines
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rows for `isAgentCall`, `promptOf`, `recordPending`, `assignmentDenyText` and the kit rows (probe first); the four helpers in `commands.ts`; harness `stateDeny` option; guard and record write in `register.ts`; README and CHANGELOG lines
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Binding through `agent.spawn` ([step_6.md](./steps/step_6.md))
 

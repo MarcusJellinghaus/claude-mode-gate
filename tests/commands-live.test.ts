@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { effectiveSet } from "../plugin/hooks/assignment";
 import {
+  assignmentDenyText,
   availableProfiles,
   dropAllows,
   effectiveInput,
   heldBy,
+  isAgentCall,
+  promptOf,
+  recordPending,
   withConfig,
 } from "../plugin/hooks/commands";
 import type { GateState } from "../plugin/hooks/commands";
@@ -197,5 +201,117 @@ describe("availableProfiles for a subagent", () => {
   it("gives nothing for a failed load", () => {
     const g = tree({ a1: { parent: "main", profiles: [] } }, ["review"], failed);
     expect(availableProfiles(g, "a1")).toStrictEqual([]);
+  });
+});
+
+describe("isAgentCall", () => {
+  it.each(["Agent", "Task"])("counts %s", (name) => {
+    expect(isAgentCall(name)).toBe(true);
+  });
+
+  it.each(["TaskCreate", "TaskGet", "agent", undefined, 42])("does not count %s", (name) => {
+    expect(isAgentCall(name)).toBe(false);
+  });
+});
+
+describe("promptOf", () => {
+  it("gives the value of an own prompt entry", () => {
+    expect(promptOf({ prompt: "do it", description: "d" })).toBe("do it");
+  });
+
+  it.each([null, "prompt", 42, undefined])("gives undefined for %s", (input) => {
+    expect(promptOf(input)).toBeUndefined();
+  });
+
+  it("gives undefined for an object without an own prompt", () => {
+    expect(promptOf({ description: "d" })).toBeUndefined();
+    expect(promptOf(Object.create({ prompt: "inherited" }))).toBeUndefined();
+  });
+});
+
+describe("recordPending", () => {
+  const record = { requested: ["review"], caller: "main" };
+
+  it("adds a record under the tool_use_id", () => {
+    const g: GateState = { active: ["review"], started: true };
+    expect(recordPending(g, "t1", ["review"], "main")).toStrictEqual({
+      ...g,
+      pending: { t1: record },
+    });
+  });
+
+  it("keeps the other records", () => {
+    const g: GateState = { active: [], started: true, pending: { t0: record } };
+    expect(recordPending(g, "t1", [], "a1").pending).toStrictEqual({
+      t0: record,
+      t1: { requested: [], caller: "a1" },
+    });
+  });
+
+  it("keeps an existing record and returns the identical gate", () => {
+    const g: GateState = { active: [], started: true, pending: { t1: record } };
+    expect(recordPending(g, "t1", [], "a1")).toBe(g);
+  });
+
+  it("starts a fresh gate for an undefined one", () => {
+    expect(recordPending(undefined, "t1", ["review"], "main")).toStrictEqual({
+      active: [],
+      started: false,
+      pending: { t1: record },
+    });
+  });
+
+  it("stores __proto__ as an own key", () => {
+    const pending = recordPending(undefined, "__proto__", ["review"], "main").pending ?? {};
+    expect(Object.hasOwn(pending, "__proto__")).toBe(true);
+    expect(Object.entries(pending)).toStrictEqual([["__proto__", record]]);
+  });
+});
+
+describe("assignmentDenyText", () => {
+  const none = { notHeld: [], nonDelegable: [], unknown: [] };
+  const NON_DELEGABLE =
+    "not delegable: solo, lone; only the main session can do this; hand the step back (the user may need /gate-on solo lone there)";
+
+  it("gives undefined when every requested name is fine", () => {
+    expect(assignmentDenyText(none, false, false)).toBeUndefined();
+    expect(assignmentDenyText(none, true, true)).toBeUndefined();
+  });
+
+  it("names unknown profiles", () => {
+    expect(assignmentDenyText({ ...none, unknown: ["x", "y"] }, false, false)).toBe(
+      "unknown profiles: x, y",
+    );
+  });
+
+  it("names non-delegable profiles and points to the main session", () => {
+    expect(assignmentDenyText({ ...none, nonDelegable: ["solo", "lone"] }, true, false)).toBe(
+      NON_DELEGABLE,
+    );
+  });
+
+  it("tells an interactive main session the user can switch them on", () => {
+    expect(assignmentDenyText({ ...none, notHeld: ["review", "git-write"] }, false, false)).toBe(
+      "not active in this session: review, git-write (the user can switch them on with /gate-on)",
+    );
+  });
+
+  it("does not suggest /gate-on to a headless main session", () => {
+    expect(assignmentDenyText({ ...none, notHeld: ["review"] }, false, true)).toBe(
+      "not active in this session: review",
+    );
+  });
+
+  it("tells a subagent to report to its parent", () => {
+    expect(assignmentDenyText({ ...none, notHeld: ["review"] }, true, true)).toBe(
+      "not assigned to you: review; stop and report to your parent",
+    );
+  });
+
+  it("joins all three lists in the order unknown, non-delegable, not held", () => {
+    const found = { notHeld: ["review"], nonDelegable: ["solo", "lone"], unknown: ["x"] };
+    expect(assignmentDenyText(found, true, false)).toBe(
+      `unknown profiles: x. ${NON_DELEGABLE}. not assigned to you: review; stop and report to your parent`,
+    );
   });
 });
