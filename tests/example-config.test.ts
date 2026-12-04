@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
 import { checkReport } from "../plugin/hooks/commands";
@@ -125,7 +125,6 @@ describe("example git-write through decide", () => {
   });
 });
 
-// No assignment.ts yet: the subagent's effective set is built by hand.
 describe("example git-write in a subagent", () => {
   const agentPush = { ...bash("git push"), agentId: "a1" };
 
@@ -141,5 +140,44 @@ describe("example git-write in a subagent", () => {
     expect(decide(input(agentPush, [baseline, gitWrite], ALLOW))).toStrictEqual(
       ruleDecision("allow", "Bash(git push)", "git-write"),
     );
+  });
+});
+
+const GUARD_LINE = /agent-bash-guard\.mjs"\s+([^'\n]+)'/;
+
+/** The agents with a guard line and the union of the npm scripts those lines name. */
+function guardScripts(): { agents: string[]; scripts: string[] } {
+  const agents: string[] = [];
+  const scripts = new Set<string>();
+  for (const file of readdirSync(".claude/agents").filter((f) => f.endsWith(".md"))) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- names listed from .claude/agents
+    const match = GUARD_LINE.exec(readFileSync(`.claude/agents/${file}`, "utf8"));
+    if (match?.[1] === undefined) continue;
+    agents.push(file);
+    for (const script of match[1].trim().split(/\s+/)) scripts.add(script);
+  }
+  return { agents, scripts: [...scripts].sort() };
+}
+
+const guarded = guardScripts();
+const agentBash = (command: string) => ({ ...bash(command), agentId: "a1" });
+
+describe("the agents' guard-line scripts are in the example baseline", () => {
+  it("scrapes the four Bash-using agents and at least 17 scripts", () => {
+    expect(guarded.agents.length).toBeGreaterThanOrEqual(4);
+    expect(guarded.scripts.length).toBeGreaterThanOrEqual(17);
+  });
+
+  it.each(guarded.scripts)("a subagent's npm run %s is a baseline allow", (script) => {
+    const command = `npm run ${script}`;
+    expect(decide(input(agentBash(command), [baseline], ALLOW))).toStrictEqual(
+      ruleDecision("allow", `Bash(${command})`, "baseline"),
+    );
+  });
+
+  it("a subagent's npm run test -- tests/<name>.test.ts is a baseline allow", () => {
+    expect(
+      decide(input(agentBash("npm run test -- tests/x.test.ts"), [baseline], ALLOW)),
+    ).toStrictEqual(ruleDecision("allow", "Bash(npm run test -- *)", "baseline"));
   });
 });
