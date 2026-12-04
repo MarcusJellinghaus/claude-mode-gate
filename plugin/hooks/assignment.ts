@@ -1,4 +1,4 @@
-import type { Profile } from "./policy";
+import type { Profile, RuleSet } from "./policy";
 
 const MARKER = "mode-gate-profiles:";
 
@@ -39,4 +39,65 @@ export function checkAssignment(
     else if (!held.includes(name)) notHeld.push(name);
   }
   return { notHeld, nonDelegable, unknown };
+}
+
+/**
+ * The rule sets a call is judged by: a subagent's assigned profiles in full, the main session's
+ * restrictions always, so delegation can widen a subagent only by an explicit grant.
+ */
+export function effectiveSet(input: {
+  baseline: RuleSet;
+  profiles: Readonly<Record<string, Profile>>;
+  active: readonly string[];
+  assigned?: readonly string[];
+}): RuleSet[] {
+  const byName = new Map(Object.entries(input.profiles));
+  const defined = input.active.flatMap((name) => byName.get(name) ?? []);
+  const { baseline, assigned } = input;
+  if (assigned === undefined) return [baseline, ...defined];
+  // An assigned name no longer active never applies: only active profiles are walked.
+  const granted = defined.filter((p) => assigned.includes(p.name));
+  const inherited = defined
+    .filter((p) => !assigned.includes(p.name))
+    .map(({ name, ask, deny }) => ({ name, allow: [], ask, deny }));
+  return [baseline, ...granted, ...inherited];
+}
+
+/**
+ * Takes switched-off profiles away from every subagent and pending spawn, so /gate-off reaches
+ * delegated copies. Returns the same gate when nothing changes, so a transaction writes nothing.
+ */
+export function revoke<
+  T extends {
+    assignments?: Record<string, { parent: string; profiles: string[] }>;
+    pending?: Record<string, { requested: string[]; caller: string }>;
+  },
+>(gate: T, names: readonly string[]): T {
+  // State read from disk is not trusted to hold arrays; such an entry is kept as it is.
+  const hit = (list: string[]): boolean =>
+    Array.isArray(list) && list.some((name) => names.includes(name));
+  const strip = (list: string[]): string[] => list.filter((name) => !names.includes(name));
+  const assignments = Object.entries(gate.assignments ?? {});
+  const pending = Object.entries(gate.pending ?? {});
+  if (!assignments.some(([, e]) => hit(e.profiles)) && !pending.some(([, e]) => hit(e.requested))) {
+    return gate;
+  }
+  return {
+    ...gate,
+    ...(gate.assignments && {
+      assignments: Object.fromEntries(
+        assignments.map(([id, e]) => [
+          id,
+          hit(e.profiles) ? { ...e, profiles: strip(e.profiles) } : e,
+        ]),
+      ),
+    }),
+    ...(gate.pending && {
+      pending: Object.fromEntries(
+        pending
+          .filter(([, e]) => !hit(e.requested) || strip(e.requested).length > 0)
+          .map(([id, e]) => [id, hit(e.requested) ? { ...e, requested: strip(e.requested) } : e]),
+      ),
+    }),
+  };
 }

@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `assignment.ts` — `effectiveSet` and `revoke` ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: `effectiveSet` and `revoke` rows in `tests/assignment.test.ts`, both functions in `plugin/hooks/assignment.ts`
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `effectiveSet` and `revoke` rows in `tests/assignment.test.ts`, both functions in `plugin/hooks/assignment.ts`
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Record types, `heldBy`, `effectiveInput` and the `effectiveSet` switch ([step_3.md](./steps/step_3.md))
 
