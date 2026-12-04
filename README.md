@@ -25,6 +25,18 @@ A line above the prompt shows the rule sets in force, so a forgotten profile sta
 
 While the Claude Code version check has not passed, the line ends with ` (version check failed)`. The band gives way to a survey.
 
+## Decision log
+
+The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict the mod decides in the permission check is logged, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged while the mod is not set up. Add the log folder to your `.gitignore`.
+
+- Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
+- Entries can be lost when two sessions share the folder, or briefly during a hot reload.
+- A malformed line is kept until it ages out.
+- A rejected read, including a file over 4 MiB, fails the write and keeps the file as it is.
+- A UNC `logDir` (`\\server\share\...`) fails.
+- Waiting for queued log writes can push the permission check over Claude Code's hook budget; the call then fails closed.
+- While writes fail, `/gate-status` shows `log: failing`. The next successful write clears it.
+
 ## What the gate does with each call
 
 - Bash asks unless an active rule allows the call. Deny and ask rules win over allow rules, and the mod never overrides a deny from Claude Code.

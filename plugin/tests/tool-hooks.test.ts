@@ -1,6 +1,8 @@
 import type { AgentSpawnInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
-import { USER_CONFIG, begin, clear, harness, run } from "./harness";
+import type { TestBody } from "claude-code/testing";
+import { USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+import type { Harness, HarnessOptions } from "./harness";
 
 interface Lists {
   allow?: string[];
@@ -543,4 +545,247 @@ test("/gate-off says the same with or without a bound agent", async ($, on) => {
   const withBound = await $.command.run(run("gate-off", "lister"));
   expect(withBound.text).toBe(alone.text);
   expect(withBound.text).toBe(SWITCHED_OFF);
+});
+
+// Decision-log rows: every verdict of tool.check's normal path is one line in the log file.
+
+const LOG = "/repo/logs/mode-gate.log.jsonl";
+const TIME_0 = "1970-01-01T00:00:00.000Z";
+const linesOf = (h: Harness, path = LOG) => (h.file(path) ?? "").split("\n").filter(Boolean);
+const entries = (h: Harness, path = LOG) =>
+  linesOf(h, path).map((l) => JSON.parse(l) as Record<string, unknown>);
+const COMMIT = { tool: "Bash", input: { command: "git commit -m x" }, approver: "person" } as const;
+const READ_X = { tool: "Read", input: { file_path: "x" }, approver: "person" } as const;
+const ASKED = { ...LS_INPUT, approver: "person" } as const;
+const entryOf = (more: Record<string, unknown>) => ({
+  time: TIME_0,
+  agent: "main",
+  session: "s1",
+  rule: null,
+  profile: null,
+  ...more,
+});
+const GIT_WRITE = { rule: "Bash(git commit -m *)", profile: "git-write" };
+
+// Answers a config read from `files` and hands a log read to `onLog`.
+function readWith(
+  files: Record<string, string>,
+  onLog: (call: number) => Promise<string>,
+): (path: string) => Promise<string> {
+  const texts = new Map(Object.entries(files));
+  let calls = 0;
+  return (path) =>
+    path === LOG ? onLog(calls++) : Promise.resolve(texts.get(path) ?? `missing ${path}`);
+}
+
+type CheckInput = Parameters<Parameters<TestBody>[0]["tool"]["check"]>[0];
+
+const verdictRows: {
+  name: string;
+  options: HarnessOptions;
+  gateOn?: string;
+  check: CheckInput;
+  entry: Record<string, unknown>;
+}[] = [
+  {
+    name: "an allow by a profile rule",
+    options: configured({}),
+    gateOn: "git-write",
+    check: COMMIT,
+    entry: entryOf({ verdict: "allow", source: "rule", tool: "Bash", ...GIT_WRITE }),
+  },
+  {
+    name: "an unmatched Bash ask",
+    options: configured({}),
+    check: ASKED,
+    entry: entryOf({ verdict: "ask", source: "bash-downgrade", tool: "Bash" }),
+  },
+  {
+    name: "a deny by a baseline rule",
+    options: configured({ deny: ["Read"] }),
+    check: READ_X,
+    entry: entryOf({
+      verdict: "deny",
+      source: "rule",
+      tool: "Read",
+      rule: "Read",
+      profile: "baseline",
+    }),
+  },
+  {
+    name: "a Claude Code allow under an ask ceiling",
+    options: configured({}),
+    check: { ...READ_X, ceiling: "ask" },
+    entry: entryOf({ verdict: "ask", source: "claude-code", tool: "Read" }),
+  },
+  {
+    name: "an allow the version check turns off",
+    options: { ...configured({}), version: { version: "2.1.300", base: "2.1.300" } },
+    gateOn: "git-write",
+    check: COMMIT,
+    entry: entryOf({ verdict: "ask", source: "version", tool: "Bash", ...GIT_WRITE }),
+  },
+];
+for (const { name, options, gateOn, check, entry } of verdictRows)
+  test(`the log holds one entry for ${name}`, async ($, on) => {
+    const h = harness(on, options);
+    await $.session.start(begin());
+    if (gateOn !== undefined) await $.command.run(run("gate-on", gateOn));
+    await $.tool.check(check);
+    expect(entries(h)).toEqual([entry]);
+  });
+
+test("while the mod is not set up no entry is written", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  const edit = { tool: "Edit", input: { file_path: "/repo/.claude/settings.json" } };
+  expect(await $.tool.check({ ...edit, approver: "person" })).toMatchObject({ decision: "deny" });
+  expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
+  expect(h.log.filter((l) => l.startsWith("fs.write"))).toEqual([]);
+});
+
+const logDirRows: [string, Record<string, string>, string][] = [
+  ["a relative logDir", { [USER_CONFIG]: '{"logDir":"out"}' }, "/repo/out/mode-gate.log.jsonl"],
+  ["an absolute logDir", { [USER_CONFIG]: '{"logDir":"/var/l"}' }, "/var/l/mode-gate.log.jsonl"],
+  ["an invalid user file", { [USER_CONFIG]: "{" }, LOG],
+  [
+    "a valid user file beside an invalid project file",
+    { [USER_CONFIG]: '{"logDir":"out"}', "/repo/.mode-gate.json": "{" },
+    "/repo/out/mode-gate.log.jsonl",
+  ],
+];
+for (const [name, files, path] of logDirRows)
+  test(`with ${name} the log is ${path}`, async ($, on) => {
+    const h = harness(on, { files });
+    await $.session.start(begin());
+    await $.tool.check(ASKED);
+    expect(linesOf(h, path)).toHaveLength(1);
+  });
+
+test("a full log keeps the newest 1000 lines, a malformed line included", async ($, on) => {
+  const valid = Array.from({ length: 998 }, (_, i) => `{"n":${String(i)}}`);
+  const seeded = ["old-1", "{oops", ...valid];
+  const h = harness(on, {
+    files: { ...configured({}).files, [LOG]: seeded.join("\n") + "\n" },
+  });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const lines = linesOf(h);
+  expect(lines).toHaveLength(1000);
+  expect(lines.slice(0, 999)).toEqual(seeded.slice(1));
+  expect(JSON.parse(lines[999] ?? "")).toMatchObject({ verdict: "ask" });
+  expect(h.file(LOG)?.endsWith("\n")).toBe(true);
+});
+
+test("a missing log is created with one line, and a Bash check makes no fs.stat call", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  const from = h.log.length;
+  await $.tool.check(ASKED);
+  expect(linesOf(h)).toHaveLength(1);
+  expect(h.log.slice(from).filter((l) => l.startsWith("fs.stat"))).toEqual([]);
+});
+
+test("a rejected log read sets logFailing and leaves the file unchanged", async ($, on) => {
+  const files = { ...configured({}).files, [LOG]: "seed\n" };
+  const read = readWith(files, () => Promise.reject(new Error("locked")));
+  const h = harness(on, { files, read });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toMatchObject({ decision: "ask" });
+  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.file(LOG)).toBe("seed\n");
+});
+
+test("a rejected clock sets logFailing and writes no entry", async ($, on) => {
+  const h = harness(on, { ...configured({}), clock: false });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.file(LOG)).toBeUndefined();
+});
+
+test("two overlapping writes both land", async ($, on) => {
+  const held = hold();
+  const files = { ...configured({}).files, [LOG]: "seed\n" };
+  const read = readWith(files, (call) =>
+    call === 0 ? held.wait().then(() => "seed\n") : Promise.resolve("seed\n"),
+  );
+  const h = harness(on, { files, read });
+  await $.session.start(begin());
+  const first = $.tool.check(ASKED);
+  const second = $.tool.check(ASKED);
+  await held.reached;
+  held.release();
+  await Promise.all([first, second]);
+  expect(linesOf(h)).toHaveLength(3);
+});
+
+test("a failed first write does not stop the second", async ($, on) => {
+  const h = harness(on, { ...configured({}), write: (_p, _t, call) => call === 0 });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  expect(h.gate()?.logFailing).toBe(true);
+  await $.tool.check(ASKED);
+  expect(linesOf(h)).toHaveLength(1);
+  expect(h.gate()?.logFailing).toBe(false);
+});
+
+test("a failed write leaves the verdict, shows log: failing and survives /clear", async ($, on) => {
+  let refuse = true;
+  const options = configured({ allow: ["Bash(ls)"], deny: ["Read"] });
+  const h = harness(on, { ...options, write: () => refuse });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toMatchObject({
+    decision: "allow",
+    reason: "mode-gate: allow by rule Bash(ls) (baseline)",
+  });
+  expect(await $.tool.check(READ_X)).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: deny by rule Read (baseline)",
+  });
+  expect(h.gate()?.logFailing).toBe(true);
+  expect((await $.command.run(run("gate-status"))).text).toContain("log: failing");
+  await $.session.end(clear);
+  expect(h.gate()?.logFailing).toBe(true);
+  refuse = false;
+  await $.tool.check(ASKED);
+  expect(h.gate()?.logFailing).toBe(false);
+  expect(linesOf(h)).toHaveLength(1);
+});
+
+test("a successful write while logFailing is unset writes no state", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  const before = h.writes.length;
+  await $.tool.check(ASKED);
+  expect(linesOf(h)).toHaveLength(1);
+  expect(h.writes).toHaveLength(before);
+});
+
+// Harness rows: the mod's own log writes drive the fs.write, clock and session.id answers.
+
+test("a second check reads the first's log back, past a read override", async ($, on) => {
+  const files = configured({}).files;
+  const read = readWith(files, () => Promise.reject(new Error("not seeded")));
+  const h = harness(on, { files, read });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  await $.tool.check(ASKED);
+  expect(linesOf(h)).toHaveLength(2);
+  expect(h.gate()?.logFailing).toBeUndefined();
+});
+
+test("the entry's time comes from the clock", async ($, on) => {
+  const h = harness(on, { ...configured({}), clock: 1000 });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  expect(entries(h)[0]).toMatchObject({ time: "1970-01-01T00:00:01.000Z" });
+});
+
+test("without a session id the entry is written without one", async ($, on) => {
+  const h = harness(on, { ...configured({}), sessionId: null });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  expect(entries(h)).toHaveLength(1);
+  expect(entries(h)[0]).not.toHaveProperty("session");
 });

@@ -23,19 +23,27 @@ import {
   statusText,
   switchedOff,
   withConfig,
+  withLogFailing,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
 import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
-import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
+import {
+  answerOf,
+  callFromToolCall,
+  callFromToolCheck,
+  catchAction,
+  effectiveCeiling,
+  gateDecision,
+} from "./gate";
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { bandText } from "./log-format";
+import { appendLogLine, bandText, logLine } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { Call, GuardResult } from "./policy";
+import type { Call, Decision, GuardResult, Verdict } from "./policy";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -271,6 +279,53 @@ async function recordSpawn($: EngineInterface, call: Call, requested: string[]):
   }));
 }
 
+const MAX_LOG_LINES = 1000;
+// The one module variable: it serialises log writes in-process and holds nothing that must
+// survive a hot reload.
+let logChain: Promise<void> = Promise.resolve();
+
+// A missing log reads as empty.
+async function readLog($: EngineInterface, path: string): Promise<string> {
+  return (await $.fs.exists(path)) ? $.fs.read(path) : "";
+}
+
+// One chained write: read, append, rewrite, then set or clear logFailing. A rejected clock or
+// read counts as a failed write, and a rejected read leaves the file as it was.
+async function writeEntry(
+  $: EngineInterface,
+  path: string,
+  call: Call,
+  decision: Decision,
+  ceiling: Verdict | undefined,
+): Promise<void> {
+  let ok = true;
+  try {
+    const session = await $.session.id().catch(() => undefined);
+    const line = logLine({ decision, ceiling, call, session, now: await $.clock.now() });
+    await $.fs.write(path, appendLogLine(await readLog($, path), line, MAX_LOG_LINES));
+  } catch {
+    ok = false;
+  }
+  await transact($, (g) => ({ gate: withLogFailing(g, !ok), message: "" }));
+}
+
+// Queues one entry behind the earlier writes; never rejects, so a log error cannot reach a
+// hook's .catch.
+function logDecision(
+  $: EngineInterface,
+  g: LoadedGate,
+  call: Call,
+  decision: Decision,
+  ceiling?: Verdict,
+): Promise<void> {
+  if (notSetUp(g.config)) return Promise.resolve();
+  const path = joinPath(g.config.logDir, LOG_FILE_NAME);
+  logChain = logChain
+    .then(() => writeEntry($, path, call, decision, ceiling))
+    .catch(() => undefined);
+  return logChain;
+}
+
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
 function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   const c = g?.config;
@@ -332,6 +387,7 @@ export const register: Register = (on) => {
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
+    await logDecision($, g, call, d, effectiveCeiling(e.ceiling, claude.ceiling));
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
