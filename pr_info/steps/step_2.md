@@ -112,11 +112,11 @@ Table rows (one per source, call kind and headless state):
 - `agent: true` + `subagent-bash` deny → APPROX_AGENT.
 - All notes together (agent, version source off, non-deny, config invalid) → exact fixed order.
 
-Fixture tests (rebuild `depsFor`: `effectiveSet(effectiveInput(gate, call.agentId))`, `redirectHint(cmd, {})`, `availableProfiles(gate, call.agentId)`; gate from `okResult({ baseline: <empty RuleSet>, profiles: {} })` in `tests/commands-fixtures.ts` — its default baseline allows `Bash(git status)`, so pass an empty one):
+Fixture tests (rebuild `depsFor`: `effectiveSet(effectiveInput(gate, call.agentId))`, `redirectHint(cmd, {})`, `availableProfiles(gate, call.agentId)`; gate is `withConfig(undefined, okResult({ baseline: <empty RuleSet>, profiles: {} }))`, because `okResult` in `tests/commands-fixtures.ts` returns a `LoadResult`, not a `LoadedGate`. Its default baseline allows `Bash(git status)`, so pass an empty one. The agent fixture strips this same gate):
 
 - `readme-gate-explain-bash.txt`: `Bash npm install`, `ask`, `bash-downgrade`, `versionOk: true`.
 - `readme-gate-explain-json.txt`: `mcp__mcp-workspace__edit_file {"file_path": ".claude/settings.json"}`, guard from `hitOf(call)` in `tests/guards-fixtures.ts` (`guardTargets` + `checkPaths`, hand-built `CTX`, `resolved: []`), `deny`, `guard`, one-entry chain, no notes.
-- `readme-gate-explain-agent.txt`: parse `--agent a1 Bash git status`, gate stripped (`assignments: {}`, `pending: {}`), `versionOk: true`, `agent: true` → `subagent-bash`; message `mode-gate: Bash runs only the commands an allow rule holds. use a read-only git tool if one is available. stop and report this step to your parent`; then APPROX_AGENT.
+- `readme-gate-explain-agent.txt`: parse `--agent a1 Bash git status`, the same `withConfig` gate stripped (`{ ...gate, assignments: {}, pending: {} }`), `versionOk: true`, `agent: true` → `subagent-bash`; message `mode-gate: Bash runs only the commands an allow rule holds. use a read-only git tool if one is available. stop and report this step to your parent`; then APPROX_AGENT.
 
 Each fixture test reads the file with `readFileSync` and compares the whole text.
 
