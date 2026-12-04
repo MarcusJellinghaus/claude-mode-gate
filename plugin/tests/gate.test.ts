@@ -4,6 +4,95 @@ import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
 import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
+const BAND = {
+  hasSurvey: false,
+  isCollapsed: false,
+  isWorking: false,
+  maxRows: 5,
+  bodyColumns: 80,
+  scroll: { offset: 0, bodyRows: 5 },
+  view: {},
+};
+
+const mountBand = ($: Engine, props = BAND) =>
+  $.ui.mount({ plugin: "mode-gate", surface: "terminal", component: "AbovePrompt", props });
+
+const bandOf = async (ui: Awaited<ReturnType<typeof mountBand>>): Promise<string | undefined> =>
+  (await ui.find({ type: "Text" }))?.text;
+
+// The probe: a mounted AbovePrompt redraws on a state write, with no invalidate call.
+test("the band redraws after /gate-on and /gate-off", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+  await $.command.run(run("gate-on", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline + git-write");
+  await $.command.run(run("gate-off", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+});
+
+test("the band lists two profiles in switch-on order", async ($, on) => {
+  const profile = { description: "d", allow: ["Read"] };
+  const files = { [USER_CONFIG]: JSON.stringify({ profiles: { a: profile, b: profile } }) };
+  harness(on, { files });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  await $.command.run(run("gate-on", "b"));
+  await $.command.run(run("gate-on", "a"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline + b, a");
+});
+
+test("the band says not set up without a user file", async ($, on) => {
+  harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: not set up — run /gate-setup");
+});
+
+test("the band says config invalid for a broken user file", async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: "{" } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: baseline (config invalid)");
+});
+
+test("the band shows the version suffix below the floor", async ($, on) => {
+  harness(on, { version: { version: "2.1.300", base: "2.1.300" } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toMatch(/ \(version check failed\)$/);
+});
+
+test("the band is neutral after session.end and reads a failed lazy load", async ($, on) => {
+  let content = "{}";
+  harness(on, { read: () => Promise.resolve(content) });
+  await $.session.start(begin());
+  await $.session.end(clear);
+  const ui = await mountBand($);
+  const neutral = await bandOf(ui);
+  expect(neutral).toMatch(/^mode-gate: /);
+  expect(neutral).not.toContain("baseline");
+  expect(neutral).not.toContain("(config invalid)");
+  expect(neutral).not.toContain("not set up");
+  content = "{";
+  await $.command.run(run("gate-status"));
+  expect(await bandOf(ui)).toContain("(config invalid)");
+});
+
+test("the band yields to a survey", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($, { ...BAND, hasSurvey: true });
+  expect(await ui.find({ type: "Text", text: /mode-gate:/ })).toBeUndefined();
+});
+
+// The kit cannot mount the slot of a plugin that is not loaded: a mount's `plugin` names only
+// whose elements its acts address. The engine's `part` stamp shows the row is the mod's own.
+test("the band draws in the mod's own slot", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await ui.drawn()).toMatchObject({ type: "Text", part: { plugin: "mode-gate" } });
+});
+
 // Holds the first fs.read, which is /gate-status's: it starts first and reads the user config.
 function heldFirstRead(): {
   held: ReturnType<typeof hold>;

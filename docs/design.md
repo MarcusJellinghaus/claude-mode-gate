@@ -212,6 +212,15 @@ The path guard runs in `tool.check` only. Covered tools: the mcp-workspace write
 - One JSON object per line with the fields `time` (ISO 8601), `verdict`, `source`, `rule` (the raw matched rule for the mod-sourced sources `rule`, `guard` and `bash-downgrade`, otherwise null; never Claude Code's rule string, because "always allow" clicks can put secrets in it), `profile` (or `baseline`, or null), `agent` (`main` unless the call carries an agent id, then the agent id), `tool`, `toolCallId` (if the event carries one) and `session` (from `$.session.id()` when available). It records no arguments.
 - A call seen by both gating hooks is logged once, by tool-call id, with the last 200 ids kept in session state. Without an id it may be logged twice.
 - `/gate-why [n]` (n a positive integer, default 10) reads the log and shows this session's entries when entries carry a session id, otherwise the last n of all sessions.
+- The band above the prompt shows the rule sets in force; the band prefix is `mode-gate:`. It reads the stored `gate` with `$.state.get`, which subscribes the drawing, so every write to `gate` redraws it without an invalidate call. It never loads the config, because a render cannot write state. Any state other than `versionOk: true` adds ` (version check failed)`.
+
+| State                | Band text                                                   |
+| -------------------- | ----------------------------------------------------------- |
+| No config stored yet | `mode-gate: config not loaded yet`                          |
+| Not set up           | `mode-gate: not set up — run /gate-setup`                   |
+| Config invalid       | `mode-gate: baseline (config invalid)`                      |
+| No profile active    | `mode-gate: baseline`                                       |
+| Profiles active      | `mode-gate: baseline + git-write, issues` (switch-on order) |
 
 ## Failure
 
@@ -256,7 +265,7 @@ The `session.start` version check runs in its own try/catch, because a build wit
 | `agent.spawn`   | No matcher. Awaits `next(e)`, binds the pending record for `e.tool_use_id` to the returned `agentId` (checks: non-empty ids, no `resume`, `parentAgentId` matches the record's caller), deletes the record, and returns `next(e)`'s result. Its `.catch` passes through with `next(e)`.                                                                  |
 | `tool.call`     | Registered with the matcher `{ tool: "Bash" }` only. Runs the shared path with a stand-in verdict of `allow` and no ceiling, and returns `{ deny }` when the path denies (for example subagent Bash); otherwise it returns `next(e)`. It never allows on its own. A `tool.call` deny means no `tool.check`.                                              |
 | `tool.check`    | No matcher. Returns Claude Code's deny first, then runs the path guard on a covered call and the shared path: a `claude-code` result returns Claude Code's own object, any other the mod answer from `answerOf`. A deny the path guard caused shows a toast. An Agent call also gets the assignment guard, and a non-deny one writes its pending record. |
-| `ui.render`     | Draws the active profiles in the band and keeps other mods' content.                                                                                                                                                                                                                                                                                     |
+| `ui.render`     | Draws the band in the mod's own `AbovePrompt` slot; passes with `next(e)` during a survey.                                                                                                                                                                                                                                                               |
 
 ### Repo layout
 

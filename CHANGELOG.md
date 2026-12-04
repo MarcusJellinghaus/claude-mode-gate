@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Band above the prompt shows the baseline and active profiles.
 - `/gate-off` revokes delegated copies: the switched-off profiles leave every subagent assignment and every pending request, and a pending request it empties is dropped. Switching a profile on again does not restore them. The `/gate-off` text is unchanged.
 - An `agent.spawn` hook binds the Agent call's pending record to the started subagent's agent id, matched by `tool_use_id` and the caller, never by order and never over an existing assignment. The subagent gets the requested profiles its parent still holds; its effective rules are the baseline, those profiles, and the main session's deny and ask lists. A resume, a refused spawn or a failed bind binds nothing: the hook's `.catch` passes the spawn through unbound, the one `.catch` that does not fail closed.
 - An Agent (or Task) call whose prompt starts with `mode-gate-profiles: a, b` asks to assign those profiles to the subagent. `tool.check` denies it when a name is unknown, not delegable, or not held by the caller (`not active in this session` for the main session, with `/gate-on` offered only interactively; `not assigned to you` for a subagent). An allowed Agent call with a `tool_use_id` is kept as a pending record for the later bind; a failed write fails closed.

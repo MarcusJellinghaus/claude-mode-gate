@@ -114,6 +114,19 @@ module.exports = {
       from: { path: "^plugin/hooks/assignment\\.ts$" },
       to: { dependencyTypesNot: ["type-only"] },
     },
+    {
+      name: "log-format-imports-only-policy",
+      comment: "log-format.ts is pure: it may import only types from policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/log-format\\.ts$" },
+      to: { pathNot: "^plugin/hooks/policy\\.ts$" },
+    },
+    {
+      name: "log-format-imports-only-types",
+      severity: "error",
+      from: { path: "^plugin/hooks/log-format\\.ts$" },
+      to: { dependencyTypesNot: ["type-only"] },
+    },
   ],
   options: {
     tsConfig: { fileName: "tsconfig.json" },

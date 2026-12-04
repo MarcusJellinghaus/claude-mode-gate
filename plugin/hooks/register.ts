@@ -32,6 +32,7 @@ import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecisio
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
+import { bandText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { Call, GuardResult } from "./policy";
@@ -270,6 +271,13 @@ async function recordSpawn($: EngineInterface, call: Call, requested: string[]):
   }));
 }
 
+// Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
+function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
+  const c = g?.config;
+  const config = c === undefined ? "unset" : notSetUp(c) ? "notSetUp" : c.ok ? "ok" : "failed";
+  return { config, active: g?.active ?? [], versionOk: g?.versionOk };
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -382,6 +390,14 @@ export const register: Register = (on) => {
     });
     return { text };
   }).catch(() => ({ text: failureText("gate-status") }));
+
+  // Not a gating hook, so no .catch. The matcher names no plugin: the default is the mod's own slot.
+  // The state read subscribes the drawing, so a write to `gate` redraws it.
+  on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e);
+    const { value } = await $.state.get(GATE_REF);
+    return $.ui.resolve(e).Text({ children: bandText(bandInput(value)) });
+  });
 
   // Validates a fresh load and writes no state.
   on("command.run", { command: "gate-check" }, async ($) =>

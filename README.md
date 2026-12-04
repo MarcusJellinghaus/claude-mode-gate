@@ -13,6 +13,18 @@ Requires Claude Code 2.1.326 or newer.
 - `/gate-status` shows the baseline, the active profiles and the config state.
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
 
+## Band
+
+A line above the prompt shows the rule sets in force, so a forgotten profile stays visible:
+
+- `mode-gate: baseline + git-write, issues` with profiles active, in switch-on order.
+- `mode-gate: baseline` with no profile active.
+- `mode-gate: baseline (config invalid)` when the config has an error.
+- `mode-gate: not set up — run /gate-setup` without a user config.
+- `mode-gate: config not loaded yet` after `/clear`, until a command or tool call loads the config.
+
+While the Claude Code version check has not passed, the line ends with ` (version check failed)`. The band gives way to a survey.
+
 ## What the gate does with each call
 
 - Bash asks unless an active rule allows the call. Deny and ask rules win over allow rules, and the mod never overrides a deny from Claude Code.
