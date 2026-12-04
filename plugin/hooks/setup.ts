@@ -91,6 +91,9 @@ interface Collected {
 
 type CheckedSource = (typeof CHECKED_SOURCES)[number];
 
+/** Shown when the file was written but the reload into the session failed. */
+export const RELOAD_FAILED = "mode-gate: file written, reload failed: run /clear or /gate-status";
+
 const USAGE = "Usage: /gate-setup [write|add] [name]";
 const PROMPT_ONLY =
   "/gate-setup write and add run only from the prompt; the preview runs from anywhere.";
