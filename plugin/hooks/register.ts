@@ -29,6 +29,7 @@ import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
 import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
+import { explainText, parseExplainArgs } from "./explain";
 import {
   answerOf,
   callFromToolCall,
@@ -70,6 +71,12 @@ const COMMANDS: readonly CommandSpec[] = [
     name: "gate-why",
     description: "Show the last verdicts and the rule that decided them",
     argumentHint: "[n]",
+    immediate: true,
+  },
+  {
+    name: "gate-explain",
+    description: "Dry run one call and show the verdict and the rule chain",
+    argumentHint: "[--agent <id>] <tool> <input>",
     immediate: true,
   },
 ];
@@ -274,6 +281,24 @@ function assignmentGuard(
   return text === undefined ? [] : [{ kind: "deny", message: text }];
 }
 
+// The guards a call meets, for tool.check and /gate-explain; reads $ but writes nothing.
+async function guardList(
+  $: EngineInterface,
+  g: LoadedGate,
+  call: Call,
+  setUp: boolean,
+  headless: boolean,
+): Promise<{ hit: PathHit | undefined; requested: string[] | undefined; guards: GuardResult[] }> {
+  const hit = await pathGuard($, call, setUp, g.config);
+  const requested =
+    setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+  const guards = [
+    ...(hit === undefined ? [] : [hit.result]),
+    ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
+  ];
+  return { hit, requested, guards };
+}
+
 // Only a call with a non-empty tool_use_id can be bound later; a failed write rejects into the
 // fail-closed .catch.
 async function recordSpawn($: EngineInterface, call: Call, requested: string[]): Promise<void> {
@@ -339,6 +364,37 @@ function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
+// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. setUp and
+// headless come from the caller, so the notes read the same values the decision used.
+function explainFlags(
+  g: LoadedGate,
+  setUp: boolean,
+  headless: boolean,
+  agent: boolean,
+): Parameters<typeof explainText>[1] {
+  return { setUp, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
+}
+
+// The dry run of /gate-explain: tool.check's guards and decision with Claude Code's allow
+// assumed. An --agent call is judged unbound: assignments and pending records are stripped.
+async function explainCall($: EngineInterface, call: Call): Promise<string> {
+  const lg = await loadedGate($);
+  const setUp = !notSetUp(lg.config);
+  const headless = lg.headless === true;
+  const g = call.agentId === undefined ? lg : { ...lg, assignments: {}, pending: {} };
+  const { guards } = await guardList($, g, call, setUp, headless);
+  const d = gateDecision({
+    call,
+    claude: { decision: "allow" },
+    setUp,
+    versionOk: lg.versionOk,
+    headless,
+    withChain: true,
+    deps: depsFor(g, guards),
+  });
+  return explainText(d, explainFlags(lg, setUp, headless, call.agentId !== undefined));
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -380,15 +436,9 @@ export const register: Register = (on) => {
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
     const setUp = !notSetUp(g.config);
-    // Before gateDecision, so the headless profile probe sees the guards.
-    const hit = await pathGuard($, call, setUp, g.config);
     const headless = e.approver === undefined;
-    const requested =
-      setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
-    const guards = [
-      ...(hit === undefined ? [] : [hit.result]),
-      ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
-    ];
+    // Before gateDecision, so the headless profile probe sees the guards.
+    const { hit, requested, guards } = await guardList($, g, call, setUp, headless);
     const d = gateDecision({
       call,
       claude,
@@ -485,4 +535,11 @@ export const register: Register = (on) => {
     const session = await $.session.id().catch(() => undefined);
     return { text: whyText(text, e.args, session) };
   }).catch(() => ({ text: failureText("gate-why") }));
+
+  // A dry run: no log line, toast, pending record or binding.
+  on("command.run", { command: "gate-explain" }, async ($, e) => {
+    const parsed = parseExplainArgs(e.args);
+    if ("usage" in parsed) return { text: parsed.usage };
+    return { text: await explainCall($, parsed.call) };
+  }).catch(() => ({ text: failureText("gate-explain") }));
 };

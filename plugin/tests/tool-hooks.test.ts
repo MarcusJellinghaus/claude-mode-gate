@@ -183,6 +183,17 @@ test("tool.call refuses a subagent's Bash call no allow rule holds", async ($, o
   expect(h.log).not.toContain("tool.run Bash");
 });
 
+test("/gate-explain --agent gives tool.call's subagent deny", async ($, on) => {
+  harness(on, configured({}));
+  await $.session.start(begin());
+  const explained = await $.command.run(run("gate-explain", "--agent a1 Bash ls"));
+  expect(explained.text).toContain("source: subagent-bash");
+  expect(explained.text).toContain(`message: ${SUB_DENY}\n`);
+  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual({ deny: SUB_DENY });
+  const empty = await $.command.run(run("gate-explain", "--agent a1 Bash"));
+  expect(empty.text).toContain(`message: ${SUBAGENT_BASH}. ${REPORT}\n`);
+});
+
 test("a subagent's Bash call with an empty command gets the fallback reason", async ($, on) => {
   harness(on, configured({}));
   await $.session.start(begin());

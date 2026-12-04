@@ -190,7 +190,7 @@ test("an sdk /gate-on switches on while headless is unset", async ($, on) => {
   expect(h.gate()?.headless).toBeUndefined();
 });
 
-const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check", "gate-why"];
+const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check", "gate-why", "gate-explain"];
 const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
@@ -266,7 +266,7 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   expect(status.text).toContain("Active profiles: none");
 });
 
-test("session.start registers the five commands as immediate", async ($, on) => {
+test("session.start registers the six commands as immediate", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
   expect(h.commands.map((c) => c.name)).toEqual(NAMES);
@@ -275,7 +275,7 @@ test("session.start registers the five commands as immediate", async ($, on) => 
     expect(c.description).not.toBe("");
   }
   const hinted = h.commands.filter((c) => c.argumentHint !== undefined).map((c) => c.name);
-  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why"]);
+  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain"]);
 });
 
 const LOG = "/repo/logs/mode-gate.log.jsonl";
@@ -346,7 +346,7 @@ for (const [outcome, options] of startLoads) {
     const h = harness(on, options);
     await $.session.start(begin());
     const registered = h.log.flatMap((c, i) => (c.startsWith("command.register") ? [i] : []));
-    expect(registered).toHaveLength(5);
+    expect(registered).toHaveLength(6);
     expect(h.log.indexOf("state.set gate")).toBeGreaterThan(Math.max(...registered));
   });
 }
@@ -580,4 +580,166 @@ test("an unknown starting profile switches nothing on and /gate-status warns", a
   expect(h.gate()?.active).toEqual([]);
   const status = await $.command.run(run("gate-status"));
   expect(status.text).toMatch(/^Warning: .*`nope`/m);
+});
+
+// /gate-explain rows: a dry run through the live decision path, with no side effects.
+
+const explain = (args: string) => run("gate-explain", args);
+const textOf = async ($: Engine, args: string): Promise<string> =>
+  (await $.command.run(explain(args))).text ?? "";
+const ALLOW_NOTE = "unless Claude Code denies, or asks from a setting, hook or plugin";
+const MANAGED_NOTE = "an organisation's managed settings may still ask or deny";
+const APPROX_AGENT = "approximation: explained as an unbound subagent";
+const APPROX_HEADLESS = "approximation: a headless run turned the mod's ask into this deny";
+const NOT_SET_UP_NOTE = "not set up: only the path guard's denies apply";
+const SETTINGS_EDIT = 'Edit {"file_path": "/repo/.claude/settings.json"}';
+const marked = (name: string): string =>
+  `Agent ${JSON.stringify({ prompt: `mode-gate-profiles: ${name}\nlist the files` })}`;
+const withProfiles = (profiles: Record<string, object>) => ({
+  files: { [USER_CONFIG]: JSON.stringify({ profiles }) },
+});
+
+test("/gate-explain without a call shows the usage", async ($, on) => {
+  harness(on);
+  const result = await $.command.run(explain(""));
+  expect(result.text).toMatch(/^Usage: \/gate-explain /);
+  expect(result).not.toHaveProperty("isTextDisplayOnly");
+});
+
+test("/gate-explain shows an allow by a baseline rule with its notes", async ($, on) => {
+  const read = "mcp__mcp-workspace__read_file";
+  harness(on, { files: { [USER_CONFIG]: userFile([read]) } });
+  await $.session.start(begin());
+  const text = await textOf($, `${read} {"file_path": "README.md"}`);
+  expect(text).toContain("verdict: allow");
+  expect(text).toContain("source: rule");
+  expect(text).toContain(ALLOW_NOTE);
+  expect(text).toContain(MANAGED_NOTE);
+});
+
+test("/gate-explain gives tool.check's verdict and reason", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const text = await textOf($, "Bash npm install");
+  const checked = await $.tool.check({
+    tool: "Bash",
+    input: { command: "npm install" },
+    approver: "person",
+  });
+  expect(text).toContain("source: bash-downgrade");
+  expect(text).toContain(`verdict: ${checked.decision}`);
+  expect(text).toContain(`message: ${checked.reason ?? ""}\n`);
+});
+
+test("/gate-explain records, toasts and logs nothing", async ($, on) => {
+  const h = harness(on, withProfiles({ lister: { description: "d", allow: ["Bash(ls)"] } }));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  const before = { pending: h.gate()?.pending, assignments: h.gate()?.assignments };
+  expect(await textOf($, marked("lister"))).toContain("verdict: allow");
+  expect(await textOf($, SETTINGS_EDIT)).toContain("source: guard");
+  expect({ pending: h.gate()?.pending, assignments: h.gate()?.assignments }).toEqual(before);
+  expect(h.toasts).toEqual([]);
+  expect(h.log).not.toContain(`fs.write ${LOG}`);
+});
+
+const ASSIGNABLE = withProfiles({
+  lister: { description: "d", allow: ["Bash(ls)"] },
+  solo: { description: "d", delegable: false, allow: ["Read"] },
+});
+const assignmentRows: [string, string, string | undefined][] = [
+  ["an unknown profile", "nope", undefined],
+  ["a profile not held", "lister", undefined],
+  ["a non-delegable profile", "solo", "solo"],
+];
+for (const [name, profile, gateOn] of assignmentRows)
+  test(`/gate-explain shows the assignment guard's deny for ${name}`, async ($, on) => {
+    harness(on, ASSIGNABLE);
+    await $.session.start(begin());
+    if (gateOn !== undefined) await $.command.run(run("gate-on", gateOn));
+    const text = await textOf($, marked(profile));
+    expect(text).toContain("verdict: deny");
+    expect(text).toContain("source: guard");
+    const message = text.split("\n").find((line) => line.startsWith("message: "));
+    expect(message).toContain(profile);
+  });
+
+test("/gate-explain lets a held delegable profile through the guard", async ($, on) => {
+  harness(on, ASSIGNABLE);
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  expect(await textOf($, marked("lister"))).not.toContain("source: guard");
+});
+
+test("/gate-explain --agent denies every assignment marker", async ($, on) => {
+  harness(on, ASSIGNABLE);
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "lister"));
+  for (const profile of ["lister", "nope"]) {
+    const text = await textOf($, `--agent a1 ${marked(profile)}`);
+    expect(text).toContain("verdict: deny");
+    expect(text).toContain("source: guard");
+    expect(text).toContain(profile);
+  }
+});
+
+test("/gate-explain --agent applies the main session's deny rules", async ($, on) => {
+  harness(on, withProfiles({ locked: { description: "d", deny: ["Edit"] } }));
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "locked"));
+  const text = await textOf($, '--agent a1 Edit {"file_path": "src/x.ts"}');
+  expect(text).toContain("verdict: deny");
+  expect(text).toContain(APPROX_AGENT);
+});
+
+// Without the strip, the bound a1 would hold git-status, and the check below shows it would allow.
+test("/gate-explain --agent ignores a real assignment", async ($, on) => {
+  const seed = { assignments: { a1: { parent: "main", profiles: ["git-status"] } } };
+  const profiles = { "git-status": { description: "d", allow: ["Bash(git status)"] } };
+  harness(on, { ...withProfiles(profiles), seed });
+  await $.session.start(begin());
+  await $.command.run(run("gate-on", "git-status"));
+  const text = await textOf($, "--agent a1 Bash git status");
+  expect(text).toContain("source: subagent-bash");
+  expect(text).toContain("stop and report this step to your parent");
+  expect(text).toContain(APPROX_AGENT);
+  const bound = { tool: "Bash", input: { command: "git status" }, agentId: "a1" };
+  expect(await $.tool.check({ ...bound, approver: "person" })).toMatchObject({ decision: "allow" });
+});
+
+test("/gate-explain reads an unset headless as false", async ($, on) => {
+  harness(on);
+  const unset = await textOf($, "Bash npm install");
+  expect(unset).toContain("verdict: ask");
+  expect(unset).not.toContain("approximation");
+  await $.session.start(begin(false));
+  const headless = await textOf($, "Bash npm install");
+  expect(headless).toContain("verdict: deny");
+  expect(headless).toContain(APPROX_HEADLESS);
+});
+
+test("/gate-explain while not set up shows the guard deny and Claude Code's verdict", async ($, on) => {
+  harness(on, { files: {} });
+  await $.session.start(begin());
+  const guarded = await textOf($, SETTINGS_EDIT);
+  expect(guarded).toContain("verdict: deny");
+  expect(guarded).toContain("source: guard");
+  expect(guarded).toContain(NOT_SET_UP_NOTE);
+  const passed = await textOf($, 'Edit {"file_path": "src/x.ts"}');
+  expect(passed).toContain("verdict: allow");
+  expect(passed).toContain("source: claude-code");
+  expect(passed).toContain(NOT_SET_UP_NOTE);
+});
+
+test("/gate-explain with a failed config says so", async ($, on) => {
+  harness(on, { files: BROKEN });
+  await $.session.start(begin());
+  expect(await textOf($, "Bash ls")).toContain("config invalid: /gate-check shows the errors");
+});
+
+test("/gate-explain fails closed and writes nothing when its load throws", async ($, on) => {
+  const h = harness(on, { root: null });
+  const result = await $.command.run(explain("Bash ls"));
+  expect(result.text).toBe("mode-gate: /gate-explain failed, nothing changed.");
+  expect(h.writes).toEqual([]);
 });
