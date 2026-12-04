@@ -613,3 +613,216 @@ describe("runSetup: narrowing by inexpressible asks", () => {
     expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(allow);
   });
 });
+
+const BOM = String.fromCodePoint(0xfeff);
+const PROFILE = (allow: string[]): WrittenFile["profiles"] => ({
+  "claude-mode-gate": {
+    description: "Rules from claude-mode-gate's Claude Code settings",
+    delegable: true,
+    allow,
+  },
+});
+const OTHER_PROFILE = { description: "Mine", allow: ["Grep"] };
+
+async function addInput(
+  old: unknown,
+  overrides: Parameters<typeof input>[0] = {},
+  fileText = JSON.stringify(old),
+): Promise<Parameters<typeof runSetup>[0]> {
+  const load = await loaded({ [DEFAULT_CONFIG]: fileText });
+  expect(load.ok && load.setUp).toBe(true);
+  return input({ args: "add", load, fileText, ...overrides });
+}
+
+// The add result, its parsed file, and a check that it prints exactly what it wrote.
+async function add(
+  old: unknown,
+  sources: Partial<Parameters<typeof settings>[0]>,
+  overrides: Parameters<typeof input>[0] = {},
+): Promise<{ r: SetupResult; file: unknown }> {
+  const r = runSetup(await addInput(old, { settings: settings(sources), ...overrides }));
+  expectWritten(r);
+  const text = r.write?.text ?? "";
+  expect(r.text).toContain(text);
+  return { r, file: JSON.parse(text) };
+}
+
+describe("runSetup: add", () => {
+  const OLD = { baseline: { allow: ["Read"] } };
+  const LOCAL = { local: perms({ allow: ["Bash(npm test)"] }) };
+  const FORCE = "Bash(git push * --force)";
+
+  it("adds the repo profile and leaves the rest untouched", async () => {
+    const { file } = await add(OLD, LOCAL);
+    expect(file).toStrictEqual({ ...OLD, profiles: PROFILE(["Bash(npm test)"]) });
+  });
+
+  it("appends a project ask to baseline.ask", async () => {
+    const { file } = await add(OLD, { project: perms({ ask: ["Bash(git push --force *)"] }) });
+    expect(file).toStrictEqual({
+      baseline: { allow: ["Read"], ask: ["Bash(git push --force *)"] },
+    });
+  });
+
+  it("appends a user ask after the existing ones", async () => {
+    const { file } = await add(
+      { baseline: { ask: ["Bash(a)"] } },
+      { user: perms({ ask: ["Bash(b)"] }) },
+    );
+    expect(file).toStrictEqual({ baseline: { ask: ["Bash(a)", "Bash(b)"] } });
+  });
+
+  it("does not append an ask the file holds in another spelling", async () => {
+    const old = { baseline: { ask: ["Bash(git push:*)"] } };
+    const { file } = await add(old, { ...LOCAL, user: perms({ ask: ["Bash(git push *)"] }) });
+    expect(file).toStrictEqual({ ...old, profiles: PROFILE(["Bash(npm test)"]) });
+  });
+
+  it("removes an existing allow with the same pattern as a new ask and lists it", async () => {
+    const { r, file } = await add(
+      { baseline: { allow: ["Bash(git push:*)", "Read"] } },
+      { user: perms({ ask: ["Bash(git push *)"] }) },
+    );
+    expect(file).toStrictEqual({ baseline: { allow: ["Read"], ask: ["Bash(git push *)"] } });
+    expect(r.text).toContain(
+      "Removed from baseline.allow: Bash(git push:*) (an imported ask has the same pattern)",
+    );
+  });
+
+  it("does not append an ask the file already denies", async () => {
+    const r = runSetup(
+      await addInput(
+        { baseline: { deny: ["Bash(rm *)"] } },
+        { settings: settings({ user: perms({ ask: ["Bash(rm:*)"] }) }) },
+      ),
+    );
+    expectRefused(r, "Nothing to add");
+  });
+
+  it("skips a profile that exists and still appends the new asks", async () => {
+    const old = { baseline: {}, profiles: { "claude-mode-gate": OTHER_PROFILE } };
+    const { r, file } = await add(
+      old,
+      { ...LOCAL, user: perms({ ask: ["Bash(b)"] }) },
+      { args: "add claude-mode-gate" },
+    );
+    expect(file).toStrictEqual({ ...old, baseline: { ask: ["Bash(b)"] } });
+    expect(r.text).toContain("Profile claude-mode-gate exists and is skipped.");
+  });
+
+  it("refuses add when the profile exists and no ask is new, and previews nothing to add", async () => {
+    const old = { profiles: { "claude-mode-gate": OTHER_PROFILE } };
+    const ins = await addInput(old, { settings: settings(LOCAL) });
+    expectRefused(runSetup(ins), "Nothing to add");
+    const preview = runSetup({ ...ins, args: "" });
+    expect(preview.exitCode).toBe(0);
+    expect(preview.write).toBeUndefined();
+    expect(preview.text).toContain("Nothing to add");
+    expect(preview.text).toContain("Profile claude-mode-gate exists and is skipped.");
+  });
+
+  it("refuses add with no repo allows and no new asks", async () => {
+    const ins = await addInput(OLD, { settings: settings({ user: perms({ allow: ["Grep"] }) }) });
+    expectRefused(runSetup(ins), "Nothing to add");
+  });
+
+  it("does not repeat an existing baseline allow in the profile", async () => {
+    const { file } = await add(OLD, { local: perms({ allow: ["Read", "Grep"] }) });
+    expect(file).toStrictEqual({ ...OLD, profiles: PROFILE(["Grep"]) });
+  });
+
+  it("does not put an existing baseline ask into the profile", async () => {
+    const old = { baseline: { ask: ["Bash(npm publish)"] } };
+    const { r, file } = await add(old, {
+      local: perms({ allow: ["Bash(npm publish)", "Bash(npm test)"] }),
+    });
+    expect(file).toStrictEqual({ ...old, profiles: PROFILE(["Bash(npm test)"]) });
+    expect(r.text).toContain("- Bash(npm publish) (local): same pattern as ask Bash(npm publish)");
+  });
+
+  it("drops a new profile allow an inexpressible user ask narrows and lists it", async () => {
+    const { r, file } = await add(OLD, {
+      user: perms({ ask: [FORCE] }),
+      local: perms({ allow: ["Bash(git push *)", "Bash(npm test)"] }),
+    });
+    expect(file).toStrictEqual({ ...OLD, profiles: PROFILE(["Bash(npm test)"]) });
+    expect(r.text).toContain(narrowedLine("Bash(git push *)", "local", FORCE));
+  });
+
+  it("keeps an existing allow an inexpressible ask narrows and warns", async () => {
+    const old = { baseline: { allow: ["Bash(git push *)"] } };
+    const { r, file } = await add(old, { ...LOCAL, user: perms({ ask: [FORCE] }) });
+    expect(file).toStrictEqual({ ...old, profiles: PROFILE(["Bash(npm test)"]) });
+    expect(r.text).toContain(`existing allow Bash(git push *) is narrowed by ${FORCE}`);
+  });
+
+  it("reads a file with a BOM and CRLF and writes it without the BOM", async () => {
+    const text = `${BOM}${JSON.stringify(OLD, null, 2).replace(/\n/g, "\r\n")}\r\n`;
+    const r = runSetup(await addInput(OLD, { settings: settings(LOCAL) }, text));
+    expectWritten(r);
+    const out = r.write?.text ?? "";
+    expect(out.startsWith(BOM)).toBe(false);
+    expect(out).not.toContain("\r");
+    expect(JSON.parse(out)).toStrictEqual({ ...OLD, profiles: PROFILE(["Bash(npm test)"]) });
+  });
+
+  it("refuses an explicit built-in name", async () => {
+    const r = runSetup(await addInput(OLD, { args: "add git-write", settings: settings(LOCAL) }));
+    expectRefused(r, "built-in");
+  });
+
+  it("prefixes a default name equal to a built-in", async () => {
+    const { file } = await add(OLD, LOCAL, { root: "/a/git-write" });
+    expect(Object.keys((file as WrittenFile).profiles ?? {})).toStrictEqual(["project-git-write"]);
+  });
+
+  it("shows the existing warnings under the whole-file heading", async () => {
+    const { r } = await add({ baseline: { allow: ["mcp__s"] } }, LOCAL);
+    expect(warningsOf(r)).toContain(OVER_BROAD_WARNING);
+  });
+
+  it("writes the old file plus the additions minus the removed allows", async () => {
+    const old = {
+      logDir: "logs",
+      baseline: { allow: ["Read", "Bash(git push:*)"], ask: ["Bash(a)"], deny: ["Bash(rm *)"] },
+      profiles: { mine: OTHER_PROFILE },
+    };
+    const { file } = await add(old, {
+      ...LOCAL,
+      user: perms({ ask: ["Bash(git push *)", "Bash(rm *)", "Bash(a)"] }),
+    });
+    expect(file).toStrictEqual({
+      logDir: "logs",
+      baseline: { allow: ["Read"], ask: ["Bash(a)", "Bash(git push *)"], deny: ["Bash(rm *)"] },
+      profiles: { mine: OTHER_PROFILE, ...PROFILE(["Bash(npm test)"]) },
+    });
+  });
+
+  it("refuses when the config text is missing while set up", async () => {
+    const ins = await addInput(OLD, { settings: settings(LOCAL) });
+    expectRefused(runSetup({ ...ins, fileText: undefined }), "bug");
+  });
+
+  it("previews only what add would change", async () => {
+    const ins = await addInput(OLD, {
+      args: "",
+      settings: settings({ ...LOCAL, user: perms({ ask: ["Bash(b)"] }) }),
+    });
+    const r = runSetup(ins);
+    expect(r.exitCode).toBe(0);
+    expect(r.write).toBeUndefined();
+    expect(r.text).toContain("Add to baseline.ask: Bash(b)");
+    expect(r.text).toContain("Add to profiles.claude-mode-gate.allow: Bash(npm test)");
+    expect(r.text).toContain("formatting");
+    expect(r.text).not.toContain("Read");
+    expect(r.text).not.toContain('"baseline"');
+  });
+
+  it("previews the removed allows", async () => {
+    const ins = await addInput(
+      { baseline: { allow: ["Bash(git push:*)"] } },
+      { args: "", settings: settings({ user: perms({ ask: ["Bash(git push *)"] }) }) },
+    );
+    expect(runSetup(ins).text).toContain("Removed from baseline.allow: Bash(git push:*)");
+  });
+});

@@ -44,8 +44,10 @@ interface ConfigFile {
   profiles?: Record<string, ProfileFile>;
 }
 
+// changes lists what add does to an existing file; the write plan shows its whole new file instead.
 interface Plan {
-  file: ConfigFile;
+  file: unknown;
+  changes: string[];
   leftOut: LeftOut[];
   notes: string[];
   nothingToAdd: boolean;
@@ -60,6 +62,12 @@ interface Entry {
 
 interface Checked {
   entry: Entry;
+  rule: Rule;
+}
+
+// A rule already in the config file, or one from the settings: both have a text and a pattern.
+interface Known {
+  entry: { raw: string };
   rule: Rule;
 }
 
@@ -90,6 +98,11 @@ const WORKAROUND =
 const NOT_SET_UP = "No config yet: not set up — run /gate-setup write.";
 const NOTHING_TO_ADD = "Nothing to add to the config.";
 const BUG = "/gate-setup bug: built config is invalid, nothing written.";
+const NO_FILE_TEXT =
+  "/gate-setup bug: the config is set up but its text was not read, nothing written.";
+const FORMATTING_NOTE =
+  "add rewrites the file as JSON with two-space indentation: its own formatting (indentation, CRLF, BOM) is not kept, and duplicate JSON keys collapse to the last one.";
+const BOM = String.fromCodePoint(0xfeff);
 const WARNINGS_HEADING = "Validator warnings for the whole file (existing ones included):";
 const FLAG_SKIPPED = "flag settings could not be read and were skipped.";
 const FLAG_NOT_IMPORTED =
@@ -279,7 +292,7 @@ function keepFirst(entries: readonly Checked[], seen: readonly Rule[]): Checked[
 }
 
 // A pattern in both allow and ask is a config error, and Claude Code lets the ask win.
-function withoutAsked(allows: Checked[], asks: readonly Checked[], leftOut: LeftOut[]): Checked[] {
+function withoutAsked(allows: Checked[], asks: readonly Known[], leftOut: LeftOut[]): Checked[] {
   return allows.filter(({ entry, rule }) => {
     const ask = asks.find((a) => samePattern(a.rule, rule));
     if (ask === undefined) return true;
@@ -372,8 +385,17 @@ function profileName(
   return { name };
 }
 
-// The add plan finds nothing to add until it merges the settings sources into the file.
-function buildPlan(setUp: boolean, collected: Collected, name: string): Plan {
+const texts = (list: readonly Checked[]): string[] => list.map((c) => c.entry.text);
+
+function profileFile(name: string, allows: readonly Checked[]): ProfileFile {
+  return {
+    description: `Rules from ${name}'s Claude Code settings`,
+    delegable: true,
+    allow: texts(allows),
+  };
+}
+
+function planWrite(collected: Collected, name: string): Plan {
   const leftOut = [...collected.leftOut];
   const asks = keepFirst(collected.asks, []);
   const filtered = (allows: Checked[]): Checked[] =>
@@ -381,25 +403,117 @@ function buildPlan(setUp: boolean, collected: Collected, name: string): Plan {
   const baseAllows = filtered(keepFirst(collected.baselineAllows, []));
   const seen = baseAllows.map((c) => c.rule);
   const profileAllows = filtered(keepFirst(collected.profileAllows, seen));
-  const texts = (list: readonly Checked[]): string[] => list.map((c) => c.entry.text);
   const file: ConfigFile = {
     baseline: { allow: texts(baseAllows), ask: texts(asks), deny: [] },
   };
-  if (profileAllows.length > 0) {
-    const profile: ProfileFile = {
-      description: `Rules from ${name}'s Claude Code settings`,
-      delegable: true,
-      allow: texts(profileAllows),
-    };
-    // fromEntries, so the name never resolves through the prototype chain.
-    file.profiles = Object.fromEntries([[name, profile]]);
-  }
+  // fromEntries, so the name never resolves through the prototype chain.
+  if (profileAllows.length > 0)
+    file.profiles = Object.fromEntries([[name, profileFile(name, profileAllows)]]);
   const notes = [...collected.notes, ...broadAskNotes(asks)];
-  return { file, leftOut, notes, nothingToAdd: setUp };
+  return { file, changes: [], leftOut, notes, nothingToAdd: false };
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+// The file loaded, so every rule in it parses; the check only narrows the type.
+function existing(list: readonly string[]): Known[] {
+  return list.flatMap((raw) => {
+    const parsed = parseRule(raw);
+    return parsed.ok ? [{ entry: { raw }, rule: parsed.rule }] : [];
+  });
+}
+
+// An existing allow stays, since add never drops what the user wrote, but it still lets through what Claude Code asks for.
+function narrowedWarnings(allows: readonly Known[], asks: readonly Entry[]): string[] {
+  return allows.flatMap(({ entry, rule }) => {
+    const ask = asks.find((a) => narrows(a.text, rule));
+    return ask === undefined
+      ? []
+      : [
+          `Warning: existing allow ${entry.raw} is narrowed by ${ask.raw}, which mode-gate cannot express.`,
+        ];
+  });
+}
+
+// Works on the file text, not the loaded config, so every key the user wrote survives.
+function planAdd(collected: Collected, name: string, fileText: string): Plan {
+  const parsed: unknown = JSON.parse(
+    fileText.startsWith(BOM) ? fileText.slice(BOM.length) : fileText,
+  );
+  const old = isPlainObject(parsed) ? parsed : {};
+  const base = isPlainObject(old["baseline"]) ? old["baseline"] : {};
+  const profiles = isPlainObject(old["profiles"]) ? old["profiles"] : {};
+  const oldAsks = existing(stringList(base["ask"]));
+  const oldAllows = existing(stringList(base["allow"]));
+  // An ask the file denies is dropped: the deny already wins.
+  const denies = existing(stringList(base["deny"]));
+  const newAsks = keepFirst(
+    collected.asks,
+    [...oldAsks, ...denies].map((k) => k.rule),
+  );
+  const isAsked = (k: Known): boolean => newAsks.some((a) => samePattern(a.rule, k.rule));
+  const removed = oldAllows.filter(isAsked).map((k) => k.entry.raw);
+  const kept = oldAllows.filter((k) => !isAsked(k));
+  const leftOut = [...collected.leftOut];
+  const skipped = Object.hasOwn(profiles, name);
+  const profileAllows = skipped
+    ? []
+    : withoutNarrowed(
+        withoutAsked(
+          keepFirst(
+            collected.profileAllows,
+            kept.map((k) => k.rule),
+          ),
+          [...oldAsks, ...newAsks],
+          leftOut,
+        ),
+        collected.inexpressibleAsks,
+        leftOut,
+      );
+  const file: Record<string, unknown> = { ...old };
+  if (newAsks.length > 0) {
+    const baseline: Record<string, unknown> = {
+      ...base,
+      ask: [...stringList(base["ask"]), ...texts(newAsks)],
+    };
+    if (removed.length > 0)
+      baseline["allow"] = stringList(base["allow"]).filter((raw) => !removed.includes(raw));
+    file["baseline"] = baseline;
+  }
+  if (profileAllows.length > 0)
+    file["profiles"] = Object.fromEntries([
+      ...Object.entries(profiles),
+      [name, profileFile(name, profileAllows)],
+    ]);
+  const changes = [
+    ...newAsks.map((a) => `Add to baseline.ask: ${a.entry.text}`),
+    ...profileAllows.map((a) => `Add to profiles.${name}.allow: ${a.entry.text}`),
+    ...removed.map(
+      (raw) => `Removed from baseline.allow: ${raw} (an imported ask has the same pattern)`,
+    ),
+    ...(skipped ? [`Profile ${name} exists and is skipped.`] : []),
+    ...narrowedWarnings(kept, collected.inexpressibleAsks),
+  ];
+  const notes = [...collected.notes, ...broadAskNotes(newAsks), FORMATTING_NOTE];
+  const nothingToAdd = newAsks.length === 0 && profileAllows.length === 0;
+  return { file, changes, leftOut, notes, nothingToAdd };
+}
+
+// While set up, add works on the text loadConfig read; without it, add would rebuild the file.
+function buildPlan(
+  setUp: boolean,
+  fileText: string | undefined,
+  collected: Collected,
+  name: string,
+): Plan | undefined {
+  if (!setUp) return planWrite(collected, name);
+  return fileText === undefined ? undefined : planAdd(collected, name, fileText);
 }
 
 // Each rule passed alone, so an error here is a bug; the warnings cover rules only the whole file shows.
-function secondPass(file: ConfigFile): { errors: Issue[]; warnings: Issue[] } {
+function secondPass(file: unknown): { errors: Issue[]; warnings: Issue[] } {
   const issues = validateConfig(file, "user");
   return {
     errors: issues.filter((i) => i.severity === "error"),
@@ -407,20 +521,25 @@ function secondPass(file: ConfigFile): { errors: Issue[]; warnings: Issue[] } {
   };
 }
 
-const fileTextOf = (file: ConfigFile): string => `${JSON.stringify(file, null, 2)}\n`;
+const fileTextOf = (file: unknown): string => `${JSON.stringify(file, null, 2)}\n`;
 
 function section(title: string, lines: readonly string[]): string[] {
   return lines.length === 0 ? [] : ["", title, ...lines];
 }
 
-function render(plan: Plan, header: string, warnings: readonly Issue[]): string {
-  if (plan.nothingToAdd) return `${header}\n${NOTHING_TO_ADD}`;
+// showFile is false only for the preview of add, which never prints the existing file.
+function render(plan: Plan, header: string, showFile: boolean, warnings: readonly Issue[]): string {
+  const changes = section(
+    "Changes:",
+    plan.changes.map((c) => `- ${c}`),
+  );
+  if (plan.nothingToAdd) return [header, ...changes, "", NOTHING_TO_ADD].join("\n");
   const leftOut = plan.leftOut.map((l) => `- ${l.raw} (${l.source}): ${l.reason}`);
   return [
     header,
+    ...changes,
     ...section("Left out:", leftOut),
-    "",
-    fileTextOf(plan.file).trimEnd(),
+    ...(showFile ? ["", fileTextOf(plan.file).trimEnd()] : []),
     ...section(
       "Notes:",
       plan.notes.map((n) => `- ${n}`),
@@ -451,19 +570,21 @@ export function runSetup(input: SetupInput): SetupResult {
   if (args.mode === "add" && !load.setUp) return refusal(NOT_SET_UP);
   const named = profileName(input.root, args.name);
   if ("refusal" in named) return refusal(named.refusal);
-  const plan = buildPlan(load.setUp, collect(values, input.settings.flag), named.name);
+  const collected = collect(values, input.settings.flag);
+  const plan = buildPlan(load.setUp, input.fileText, collected, named.name);
+  if (plan === undefined) return refusal(NO_FILE_TEXT);
   if (args.mode === "add" && plan.nothingToAdd) return refusal(NOTHING_TO_ADD);
   const { errors, warnings } = secondPass(plan.file);
   if (errors.length > 0) return refusal([BUG, ...errors.map(issueLine)].join("\n"));
   if (args.mode === "preview")
     return {
-      text: render(plan, `Preview, nothing written: ${path}`, warnings),
+      text: render(plan, `Preview, nothing written: ${path}`, !load.setUp, warnings),
       exitCode: 0,
       isTextDisplayOnly: true,
     };
   const text = fileTextOf(plan.file);
   return {
-    text: render(plan, `Wrote ${path}`, warnings),
+    text: render(plan, `Wrote ${path}`, true, warnings),
     exitCode: 0,
     isTextDisplayOnly: true,
     write: { path, text },
