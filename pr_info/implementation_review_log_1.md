@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`plugin/tests/gate.test.ts:631` — low — The kit parity row checks the reason with `toContain(\`message: ${checked.reason}\`)` and no trailing `\n`. It still passes if explain's message has extra text after `tool.check`'s reason, so it does not prove the two texts are equal. The path-parity and subagent-parity rows end the match with `\n`; this row should too.
+
+**Decisions**:
+
+tasks
+
+- In plugin/tests/gate.test.ts at line 631, end the kit parity row's reason assertion with a newline, `toContain(`message: ${checked.reason}\n`)`, to match the path-parity and subagent-parity rows. The test should then fail if explain's message has extra text after tool.check's reason.
+
+**Changes**:
+
+applied
+applied
