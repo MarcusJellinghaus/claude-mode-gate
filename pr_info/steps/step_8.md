@@ -44,7 +44,7 @@ Update these places to match the code from steps 1 to 7:
 - **Code structure:**
   - `gate.ts` entry: `subagentHint` instead of `profileHint`.
   - `commands.ts` entry: the live helpers `heldBy`, `effectiveInput`, `availableProfiles`, `dropAllows`, `isAgentCall`, `promptOf`, `recordPending`, `bindAssignment`, `assignmentDenyText`, `switchedOff`. Remove the old `effectiveSet`.
-  - `assignment.ts` entry: unchanged, with `effectiveSet({ baseline, profiles, active, assigned? })`.
+  - `assignment.ts` entry: keep it, with `effectiveSet({ baseline, profiles, active, assigned? })`, but replace the parenthetical "(`profileHint` lives in `gate.ts`)" with "(`subagentHint` lives in `gate.ts`)".
   - Rewrite the sentence "The effective set will come from a pure helper in `assignment.ts` (#8) … Until then, … helpers in `commands.ts`" to the present state: `register.ts` composes `effectiveSet(effectiveInput(gate, agentId))`.
 - **Events:** replace the "binding event" row with `agent.spawn`. No matcher. It awaits `next(e)`, binds the pending record for `e.tool_use_id` to the returned `agentId` (checks: non-empty ids, no `resume`, `parentAgentId` matches the record's caller), deletes the record, and returns `next(e)`'s result. Its `.catch` passes through.
 - **State line** (the "State lives in `$.state`" bullet): name the shapes of `assignments` and `pending`.

@@ -9,6 +9,7 @@
 - `plugin/hooks/commands.ts`, `plugin/types/index.d.ts`, `plugin/hooks/register.ts`.
 - `tests/commands-live.test.ts`, `tests/commands-fixtures.ts` (`fullGate`), `plugin/tests/gate.test.ts` (seeds).
 - `tests/commands-types.test.ts` keeps comparing the whole state type and needs no change unless it fails.
+- Docs: `.claude/CLAUDE.md`, `docs/architecture/architecture.md`.
 
 ## WHAT
 
@@ -58,6 +59,7 @@ return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId)
   - Remove `effectiveSet` from the `./commands` import and import `effectiveInput` instead.
   - In `depsFor`: `effectiveSet: (call) => effectiveSet(effectiveInput(gate, call.agentId)),`.
 - `commands.ts`: delete the old `effectiveSet` and its doc comment. Keep `dropAllows`, which the version path uses. Keep `loaded` private.
+- Docs: `commands.ts` no longer holds the effective set. Remove "effective set" from its list of live helpers in `.claude/CLAUDE.md` (Architecture rules, the `commands.ts` bullet) and in `docs/architecture/architecture.md` (the `commands.ts` module-table row and the `commands.ts` rule).
 - Behaviour stays the same: for an unbound agent, `assignment.ts` gives the baseline plus each active profile with an empty allow list, as `dropAllows(active)` did.
 - Fixtures:
   - `tests/commands-fixtures.ts` `fullGate`: `assignments: { "agent-1": { parent: "main", profiles: ["git-write"] } }` and `pending: { "call-2": { requested: ["git-write"], caller: "main" } }`.
