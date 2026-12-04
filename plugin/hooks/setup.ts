@@ -3,6 +3,7 @@ import {
   isValidProfileName,
   parseRule,
   profileNameMessage,
+  samePattern,
   validateConfig,
 } from "./config";
 import type { Issue, LoadResult } from "./config";
@@ -68,9 +69,12 @@ interface LeftOut {
   reason: string;
 }
 
+// Asks are already expanded to their families; the inexpressible ones wait for the narrowing check.
 interface Collected {
   baselineAllows: Checked[];
   profileAllows: Checked[];
+  asks: Checked[];
+  inexpressibleAsks: Entry[];
   leftOut: LeftOut[];
   notes: string[];
 }
@@ -93,7 +97,14 @@ const FLAG_NOT_IMPORTED =
 const MANAGED_ONLY =
   "Only the policy (managed) rules were imported: the policy settings set allowManagedPermissionRulesOnly, so Claude Code ignores every other source's rules.";
 const FLAG_LISTS: readonly string[] = ["allow", "ask", "deny"];
+const MCP_PREFIX = "mcp__";
 const MCP_SERVER_WILDCARD = /^mcp__.+__\*$/;
+
+// Claude Code applies a whole-tool Edit or Read ask to the whole family; the gate matches tools one by one.
+const FAMILIES: readonly (readonly string[])[] = [
+  ["Edit", "Write", "NotebookEdit"],
+  ["Read", "Grep", "Glob"],
+];
 
 // Writes change what the gate allows, so only a person at the prompt may start them.
 const PROMPT_ORIGINS: readonly string[] = ["composer", "bridge"];
@@ -209,24 +220,95 @@ function flagNotes(flag: SourceRead): string[] {
   return hasRules ? [FLAG_NOT_IMPORTED] : [];
 }
 
-// User and policy rules apply everywhere, so they go into the baseline; project and local rules belong to this repo.
+// Each family member becomes its own whole-tool ask, listed under the ask as written.
+function expandAsk(ask: Checked): Checked[] {
+  const family = FAMILIES.find(
+    (members) => ask.rule.kind === "whole" && members[0] === ask.rule.tool,
+  );
+  if (family === undefined) return [ask];
+  return family.map((tool) => ({
+    entry: { ...ask.entry, text: tool },
+    rule: { tool, kind: "whole", raw: tool },
+  }));
+}
+
+// User and policy rules apply everywhere, so their allows go into the baseline; project and local allows belong to this repo.
+function collectSource(collected: Collected, source: CheckedSource, value: unknown): void {
+  const lists = permissionLists(source, value);
+  const allows =
+    source === "user" || source === "policy" ? collected.baselineAllows : collected.profileAllows;
+  collected.leftOut.push(...lists.leftOut);
+  for (const entry of lists.allow) {
+    const checked = checkRule(entry, "allow");
+    if ("leftOut" in checked) collected.leftOut.push(checked.leftOut);
+    else allows.push({ entry, rule: checked.rule });
+  }
+  for (const entry of lists.ask) {
+    const checked = checkRule(entry, "ask");
+    if ("leftOut" in checked) {
+      collected.leftOut.push(checked.leftOut);
+      collected.inexpressibleAsks.push(entry);
+    } else collected.asks.push(...expandAsk({ entry, rule: checked.rule }));
+  }
+}
+
 function collect(values: [CheckedSource, unknown][], flag: SourceRead): Collected {
   const managedOnly = values.some(([source, value]) => source === "policy" && isManagedOnly(value));
   const read = managedOnly ? values.filter(([source]) => source === "policy") : values;
   const notes = [...(managedOnly ? [MANAGED_ONLY] : []), ...flagNotes(flag)];
-  const collected: Collected = { baselineAllows: [], profileAllows: [], leftOut: [], notes };
-  for (const [source, value] of read) {
-    const lists = permissionLists(source, value);
-    const target =
-      source === "user" || source === "policy" ? collected.baselineAllows : collected.profileAllows;
-    collected.leftOut.push(...lists.leftOut);
-    for (const entry of lists.allow) {
-      const checked = checkRule(entry, "allow");
-      if ("leftOut" in checked) collected.leftOut.push(checked.leftOut);
-      else target.push({ entry, rule: checked.rule });
-    }
-  }
+  const collected: Collected = {
+    baselineAllows: [],
+    profileAllows: [],
+    asks: [],
+    inexpressibleAsks: [],
+    leftOut: [],
+    notes,
+  };
+  for (const [source, value] of read) collectSource(collected, source, value);
   return collected;
+}
+
+// The first spelling of a pattern wins, and a pattern already in seen is not repeated.
+function keepFirst(entries: readonly Checked[], seen: readonly Rule[]): Checked[] {
+  const kept: Checked[] = [];
+  for (const checked of entries) {
+    const known = [...seen, ...kept.map((k) => k.rule)];
+    if (!known.some((rule) => samePattern(rule, checked.rule))) kept.push(checked);
+  }
+  return kept;
+}
+
+// A pattern in both allow and ask is a config error, and Claude Code lets the ask win.
+function withoutAsked(allows: Checked[], asks: readonly Checked[], leftOut: LeftOut[]): Checked[] {
+  return allows.filter(({ entry, rule }) => {
+    const ask = asks.find((a) => samePattern(a.rule, rule));
+    if (ask === undefined) return true;
+    const reason = `same pattern as ask ${ask.entry.raw}; the ask wins`;
+    leftOut.push({ raw: entry.raw, source: entry.source, reason });
+    return false;
+  });
+}
+
+// The server ends at the first "__" after the prefix, so a bare server has none.
+function isBareMcpServer(tool: string): boolean {
+  return tool.startsWith(MCP_PREFIX) && !tool.slice(MCP_PREFIX.length).includes("__");
+}
+
+function isBroadAsk(rule: Rule): boolean {
+  if (rule.kind !== "whole") return rule.kind === "prefix" && rule.arg === "";
+  return rule.tool === "*" || rule.tool === "Bash" || isBareMcpServer(rule.tool);
+}
+
+// A repo's broad ask moves into the baseline, so it now asks everywhere, not only in this repo.
+function broadAskNotes(asks: readonly Checked[]): string[] {
+  return asks
+    .filter(
+      (a) => (a.entry.source === "project" || a.entry.source === "local") && isBroadAsk(a.rule),
+    )
+    .map(
+      (a) =>
+        `${a.entry.raw} (${a.entry.source}) asks in every repo: every ask goes into the baseline, and headless runs deny it.`,
+    );
 }
 
 // "" for a filesystem root such as `/` or `C:\`.
@@ -257,19 +339,26 @@ function profileName(
 
 // The add plan finds nothing to add until it merges the settings sources into the file.
 function buildPlan(setUp: boolean, collected: Collected, name: string): Plan {
+  const leftOut = [...collected.leftOut];
+  const asks = keepFirst(collected.asks, []);
+  const baseAllows = withoutAsked(keepFirst(collected.baselineAllows, []), asks, leftOut);
+  const seen = baseAllows.map((c) => c.rule);
+  const profileAllows = withoutAsked(keepFirst(collected.profileAllows, seen), asks, leftOut);
+  const texts = (list: readonly Checked[]): string[] => list.map((c) => c.entry.text);
   const file: ConfigFile = {
-    baseline: { allow: collected.baselineAllows.map((c) => c.entry.text), ask: [], deny: [] },
+    baseline: { allow: texts(baseAllows), ask: texts(asks), deny: [] },
   };
-  if (collected.profileAllows.length > 0) {
+  if (profileAllows.length > 0) {
     const profile: ProfileFile = {
       description: `Rules from ${name}'s Claude Code settings`,
       delegable: true,
-      allow: collected.profileAllows.map((c) => c.entry.text),
+      allow: texts(profileAllows),
     };
     // fromEntries, so the name never resolves through the prototype chain.
     file.profiles = Object.fromEntries([[name, profile]]);
   }
-  return { file, leftOut: collected.leftOut, notes: collected.notes, nothingToAdd: setUp };
+  const notes = [...collected.notes, ...broadAskNotes(asks)];
+  return { file, leftOut, notes, nothingToAdd: setUp };
 }
 
 // Each rule passed alone, so an error here is a bug; the warnings cover rules only the whole file shows.

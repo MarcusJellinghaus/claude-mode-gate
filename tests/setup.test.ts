@@ -399,3 +399,135 @@ describe("runSetup: managed-only", () => {
     },
   );
 });
+
+const BROAD_NOTE = "asks in every repo";
+
+function writeWith(sources: Partial<Parameters<typeof settings>[0]>): {
+  r: SetupResult;
+  file: WrittenFile;
+} {
+  const r = runSetup(input({ args: "write", settings: settings(sources) }));
+  return { r, file: written(r) };
+}
+
+describe("runSetup: asks", () => {
+  it("puts a project ask into the baseline", () => {
+    const { file } = writeWith({ project: perms({ ask: ["Bash(git push --force *)"] }) });
+    expect(file.baseline.ask).toStrictEqual(["Bash(git push --force *)"]);
+  });
+
+  it("puts the asks of every scope into the baseline, in source order", () => {
+    const { file } = writeWith({
+      local: perms({ ask: ["Bash(d)"] }),
+      project: perms({ ask: ["Bash(c)"] }),
+      policy: perms({ ask: ["Bash(b)"] }),
+      user: perms({ ask: ["Bash(a)"] }),
+    });
+    expect(file.baseline.ask).toStrictEqual(["Bash(a)", "Bash(b)", "Bash(c)", "Bash(d)"]);
+  });
+
+  it("drops an allow with the same pattern as an ask and lists it", () => {
+    const { r, file } = writeWith({
+      user: perms({ allow: ["Bash(git push:*)", "Read"], ask: ["Bash(git push *)"] }),
+    });
+    expect(file.baseline).toStrictEqual({ allow: ["Read"], ask: ["Bash(git push *)"], deny: [] });
+    expect(r.text).toContain(
+      "- Bash(git push:*) (user): same pattern as ask Bash(git push *); the ask wins",
+    );
+  });
+
+  it("drops a project allow equal to a user ask from the profile", () => {
+    const { r, file } = writeWith({
+      user: perms({ ask: ["Bash(npm publish)"] }),
+      project: perms({ allow: ["Bash(npm publish)", "Bash(npm test)"] }),
+    });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(["Bash(npm test)"]);
+    expect(r.text).toContain("- Bash(npm publish) (project): same pattern as ask");
+  });
+
+  it("keeps an allow in the baseline only, not again in the profile", () => {
+    const { file } = writeWith({
+      user: perms({ allow: ["Read"] }),
+      local: perms({ allow: ["Read", "Grep"] }),
+    });
+    expect(file.baseline.allow).toStrictEqual(["Read"]);
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(["Grep"]);
+  });
+
+  it("writes no profile when every project allow is already in the baseline", () => {
+    const { file } = writeWith({
+      user: perms({ allow: ["Read"] }),
+      local: perms({ allow: ["Read"] }),
+    });
+    expect(file.profiles).toBeUndefined();
+  });
+
+  it("keeps the first spelling of the same pattern", () => {
+    const { file } = writeWith({ local: perms({ allow: ["Bash(x:*)", "Bash(x *)"] }) });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(["Bash(x:*)"]);
+  });
+
+  it("writes the same ask once", () => {
+    const { file } = writeWith({
+      project: perms({ ask: ["Bash(rm *)"] }),
+      local: perms({ ask: ["Bash(rm:*)"] }),
+    });
+    expect(file.baseline.ask).toStrictEqual(["Bash(rm *)"]);
+  });
+
+  it.each([
+    ["Edit", ["Edit", "Write", "NotebookEdit"]],
+    ["Read", ["Read", "Grep", "Glob"]],
+  ])("expands the ask %j to its family", (ask, family) => {
+    expect(writeWith({ user: perms({ ask: [ask] }) }).file.baseline.ask).toStrictEqual(family);
+  });
+
+  it("drops an allow of a family member the expanded ask holds", () => {
+    const { r, file } = writeWith({ user: perms({ allow: ["Write"], ask: ["Edit"] }) });
+    expect(file.baseline.allow).toStrictEqual([]);
+    expect(r.text).toContain("- Write (user): same pattern as ask Edit; the ask wins");
+  });
+
+  it.each(["*", "Bash", "mcp__x", "mcp__x__*"])(
+    "imports the local ask %j and flags it as asking in every repo",
+    (ask) => {
+      const { r, file } = writeWith({ local: perms({ ask: [ask] }) });
+      expect(file.baseline.ask).toHaveLength(1);
+      expect(r.text).toContain(BROAD_NOTE);
+      expect(r.text).toContain(`${ask} (local)`);
+    },
+  );
+
+  it("flags a project ask with an empty Bash prefix", () => {
+    const { r } = writeWith({ project: perms({ ask: ["Bash(*)"] }) });
+    expect(r.text).toContain(BROAD_NOTE);
+  });
+
+  it.each(["Bash(rm *)", "mcp__x__y", "Edit"])("does not flag the narrow local ask %j", (ask) => {
+    expect(writeWith({ local: perms({ ask: [ask] }) }).r.text).not.toContain(BROAD_NOTE);
+  });
+
+  it("imports a user ask Bash without flagging it", () => {
+    const { r, file } = writeWith({ user: perms({ ask: ["Bash"] }) });
+    expect(file.baseline.ask).toStrictEqual(["Bash"]);
+    expect(r.text).not.toContain(BROAD_NOTE);
+  });
+
+  it("maps the ask Task to Agent and drops the allow Agent", () => {
+    const { r, file } = writeWith({ user: perms({ allow: ["Agent"], ask: ["Task"] }) });
+    expect(file.baseline).toStrictEqual({ allow: [], ask: ["Agent"], deny: [] });
+    expect(r.text).toContain("- Agent (user): same pattern as ask Task; the ask wins");
+  });
+
+  it("leaves out an ask the config cannot express", () => {
+    const { r, file } = writeWith({ project: perms({ ask: ["Bash(git push * --force)"] }) });
+    expect(file.baseline.ask).toStrictEqual([]);
+    expect(r.text).toContain(`- Bash(git push * --force) (project): ${STAR_POSITION}`);
+  });
+
+  it("imports only the policy asks under managed-only", () => {
+    const policy = { value: { allowManagedPermissionRulesOnly: true, permissions: {} } };
+    const { file } = writeWith({ policy, project: perms({ ask: ["Bash(rm *)"] }) });
+    expect(file.baseline.ask).toStrictEqual([]);
+  });
+});
