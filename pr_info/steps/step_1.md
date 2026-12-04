@@ -6,7 +6,7 @@
 
 ## WHERE
 
-- `tests/gate-path.test.ts`: one new `describe` block at the end of the file.
+- `tests/gate-path.test.ts`: the `profile` helper lifted to module level, and one new `describe` block at the end of the file.
 - `docs/design.md`: section `## Subagents` (the paragraph before the line that starts `Later: skills and agents may declare profiles`), and section `## Work plan` (first line).
 
 ## WHAT
@@ -20,19 +20,25 @@ import { effectiveSet } from "../plugin/hooks/assignment";
 // add Decision to the existing type import from "../plugin/hooks/policy"
 ```
 
-New block, reusing the file's existing `ruleSet` and `input` helpers. Do not move or change the existing `profile` helper inside `describe("gateDecision headless")`.
+Lift the `profile` helper out of `describe("gateDecision headless")` to module level, next to `ruleSet`, so both blocks share it. It takes the same lists as `ruleSet`:
+
+```ts
+const profile = (
+  name: string,
+  lists: { allow?: string[]; ask?: string[]; deny?: string[] } = {},
+): Profile => ({ ...ruleSet(name, lists), description: name, delegable: true });
+```
+
+Delete the old `profile` inside `describe("gateDecision headless")` and update its call sites there from `profile(name, [rules])` to `profile(name, { allow: [rules] })`. Change nothing else in those tests.
+
+New block, reusing the module-level `ruleSet`, `profile` and `input` helpers:
 
 ```ts
 describe("gateDecision for a privileged agent's MCP call (unbound subagent)", () => {
   const COMMIT = "mcp__mcp-workspace__git_commit";
-  const asProfile = (name: string, lists: { allow?: string[]; ask?: string[] }): Profile => ({
-    ...ruleSet(name, lists),
-    description: name,
-    delegable: true,
-  });
   const profiles = {
-    "git-write": asProfile("git-write", { allow: [COMMIT] }),
-    review: asProfile("review", { ask: [COMMIT] }),
+    "git-write": profile("git-write", { allow: [COMMIT] }),
+    review: profile("review", { ask: [COMMIT] }),
   };
   const call: Call = { toolName: COMMIT, input: {}, agentId: "a1" };
   const hookAllow = { decision: "allow", hook: "PreToolUse" };
@@ -67,7 +73,7 @@ describe("gateDecision for a privileged agent's MCP call (unbound subagent)", ()
 
 1. In `## Subagents`, directly before the `Later: skills and agents may declare profiles …` line, add one paragraph:
 
-   > **Privileged agents.** `commit-pusher`, `issue-updater` and `issue-approver` are kept (#52). Each carries a frontmatter `PreToolUse` hook that allows its extra tools (`git_commit`, `git_push`, `github_issue_edit`, `github_issue_set_status`) without a prompt. That allow is Claude Code's verdict, so it holds only while no mod rule matches the call (decision step 4). Precondition: no mod **ask or deny** rule may match those four tools — no `*` rule, no server-wide `mcp__mcp-workspace` rule, and no ask inherited from the main session's active profiles. Allow rules are harmless. A deny-only profile that stops `commit-pusher` is intended: a deny wins over the hook's allow. mcp-coder's `docs/repository-setup/agent-permissions.md` states the same.
+   > **Privileged agents.** `commit-pusher`, `issue-updater` and `issue-approver` are kept (#52). Each carries a frontmatter `PreToolUse` hook that allows its extra tools (`git_commit`, `git_push`, `github_issue_edit`, `github_issue_set_status`) without a prompt. That allow is Claude Code's verdict, so it holds only while no mod ask or deny rule matches the call (decision step 4). Precondition: no mod **ask or deny** rule may match those four tools — no `*` rule, no server-wide `mcp__mcp-workspace` rule, and no ask inherited from the main session's active profiles. Allow rules are harmless. A deny-only profile that stops `commit-pusher` is intended: a deny wins over the hook's allow. mcp-coder's `docs/repository-setup/agent-permissions.md` states the same.
 
 2. In `## Work plan`, replace the first line
 

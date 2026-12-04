@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md` exactly. In `tests/example-config.test.ts`, remove the stale "No assignment.ts yet" comment and add the drift test that scrapes the `agent-bash-guard.mjs` lines of `.claude/agents/*.md` and checks every script through `decide` against `[baseline]`. Change no production code, no agent and no example config. Prove the test can fail with a temporary, uncommitted edit, then restore it. Run `npm run format`, then `npm run check`, then commit with `git_commit` and explicit `paths`. If a precondition below does not hold, write one line to `pr_info/.blocked.txt` and stop.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md` exactly. In `tests/example-config.test.ts`, remove the stale "No assignment.ts yet" comment and add the drift test that scrapes the `agent-bash-guard.mjs` lines of `.claude/agents/*.md` and checks every script through `decide` against `[baseline]`. Change no production code, no agent and no example config. Run `npm run format`, then `npm run check`, then commit with `git_commit` and explicit `paths`. If a precondition below does not hold, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
@@ -83,12 +83,9 @@ decide(subagent Bash "npm run test -- tests/x.test.ts", ...) == allow by "Bash(n
 
 - The scrape finds 4 agents and 17 scripts, and every row passes against the unchanged `examples/config.json`. If not, do not edit agents or the example: write one line to `pr_info/.blocked.txt` naming the missing agent or script, and stop.
 
-## Prove it can fail (not committed)
+## Failure modes covered
 
-1. Remove `"Bash(npm run format:check)",` from the baseline in `examples/config.json`.
-2. `npm run test -- tests/example-config.test.ts`: the `format:check` row must fail.
-3. Restore `examples/config.json` exactly and check with `git` `diff` that it shows no change.
-4. If the row did not fail, write one line to `pr_info/.blocked.txt` and stop.
+No manual mutation check: the scrape-count test fails when fewer than four agents or 17 scripts are found, and each per-script `decide` row fails when the baseline does not allow that script. Together they cover the failure modes the acceptance criteria name.
 
 ## Commit
 
