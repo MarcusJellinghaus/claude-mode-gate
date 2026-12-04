@@ -45,7 +45,7 @@ export interface HarnessOptions {
   check?: (e: EventOf["tool.check"]) => ResultOf["tool.check"];
   // The tool's run, behind the permission check; its log line shows the call got through.
   run?: (e: EventOf["tool.run"]) => ResultOf["tool.run"];
-  // Answers $.fs.stat per POSIX path; default: the path exists and resolves to itself as received.
+  // Answers $.fs.stat per POSIX path; default: the path exists and resolves to itself, spelled POSIX.
   // A throwing test hook is skipped by the kit, so a missing path is a `{ deny }`.
   stat?: (path: string) => { realPath?: string } | { deny: string };
   // The answer to $.session.cwd(); default ROOT.
@@ -133,7 +133,8 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     h.log.push(`fs.stat ${posix(e.path)} resolve=${String(e.resolve)}`);
     const answer = stat(posix(e.path));
     if ("deny" in answer) return { deny: answer.deny };
-    const realPath = answer.realPath ?? e.path;
+    // POSIX like the stub's own answers: on Windows e.path carries a drive they lack.
+    const realPath = answer.realPath ?? posix(e.path);
     return { value: { kind: "file", size: 0, mtimeMs: 0, isLink: false, realPath } };
   });
   on("session.cwd", () => {
