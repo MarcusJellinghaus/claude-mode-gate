@@ -234,7 +234,6 @@ for (const end of [clear, other]) {
     const seed = {
       assignments: { a: { parent: "main", profiles: ["x"] } },
       pending: { p: { requested: ["x"], caller: "main" } },
-      seenIds: ["t1"],
       logFailing: true,
     };
     const h = harness(on, { seed });

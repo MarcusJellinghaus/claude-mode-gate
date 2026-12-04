@@ -10,7 +10,6 @@ export interface GateState {
   started: boolean;
   headless?: boolean;
   logFailing?: boolean;
-  seenIds?: string[];
   assignments?: Record<string, { parent: string; profiles: string[] }>;
   pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
