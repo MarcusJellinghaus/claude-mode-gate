@@ -22,8 +22,9 @@ Item 2 of the issue (`--repo` to `reference_name`) is already done (#41); nothin
 | `tests/example-config.test.ts` | modified: drift test for the agents' guard lines; stale comment removed              | 2    |
 | `.claude/README.md`            | created: mcp-coder dependencies, repo setup, agents' scripts, refresh list           | 3    |
 | `.claude/CLAUDE.md`            | modified: the "Skills, agents and knowledge base" paragraph links to the README      | 3    |
+| `CHANGELOG.md`                 | modified: one `## Unreleased` line for the README and the privileged-agent decision  | 3    |
 
-No folders are created except `pr_info/steps/` (this plan). No CHANGELOG entry: behaviour does not change.
+No folders are created except `pr_info/steps/` (this plan).
 
 ## Steps
 

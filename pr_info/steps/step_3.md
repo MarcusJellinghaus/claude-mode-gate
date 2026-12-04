@@ -2,12 +2,13 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_3.md` exactly. Create `.claude/README.md` with the sections below and link it from the "Skills, agents and knowledge base" paragraph of `.claude/CLAUDE.md`. Change no skill or agent. Verify the dependency grep against the README. Run `npm run format`, then `npm run check`, then commit with `git_commit` and explicit `paths`. If a precondition below does not hold, write one line to `pr_info/.blocked.txt` and stop.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_3.md` exactly. Create `.claude/README.md` with the sections below and link it from the "Skills, agents and knowledge base" paragraph of `.claude/CLAUDE.md`, and add the `CHANGELOG.md` line. Change no skill or agent. Verify the dependency grep against the README. Run `npm run format`, then `npm run check`, then commit with `git_commit` and explicit `paths`. If a precondition below does not hold, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
 - `.claude/README.md` (new).
 - `.claude/CLAUDE.md`: the paragraph under `### Skills, agents and knowledge base`.
+- `CHANGELOG.md`: one new line at the top of `## Unreleased`.
 
 ## WHAT
 
@@ -106,6 +107,14 @@ with
 
 Keep the rest of the paragraph, including the npm-script mapping, unchanged.
 
+### `CHANGELOG.md`
+
+Add one line at the top of `## Unreleased`, in the style of the existing `docs/repo-settings.md` entry:
+
+```text
+- [.claude/README.md](.claude/README.md) lists what the skills and agents still need from mcp-coder, the repo setup carried for it, the agents' baseline scripts and the refresh list. `docs/design.md` (Subagents) keeps the privileged agents, on the precondition that no mod ask or deny rule matches `git_commit`, `git_push`, `github_issue_edit` or `github_issue_set_status`.
+```
+
 ## HOW
 
 - Pure documentation. `npm run docs:lint` and `npm run format:check` (inside `npm run check`) cover `.claude/README.md`; lychee does not check `.claude/*.md`.
@@ -130,4 +139,4 @@ if a hit has no group: add it to the closest group
 ## Commit
 
 - `npm run format`, `npm run check`.
-- `git_commit(paths=[".claude/README.md", ".claude/CLAUDE.md"], message="docs(claude): list the mcp-coder dependencies and the refresh list")`.
+- `git_commit(paths=[".claude/README.md", ".claude/CLAUDE.md", "CHANGELOG.md"], message="docs(claude): list the mcp-coder dependencies and the refresh list")`.
