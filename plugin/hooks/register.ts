@@ -23,18 +23,27 @@ import {
   statusText,
   switchedOff,
   withConfig,
+  withLogFailing,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
 import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
-import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
+import {
+  answerOf,
+  callFromToolCall,
+  callFromToolCheck,
+  catchAction,
+  effectiveCeiling,
+  gateDecision,
+} from "./gate";
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
+import { appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { Call, GuardResult } from "./policy";
+import type { Call, Decision, GuardResult, Verdict } from "./policy";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -57,6 +66,12 @@ const COMMANDS: readonly CommandSpec[] = [
     immediate: true,
   },
   { name: "gate-check", description: "Validate the config without applying it", immediate: true },
+  {
+    name: "gate-why",
+    description: "Show the last verdicts and the rule that decided them",
+    argumentHint: "[n]",
+    immediate: true,
+  },
 ];
 
 type Untrusted = LoadDeps["untrustedEnv"];
@@ -270,6 +285,60 @@ async function recordSpawn($: EngineInterface, call: Call, requested: string[]):
   }));
 }
 
+const MAX_LOG_LINES = 1000;
+// The one module variable: it serialises log writes in-process and holds nothing that must
+// survive a hot reload.
+let logChain: Promise<void> = Promise.resolve();
+
+// A missing log reads as empty.
+async function readLog($: EngineInterface, path: string): Promise<string> {
+  return (await $.fs.exists(path)) ? $.fs.read(path) : "";
+}
+
+// One chained write: read, append, rewrite, then set or clear logFailing. A rejected clock or
+// read counts as a failed write, and a rejected read leaves the file as it was.
+async function writeEntry(
+  $: EngineInterface,
+  path: string,
+  call: Call,
+  decision: Decision,
+  ceiling: Verdict | undefined,
+): Promise<void> {
+  let ok = true;
+  try {
+    const session = await $.session.id().catch(() => undefined);
+    const line = logLine({ decision, ceiling, call, session, now: await $.clock.now() });
+    await $.fs.write(path, appendLogLine(await readLog($, path), line, MAX_LOG_LINES));
+  } catch {
+    ok = false;
+  }
+  await transact($, (g) => ({ gate: withLogFailing(g, !ok), message: "" }));
+}
+
+// Queues one entry behind the earlier writes; never rejects, so a log error cannot reach a
+// hook's .catch.
+function logDecision(
+  $: EngineInterface,
+  g: LoadedGate,
+  call: Call,
+  decision: Decision,
+  ceiling?: Verdict,
+): Promise<void> {
+  if (notSetUp(g.config)) return Promise.resolve();
+  const path = joinPath(g.config.logDir, LOG_FILE_NAME);
+  logChain = logChain
+    .then(() => writeEntry($, path, call, decision, ceiling))
+    .catch(() => undefined);
+  return logChain;
+}
+
+// Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
+function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
+  const c = g?.config;
+  const config = c === undefined ? "unset" : notSetUp(c) ? "notSetUp" : c.ok ? "ok" : "failed";
+  return { config, active: g?.active ?? [], versionOk: g?.versionOk };
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -299,7 +368,15 @@ export const register: Register = (on) => {
   // Claude Code's deny is never overridden; a pass-through returns its own object.
   on("tool.check", async ($, e, next) => {
     const claude = await next(e);
-    if (claude.decision === "deny") return claude;
+    if (claude.decision === "deny") {
+      try {
+        const lg = await loadedGate($);
+        await logDecision($, lg, callFromToolCheck(e), { verdict: "deny", source: "claude-code" });
+      } catch {
+        // Claude Code's deny stands whatever the lazy load or the log does.
+      }
+      return claude;
+    }
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
     const setUp = !notSetUp(g.config);
@@ -324,6 +401,7 @@ export const register: Register = (on) => {
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
+    await logDecision($, g, call, d, effectiveCeiling(e.ceiling, claude.ceiling));
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
@@ -344,15 +422,19 @@ export const register: Register = (on) => {
   // Never allows on its own: it refuses, or hands the call on to the permission check.
   on("tool.call", { tool: "Bash" }, async ($, e, next) => {
     const g = await loadedGate($);
+    const call = callFromToolCall(e);
     const d = gateDecision({
-      call: callFromToolCall(e),
+      call,
       claude: { decision: "allow" },
       setUp: !notSetUp(g.config),
       versionOk: g.versionOk,
       headless: false,
       deps: depsFor(g, []),
     });
-    return d.verdict === "deny" ? { deny: answerOf(d).reason } : next(e);
+    if (d.verdict !== "deny") return next(e);
+    // An allowed call is logged by its tool.check.
+    await logDecision($, g, call, d);
+    return { deny: answerOf(d).reason };
   }).catch(($, e, next) => {
     const action = catchAction("call", next.called, false);
     return action === "next" ? next(e) : action;
@@ -383,8 +465,24 @@ export const register: Register = (on) => {
     return { text };
   }).catch(() => ({ text: failureText("gate-status") }));
 
+  // Not a gating hook, so no .catch. The matcher names no plugin: the default is the mod's own slot.
+  // The state read subscribes the drawing, so a write to `gate` redraws it.
+  on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e);
+    const { value } = await $.state.get(GATE_REF);
+    return $.ui.resolve(e).Text({ children: bandText(bandInput(value)) });
+  });
+
   // Validates a fresh load and writes no state.
   on("command.run", { command: "gate-check" }, async ($) =>
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
+
+  // Reads the log whether or not the mod is set up; an unknown session id shows all sessions.
+  on("command.run", { command: "gate-why" }, async ($, e) => {
+    const g = await loadedGate($);
+    const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
+    const session = await $.session.id().catch(() => undefined);
+    return { text: whyText(text, e.args, session) };
+  }).catch(() => ({ text: failureText("gate-why") }));
 };

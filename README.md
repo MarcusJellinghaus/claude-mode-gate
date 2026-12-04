@@ -12,6 +12,38 @@ Requires Claude Code 2.1.326 or newer.
 - `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back.
 - `/gate-status` shows the baseline, the active profiles and the config state.
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
+- `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. A `-` marks an absent tool, rule or profile:
+
+```text
+Last 2 verdicts (this session):
+2026-10-09T10:15:00.000Z ask Bash source=bash-downgrade rule=- profile=- agent=main
+2026-10-09T10:15:07.000Z allow Bash source=rule rule=Bash(git commit *) profile=git-write agent=main
+```
+
+## Band
+
+A line above the prompt shows the rule sets in force, so a forgotten profile stays visible:
+
+- `mode-gate: baseline + git-write, issues` with profiles active, in switch-on order.
+- `mode-gate: baseline` with no profile active.
+- `mode-gate: baseline (config invalid)` when the config has an error.
+- `mode-gate: not set up — run /gate-setup` without a user config.
+- `mode-gate: config not loaded yet` after `/clear`, until a command or tool call loads the config.
+
+While the Claude Code version check has not passed, the line ends with ` (version check failed)`. The band gives way to a survey.
+
+## Decision log
+
+The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged while the mod is not set up. Add the log folder to your `.gitignore`.
+
+- Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
+- Entries can be lost when two sessions share the folder, or briefly during a hot reload.
+- A malformed line is kept until it ages out.
+- A rejected read, including a file over 4 MiB, fails the write and keeps the file as it is.
+- A UNC `logDir` (`\\server\share\...`) fails.
+- Waiting for queued log writes can push the permission check over Claude Code's hook budget; the call then fails closed.
+- While writes fail, `/gate-status` shows `log: failing`. The next successful write clears it.
+- A verdict from the gate's own failure path (the gate failed, call denied or asking) is not logged.
 
 ## What the gate does with each call
 

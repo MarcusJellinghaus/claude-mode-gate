@@ -8,6 +8,7 @@ import type {
   SessionStartInput,
   Settings,
 } from "claude-code";
+import { mock } from "claude-code/testing";
 import type { GateState } from "../hooks/commands";
 import { FLOOR } from "../hooks/engine-version";
 
@@ -26,7 +27,14 @@ export interface HarnessOptions {
   env?: Readonly<Record<string, string>>;
   files?: Readonly<Record<string, string>>;
   // Overrides fs.read per call (POSIX `path`, `call` from 0): hold it, reject it, or vary the content.
+  // A file fs.write stored is read back without it.
   read?: (path: string, call: number) => Promise<string>;
+  // Gates each fs.write (POSIX `path`, `call` from 0): true answers { deny }, so the mod's $.fs.write rejects; false stores it.
+  write?: (path: string, text: string, call: number) => boolean;
+  // The answer to $.session.id(); default "s1". null leaves it unanswered, so the call rejects.
+  sessionId?: string | null;
+  // Where mock.clock starts, in ms; default 0. false leaves clock.now unanswered, so it rejects.
+  clock?: number | false;
   // null leaves settings.read unanswered, so every read rejects.
   settings?: Readonly<Partial<Record<Source, Settings>>> | null;
   // null leaves session.root unanswered, so the kit's bottom hook throws.
@@ -74,6 +82,8 @@ export interface Harness {
   // The calls answered, in order: `fs.read <path>`, `settings.read <source>`, `state.set gate`, ...
   log: string[];
   gate: () => GateState | undefined;
+  // A file's current text, POSIX path: what the config seed or the last fs.write left.
+  file: (path: string) => string | undefined;
   // Every $.ui.log text, in order.
   uiLogs: string[];
   // Resolves with the n-th $.ui.log text (from 0) once it is recorded; $.ui.log returns no promise to await.
@@ -108,6 +118,7 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     writes: [],
     log: [],
     gate: () => h.writes.at(-1),
+    file: (path) => files.get(path),
     uiLogs: [],
     loggedAt: (n) => textAt(h.uiLogs, n),
     toasts: [],
@@ -132,10 +143,28 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     h.log.push(`fs.exists ${posix(e.path)}`);
     return { value: files.has(posix(e.path)) };
   });
+  // A written file skips the read override and its counter, so call-indexed overrides keep their meaning.
+  const written = new Set<string>();
   on("fs.read", async (_$, e) => {
-    h.log.push(`fs.read ${posix(e.path)}`);
-    return { value: await read(posix(e.path), reads++) };
+    const path = posix(e.path);
+    h.log.push(`fs.read ${path}`);
+    if (written.has(path)) return { value: files.get(path) ?? "" };
+    return { value: await read(path, reads++) };
   });
+  let writeCalls = 0;
+  on("fs.write", (_$, e) => {
+    const path = posix(e.path);
+    h.log.push(`fs.write ${path}`);
+    // A throwing test hook is skipped by the kit, so a refused write is a `{ deny }`.
+    if (options.write?.(path, e.text, writeCalls++) === true)
+      return { deny: "test: write refused" };
+    files.set(path, e.text);
+    written.add(path);
+    return { value: undefined };
+  });
+  const { sessionId = "s1", clock = 0 } = options;
+  if (sessionId !== null) on("session.id", () => ({ value: sessionId }));
+  if (clock !== false) mock.clock(on, { now: clock });
   const { stat = (): { realPath?: string } => ({}), cwd = ROOT } = options;
   on("fs.stat", (_$, e) => {
     h.log.push(`fs.stat ${posix(e.path)} resolve=${String(e.resolve)}`);

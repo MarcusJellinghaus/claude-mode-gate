@@ -10,7 +10,6 @@ export interface GateState {
   started: boolean;
   headless?: boolean;
   logFailing?: boolean;
-  seenIds?: string[];
   assignments?: Record<string, { parent: string; profiles: string[] }>;
   pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
@@ -57,6 +56,12 @@ export function reset(gate: GateState | undefined): GateState {
   if (gate?.headless !== undefined) kept.headless = gate.headless;
   if (gate?.versionOk !== undefined) kept.versionOk = gate.versionOk;
   return kept;
+}
+
+/** Sets or clears the log-failing flag; the same gate comes back when nothing changes, so nothing is written. */
+export function withLogFailing(gate: GateState | undefined, failing: boolean): GateState {
+  const base = gate ?? initial();
+  return (base.logFailing === true) === failing ? base : { ...base, logFailing: failing };
 }
 
 const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;

@@ -4,6 +4,95 @@ import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
 import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
+const BAND = {
+  hasSurvey: false,
+  isCollapsed: false,
+  isWorking: false,
+  maxRows: 5,
+  bodyColumns: 80,
+  scroll: { offset: 0, bodyRows: 5 },
+  view: {},
+};
+
+const mountBand = ($: Engine, props = BAND) =>
+  $.ui.mount({ plugin: "mode-gate", surface: "terminal", component: "AbovePrompt", props });
+
+const bandOf = async (ui: Awaited<ReturnType<typeof mountBand>>): Promise<string | undefined> =>
+  (await ui.find({ type: "Text" }))?.text;
+
+// The probe: a mounted AbovePrompt redraws on a state write, with no invalidate call.
+test("the band redraws after /gate-on and /gate-off", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+  await $.command.run(run("gate-on", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline + git-write");
+  await $.command.run(run("gate-off", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+});
+
+test("the band lists two profiles in switch-on order", async ($, on) => {
+  const profile = { description: "d", allow: ["Read"] };
+  const files = { [USER_CONFIG]: JSON.stringify({ profiles: { a: profile, b: profile } }) };
+  harness(on, { files });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  await $.command.run(run("gate-on", "b"));
+  await $.command.run(run("gate-on", "a"));
+  expect(await bandOf(ui)).toBe("mode-gate: baseline + b, a");
+});
+
+test("the band says not set up without a user file", async ($, on) => {
+  harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: not set up — run /gate-setup");
+});
+
+test("the band says config invalid for a broken user file", async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: "{" } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: baseline (config invalid)");
+});
+
+test("the band shows the version suffix below the floor", async ($, on) => {
+  harness(on, { version: { version: "2.1.300", base: "2.1.300" } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toMatch(/ \(version check failed\)$/);
+});
+
+test("the band is neutral after session.end and reads a failed lazy load", async ($, on) => {
+  let content = "{}";
+  harness(on, { read: () => Promise.resolve(content) });
+  await $.session.start(begin());
+  await $.session.end(clear);
+  const ui = await mountBand($);
+  const neutral = await bandOf(ui);
+  expect(neutral).toMatch(/^mode-gate: /);
+  expect(neutral).not.toContain("baseline");
+  expect(neutral).not.toContain("(config invalid)");
+  expect(neutral).not.toContain("not set up");
+  content = "{";
+  await $.command.run(run("gate-status"));
+  expect(await bandOf(ui)).toContain("(config invalid)");
+});
+
+test("the band yields to a survey", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($, { ...BAND, hasSurvey: true });
+  expect(await ui.find({ type: "Text", text: /mode-gate:/ })).toBeUndefined();
+});
+
+// The kit cannot mount the slot of a plugin that is not loaded: a mount's `plugin` names only
+// whose elements its acts address. The engine's `part` stamp shows the row is the mod's own.
+test("the band draws in the mod's own slot", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await ui.drawn()).toMatchObject({ type: "Text", part: { plugin: "mode-gate" } });
+});
+
 // Holds the first fs.read, which is /gate-status's: it starts first and reads the user config.
 function heldFirstRead(): {
   held: ReturnType<typeof hold>;
@@ -101,7 +190,7 @@ test("an sdk /gate-on switches on while headless is unset", async ($, on) => {
   expect(h.gate()?.headless).toBeUndefined();
 });
 
-const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check"];
+const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check", "gate-why"];
 const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
@@ -145,7 +234,6 @@ for (const end of [clear, other]) {
     const seed = {
       assignments: { a: { parent: "main", profiles: ["x"] } },
       pending: { p: { requested: ["x"], caller: "main" } },
-      seenIds: ["t1"],
       logFailing: true,
     };
     const h = harness(on, { seed });
@@ -178,7 +266,7 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   expect(status.text).toContain("Active profiles: none");
 });
 
-test("session.start registers the four commands as immediate", async ($, on) => {
+test("session.start registers the five commands as immediate", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
   expect(h.commands.map((c) => c.name)).toEqual(NAMES);
@@ -187,7 +275,65 @@ test("session.start registers the four commands as immediate", async ($, on) => 
     expect(c.description).not.toBe("");
   }
   const hinted = h.commands.filter((c) => c.argumentHint !== undefined).map((c) => c.name);
-  expect(hinted).toEqual(["gate-on", "gate-off"]);
+  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why"]);
+});
+
+const LOG = "/repo/logs/mode-gate.log.jsonl";
+const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
+
+test("/gate-why after one logged check shows it", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/^Last 1 verdicts \(this session\):\n.* ask Bash source=bash-downgrade /);
+});
+
+test("/gate-why reads the log in the configured logDir", async ($, on) => {
+  const h = harness(on, { files: { [USER_CONFIG]: '{"logDir":"out"}' } });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(h.log).toContain("fs.exists /repo/out/mode-gate.log.jsonl");
+  expect(text).toMatch(/^Last 1 verdicts/);
+});
+
+test("/gate-why with a missing log shows the empty text", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toBe("No verdicts logged in this session.");
+});
+
+// Seeded, not written by the mod: a file the mod wrote is read past the override.
+test("/gate-why fails with its own text when the log read rejects", async ($, on) => {
+  const files = { [USER_CONFIG]: "{}", [LOG]: '{"time":"t","verdict":"ask","source":"x"}\n' };
+  const texts = new Map(Object.entries(files));
+  const read = (path: string): Promise<string> =>
+    path === LOG ? Promise.reject(new Error("locked")) : Promise.resolve(texts.get(path) ?? "");
+  harness(on, { files, read });
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toBe("mode-gate: /gate-why failed, nothing changed.");
+});
+
+test("/gate-why without a session id shows all sessions", async ($, on) => {
+  harness(on, { sessionId: null });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/^Last 1 verdicts \(all sessions\):\n/);
+});
+
+test("/gate-why never shows the rule of Claude Code's deny", async ($, on) => {
+  const secret = "FAKE-SECRET-123";
+  const rule = `Bash(curl -H "Authorization: Bearer ${secret}" *)`;
+  harness(on, { check: () => ({ decision: "deny", rule }) });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/ deny Bash source=claude-code rule=- /);
+  expect(text).not.toContain(secret);
 });
 
 const startLoads: [string, Parameters<typeof harness>[1]][] = [
@@ -200,7 +346,7 @@ for (const [outcome, options] of startLoads) {
     const h = harness(on, options);
     await $.session.start(begin());
     const registered = h.log.flatMap((c, i) => (c.startsWith("command.register") ? [i] : []));
-    expect(registered).toHaveLength(4);
+    expect(registered).toHaveLength(5);
     expect(h.log.indexOf("state.set gate")).toBeGreaterThan(Math.max(...registered));
   });
 }
