@@ -58,6 +58,12 @@ export function reset(gate: GateState | undefined): GateState {
   return kept;
 }
 
+/** Sets or clears the log-failing flag; the same gate comes back when nothing changes, so nothing is written. */
+export function withLogFailing(gate: GateState | undefined, failing: boolean): GateState {
+  const base = gate ?? initial();
+  return (base.logFailing === true) === failing ? base : { ...base, logFailing: failing };
+}
+
 const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;
 
 /**

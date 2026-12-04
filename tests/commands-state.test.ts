@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { failureText, notSetUp, reset, start, withConfig } from "../plugin/hooks/commands";
+import {
+  failureText,
+  notSetUp,
+  reset,
+  start,
+  withConfig,
+  withLogFailing,
+} from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
 import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
 
@@ -197,6 +204,45 @@ describe("withConfig", () => {
 
   it.each([true, false])("never changes started %s", (started) => {
     expect(withConfig({ active: [], started }, okResult()).started).toBe(started);
+  });
+});
+
+describe("withLogFailing", () => {
+  it("clearing a gate without the flag returns the same object", () => {
+    const before = { active: ["git-write"], started: true };
+    expect(withLogFailing(before, false)).toBe(before);
+  });
+
+  it("clearing a gate flagged false returns the same object", () => {
+    const before = fullGate({ logFailing: false });
+    expect(withLogFailing(before, false)).toBe(before);
+  });
+
+  it("clears a set flag to false", () => {
+    const before = fullGate({ logFailing: true });
+    expect(withLogFailing(before, false)).toStrictEqual({ ...before, logFailing: false });
+  });
+
+  it("sets the flag on an unflagged gate", () => {
+    const before = fullGate({ logFailing: false });
+    expect(withLogFailing(before, true)).toStrictEqual({ ...before, logFailing: true });
+  });
+
+  it("returns a gate already flagged as the same object", () => {
+    const before = fullGate({ logFailing: true });
+    expect(withLogFailing(before, true)).toBe(before);
+  });
+
+  it("starts from a fresh state when there is no gate", () => {
+    expect(withLogFailing(undefined, true)).toStrictEqual({
+      active: [],
+      started: false,
+      logFailing: true,
+    });
+  });
+
+  it("keeps the flag through reset", () => {
+    expect(reset(withLogFailing(fullGate({ logFailing: false }), true)).logFailing).toBe(true);
   });
 });
 
