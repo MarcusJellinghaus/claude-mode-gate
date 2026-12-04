@@ -1,5 +1,6 @@
 import {
   BUILTIN_PROFILE_NAMES,
+  isBareMcpServer,
   isValidProfileName,
   parseRule,
   profileNameMessage,
@@ -73,10 +74,12 @@ interface Known {
   rule: Rule;
 }
 
+// baselineAllow marks a user or policy allow: only write imports those, so add does not list them.
 interface LeftOut {
   raw: string;
   source: string;
   reason: string;
+  baselineAllow?: true;
 }
 
 // Asks are already expanded to their families; the inexpressible ones wait for the narrowing check.
@@ -125,7 +128,6 @@ const LOCAL_SETTINGS =
 const NO_BASH_ALLOW = "No Bash allow in the baseline: every Bash call will ask.";
 const WORKSPACE_PREFIX = "mcp__mcp-workspace__";
 const FLAG_LISTS: readonly string[] = ["allow", "ask", "deny"];
-const MCP_PREFIX = "mcp__";
 const MCP_SERVER_WILDCARD = /^mcp__.+__\*$/;
 
 // Claude Code applies a whole-tool Edit or Read ask to the whole family; the gate matches tools one by one.
@@ -213,17 +215,18 @@ function ruleList(source: SourceName, list: string, value: unknown, leftOut: Lef
 function permissionLists(
   source: SourceName,
   value: unknown,
-): { allow: Entry[]; ask: Entry[]; leftOut: LeftOut[] } {
+): { allow: Entry[]; ask: Entry[]; leftOut: LeftOut[]; allowLeftOut: LeftOut[] } {
   const leftOut: LeftOut[] = [];
+  const allowLeftOut: LeftOut[] = [];
   const perms = isPlainObject(value) ? value["permissions"] : undefined;
-  if (perms === undefined) return { allow: [], ask: [], leftOut };
+  if (perms === undefined) return { allow: [], ask: [], leftOut, allowLeftOut };
   if (!isPlainObject(perms)) {
     leftOut.push({ raw: "permissions", source, reason: "not an object" });
-    return { allow: [], ask: [], leftOut };
+    return { allow: [], ask: [], leftOut, allowLeftOut };
   }
-  const allow = ruleList(source, "allow", perms["allow"], leftOut);
+  const allow = ruleList(source, "allow", perms["allow"], allowLeftOut);
   const ask = ruleList(source, "ask", perms["ask"], leftOut);
-  return { allow, ask, leftOut };
+  return { allow, ask, leftOut, allowLeftOut };
 }
 
 // Claude Code then ignores the rules of every other source, so the config must too.
@@ -263,12 +266,13 @@ function expandAsk(ask: Checked): Checked[] {
 // User and policy rules apply everywhere, so their allows go into the baseline; project and local allows belong to this repo.
 function collectSource(collected: Collected, source: CheckedSource, value: unknown): void {
   const lists = permissionLists(source, value);
-  const allows =
-    source === "user" || source === "policy" ? collected.baselineAllows : collected.profileAllows;
-  collected.leftOut.push(...lists.leftOut);
+  const toBaseline = source === "user" || source === "policy";
+  const allows = toBaseline ? collected.baselineAllows : collected.profileAllows;
+  const allowLeftOut = (l: LeftOut): LeftOut => (toBaseline ? { ...l, baselineAllow: true } : l);
+  collected.leftOut.push(...lists.leftOut, ...lists.allowLeftOut.map(allowLeftOut));
   for (const entry of lists.allow) {
     const checked = checkRule(entry, "allow");
-    if ("leftOut" in checked) collected.leftOut.push(checked.leftOut);
+    if ("leftOut" in checked) collected.leftOut.push(allowLeftOut(checked.leftOut));
     else allows.push({ entry, rule: checked.rule });
   }
   for (const entry of lists.ask) {
@@ -317,16 +321,6 @@ function withoutAsked(allows: Checked[], asks: readonly Known[], leftOut: LeftOu
   });
 }
 
-// The server ends at the first "__" after the prefix, so a bare server has none.
-function isBareMcpServer(tool: string): boolean {
-  return tool.startsWith(MCP_PREFIX) && !tool.slice(MCP_PREFIX.length).includes("__");
-}
-
-// The text up to the first "__" after the prefix.
-function mcpServer(tool: string): string {
-  return tool.slice(MCP_PREFIX.length).split("__")[0] ?? "";
-}
-
 function family(tool: string): readonly string[] {
   return FAMILIES.find((members) => members.includes(tool)) ?? [tool];
 }
@@ -336,10 +330,8 @@ function family(tool: string): readonly string[] {
 function narrows(ask: string, allow: Rule): boolean {
   const open = ask.indexOf("(");
   const tool = open < 0 ? ask : ask.slice(0, open);
-  const sameServer =
-    tool.startsWith(MCP_PREFIX) &&
-    isBareMcpServer(allow.tool) &&
-    mcpServer(tool) === mcpServer(allow.tool);
+  // A bare server allow also covers every tool under it; the family check covers the server itself.
+  const sameServer = isBareMcpServer(allow.tool) && tool.startsWith(`${allow.tool}__`);
   if (!family(tool).includes(allow.tool) && !sameServer) return false;
   if (tool !== "Bash") return true;
   const head = open < 0 ? "" : (ask.slice(open + 1, -1).split("*")[0] ?? "");
@@ -472,7 +464,8 @@ function planAdd(collected: Collected, name: string, fileText: string): Plan {
   const isAsked = (k: Known): boolean => newAsks.some((a) => samePattern(a.rule, k.rule));
   const removed = oldAllows.filter(isAsked).map((k) => k.entry.raw);
   const kept = oldAllows.filter((k) => !isAsked(k));
-  const leftOut = [...collected.leftOut];
+  // add never imports user or policy allows, so listing them as left out would suggest the others were.
+  const leftOut = collected.leftOut.filter((l) => l.baselineAllow !== true);
   const skipped = Object.hasOwn(profiles, name);
   const profileAllows = skipped
     ? []

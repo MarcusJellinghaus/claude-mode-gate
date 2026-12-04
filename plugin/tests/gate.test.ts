@@ -774,11 +774,21 @@ test("/gate-setup write from the composer writes, reloads and redraws", async ($
   expect(h.gate()?.config).toMatchObject({ ok: true, setUp: true });
 });
 
-test("/gate-setup add from the composer adds the profile", async ($, on) => {
-  const h = harness(on, { files: { [USER_CONFIG]: "{}" }, settings: LOCAL_ALLOW });
+// The seeded failed config stands in for a stale one; only the reload can change the band.
+test("/gate-setup add from the composer adds the profile, reloads and redraws", async ($, on) => {
+  const baseline = { name: "baseline", allow: [], ask: [], deny: [] };
+  const stale = { errors: [], baseline, logDir: "/repo/logs", warnings: [] };
+  const h = harness(on, {
+    files: { [USER_CONFIG]: "{}" },
+    settings: LOCAL_ALLOW,
+    seed: { config: { ...stale, ok: false, startProfiles: [] } },
+  });
   await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline (config invalid)");
   const result = await $.command.run(setup("add x"));
   expect(result.exitCode).toBe(0);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
   const file = JSON.parse(h.file(USER_CONFIG) ?? "{}") as { profiles?: Record<string, unknown> };
   expect(file.profiles?.["x"]).toBeDefined();
   const config = h.gate()?.config;

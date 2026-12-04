@@ -3,6 +3,7 @@ import {
   BUILTIN_PROFILE_NAMES,
   OVER_BROAD_ERROR,
   OVER_BROAD_WARNING,
+  isBareMcpServer,
   isValidProfileName,
   parseRule,
   profileNameMessage,
@@ -49,6 +50,18 @@ describe("profileNameMessage", () => {
 describe("BUILTIN_PROFILE_NAMES", () => {
   it("lists the shipped profiles", () => {
     expect(BUILTIN_PROFILE_NAMES).toEqual(["git-write"]);
+  });
+});
+
+describe("isBareMcpServer", () => {
+  const CASES: [string, boolean][] = [
+    ["mcp__s", true],
+    ["mcp__s-x", true],
+    ["mcp__s__t", false],
+    ["Read", false],
+  ];
+  it.each(CASES)("%s -> %s", (tool, expected) => {
+    expect(isBareMcpServer(tool)).toBe(expected);
   });
 });
 

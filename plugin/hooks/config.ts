@@ -243,8 +243,8 @@ export const METACHARACTER_WARNING =
 const hasMetacharacter = (rule: Rule): boolean =>
   rule.kind !== "whole" && BASH_METACHARACTERS.some((m) => rule.arg.includes(m));
 
-// The server ends at the first "__" after the prefix, so a bare server has none.
-function isBareMcpServer(tool: string): boolean {
+/** Whether a tool names a whole MCP server: the server ends at the first "__" after the prefix, so a bare one has none. */
+export function isBareMcpServer(tool: string): boolean {
   return tool.startsWith(MCP_PREFIX) && !tool.slice(MCP_PREFIX.length).includes("__");
 }
 
