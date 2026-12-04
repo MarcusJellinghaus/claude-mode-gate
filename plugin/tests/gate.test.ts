@@ -190,7 +190,7 @@ test("an sdk /gate-on switches on while headless is unset", async ($, on) => {
   expect(h.gate()?.headless).toBeUndefined();
 });
 
-const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check"];
+const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check", "gate-why"];
 const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
@@ -266,7 +266,7 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   expect(status.text).toContain("Active profiles: none");
 });
 
-test("session.start registers the four commands as immediate", async ($, on) => {
+test("session.start registers the five commands as immediate", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
   expect(h.commands.map((c) => c.name)).toEqual(NAMES);
@@ -275,7 +275,65 @@ test("session.start registers the four commands as immediate", async ($, on) => 
     expect(c.description).not.toBe("");
   }
   const hinted = h.commands.filter((c) => c.argumentHint !== undefined).map((c) => c.name);
-  expect(hinted).toEqual(["gate-on", "gate-off"]);
+  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why"]);
+});
+
+const LOG = "/repo/logs/mode-gate.log.jsonl";
+const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
+
+test("/gate-why after one logged check shows it", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/^Last 1 verdicts \(this session\):\n.* ask Bash source=bash-downgrade /);
+});
+
+test("/gate-why reads the log in the configured logDir", async ($, on) => {
+  const h = harness(on, { files: { [USER_CONFIG]: '{"logDir":"out"}' } });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(h.log).toContain("fs.exists /repo/out/mode-gate.log.jsonl");
+  expect(text).toMatch(/^Last 1 verdicts/);
+});
+
+test("/gate-why with a missing log shows the empty text", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toBe("No verdicts logged in this session.");
+});
+
+// Seeded, not written by the mod: a file the mod wrote is read past the override.
+test("/gate-why fails with its own text when the log read rejects", async ($, on) => {
+  const files = { [USER_CONFIG]: "{}", [LOG]: '{"time":"t","verdict":"ask","source":"x"}\n' };
+  const texts = new Map(Object.entries(files));
+  const read = (path: string): Promise<string> =>
+    path === LOG ? Promise.reject(new Error("locked")) : Promise.resolve(texts.get(path) ?? "");
+  harness(on, { files, read });
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toBe("mode-gate: /gate-why failed, nothing changed.");
+});
+
+test("/gate-why without a session id shows all sessions", async ($, on) => {
+  harness(on, { sessionId: null });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/^Last 1 verdicts \(all sessions\):\n/);
+});
+
+test("/gate-why never shows the rule of Claude Code's deny", async ($, on) => {
+  const secret = "FAKE-SECRET-123";
+  const rule = `Bash(curl -H "Authorization: Bearer ${secret}" *)`;
+  harness(on, { check: () => ({ decision: "deny", rule }) });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toMatch(/ deny Bash source=claude-code rule=- /);
+  expect(text).not.toContain(secret);
 });
 
 const startLoads: [string, Parameters<typeof harness>[1]][] = [
@@ -288,7 +346,7 @@ for (const [outcome, options] of startLoads) {
     const h = harness(on, options);
     await $.session.start(begin());
     const registered = h.log.flatMap((c, i) => (c.startsWith("command.register") ? [i] : []));
-    expect(registered).toHaveLength(4);
+    expect(registered).toHaveLength(5);
     expect(h.log.indexOf("state.set gate")).toBeGreaterThan(Math.max(...registered));
   });
 }

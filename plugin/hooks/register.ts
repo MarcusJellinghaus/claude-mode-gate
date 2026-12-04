@@ -40,7 +40,7 @@ import {
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { appendLogLine, bandText, logLine } from "./log-format";
+import { appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { Call, Decision, GuardResult, Verdict } from "./policy";
@@ -66,6 +66,12 @@ const COMMANDS: readonly CommandSpec[] = [
     immediate: true,
   },
   { name: "gate-check", description: "Validate the config without applying it", immediate: true },
+  {
+    name: "gate-why",
+    description: "Show the last verdicts and the rule that decided them",
+    argumentHint: "[n]",
+    immediate: true,
+  },
 ];
 
 type Untrusted = LoadDeps["untrustedEnv"];
@@ -471,4 +477,12 @@ export const register: Register = (on) => {
   on("command.run", { command: "gate-check" }, async ($) =>
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
+
+  // Reads the log whether or not the mod is set up; an unknown session id shows all sessions.
+  on("command.run", { command: "gate-why" }, async ($, e) => {
+    const g = await loadedGate($);
+    const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
+    const session = await $.session.id().catch(() => undefined);
+    return { text: whyText(text, e.args, session) };
+  }).catch(() => ({ text: failureText("gate-why") }));
 };

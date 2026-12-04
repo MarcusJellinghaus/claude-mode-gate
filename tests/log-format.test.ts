@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { appendLogLine, bandText, logLine } from "../plugin/hooks/log-format";
+import { appendLogLine, bandText, logLine, whyText } from "../plugin/hooks/log-format";
 import type { Source } from "../plugin/hooks/policy";
 
 type BandInput = Parameters<typeof bandText>[0];
@@ -157,4 +158,99 @@ describe("appendLogLine", () => {
   it.each(rows)("appends to %s", (_name, existing, expected) => {
     expect(appendLogLine(existing, "n", 3)).toBe(expected);
   });
+});
+
+const T0 = Date.parse("2026-10-09T10:15:00.000Z");
+const USAGE = "Usage: /gate-why [n]  (n is a positive integer, default 10)";
+const askLs: LogFacts = {
+  decision: { verdict: "ask", source: "bash-downgrade" },
+  ceiling: undefined,
+  call: { toolName: "Bash", input: {} },
+  session: "s1",
+  now: T0,
+};
+const ask = (over: Partial<LogFacts> = {}): string => logLine({ ...askLs, ...over });
+const logOf = (lines: readonly string[]): string => lines.map((l) => l + "\n").join("");
+const rowsOf = (text: string): string[] => text.split("\n").slice(1);
+
+describe("whyText", () => {
+  it("prints the pinned README example", () => {
+    const commit = ask({
+      decision: {
+        verdict: "allow",
+        source: "rule",
+        rule: "Bash(git commit *)",
+        profile: "git-write",
+      },
+      now: T0 + 7000,
+    });
+    const pinned = readFileSync("tests/fixtures/readme-gate-why.txt", "utf8");
+    expect(whyText(logOf([ask(), commit]), "", "s1")).toBe(pinned);
+  });
+
+  const s1 = ask({ call: { toolName: "Bash", input: {}, agentId: "one" } });
+  const s2 = ask({ session: "s2", call: { toolName: "Bash", input: {}, agentId: "two" } });
+  const none = ask({ session: undefined, call: { toolName: "Bash", input: {}, agentId: "x" } });
+
+  it("shows only this session's entries", () => {
+    const text = whyText(logOf([s2, s1, none]), "", "s1");
+    expect(text.split("\n")[0]).toBe("Last 1 verdicts (this session):");
+    expect(rowsOf(text)).toHaveLength(1);
+    expect(text).toContain("agent=one");
+    expect(text).not.toContain("agent=two");
+    expect(text).not.toContain("agent=x");
+  });
+
+  it("shows every session when the session is unknown", () => {
+    const text = whyText(logOf([s2, s1, none]), "", undefined);
+    expect(text.split("\n")[0]).toBe("Last 3 verdicts (all sessions):");
+    expect(rowsOf(text)).toHaveLength(3);
+  });
+
+  it.each([
+    ["no entry of this session", logOf([s2]), "s1", "No verdicts logged in this session."],
+    ["an empty log", "", undefined, "No verdicts logged yet."],
+  ])("prints the empty text for %s", (_name, log, session, text) => {
+    expect(whyText(log, "", session)).toBe(text);
+  });
+
+  it("prints - for an absent tool, rule and profile", () => {
+    const line = ask({ call: { toolName: 42, input: {} } });
+    expect(JSON.parse(line)).toMatchObject({ tool: null, rule: null });
+    expect(rowsOf(whyText(logOf([line]), "", "s1"))).toEqual([
+      "2026-10-09T10:15:00.000Z ask - source=bash-downgrade rule=- profile=- agent=main",
+    ]);
+  });
+
+  it("skips malformed lines", () => {
+    const log = logOf(["{oops", "[]", "42", "", s1, '{"time":1,"verdict":"ask","source":"x"}']);
+    expect(rowsOf(whyText(log, "", undefined))).toHaveLength(1);
+  });
+
+  const twelve = logOf(Array.from({ length: 12 }, (_, i) => ask({ now: T0 + i * 1000 })));
+
+  it.each([
+    ["", 10],
+    ["3", 3],
+    ["  3  ", 3],
+  ])("shows the last n entries for %j", (args, n) => {
+    const text = whyText(twelve, args, "s1");
+    expect(text.split("\n")[0]).toBe(`Last ${String(n)} verdicts (this session):`);
+    expect(rowsOf(text)).toHaveLength(n);
+    expect(
+      text.endsWith(
+        "2026-10-09T10:15:11.000Z ask Bash source=bash-downgrade rule=- profile=- agent=main",
+      ),
+    ).toBe(true);
+  });
+
+  it.each(["0", "-3", "abc", "05", "9007199254740993", "1 2"])(
+    "prints the usage line and the default 10 for %j",
+    (args) => {
+      const [usage, header, ...rows] = whyText(twelve, args, "s1").split("\n");
+      expect(usage).toBe(USAGE);
+      expect(header).toBe("Last 10 verdicts (this session):");
+      expect(rows).toHaveLength(10);
+    },
+  );
 });
