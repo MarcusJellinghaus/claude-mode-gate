@@ -103,6 +103,19 @@ describe("repo structure", () => {
     expect(imports.filter((line) => !/^\s*import\s+type\s/.test(line))).toEqual([]);
   });
 
+  it("keeps plugin/hooks/setup.ts free of the `$` runtime, with runtime imports only from config.ts", () => {
+    const source = read("plugin/hooks/setup.ts");
+    expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
+    // Whole statements, so an import Prettier wraps over several lines still counts.
+    const statements = source
+      .replace(/^\s*\/\/.*$/gm, "")
+      .split(";")
+      .map((statement) => statement.trim());
+    const imports = statements.filter((statement) => /^import\s/.test(statement));
+    const runtime = imports.filter((statement) => !/^import\s+type\s/.test(statement));
+    expect(runtime.filter((statement) => !statement.endsWith('"./config"'))).toEqual([]);
+  });
+
   it("names exactly one hooks module, and the file exists", () => {
     const hooks = JSON.parse(read("plugin/hooks/hooks.json")) as { modules?: string[] };
     expect(hooks.modules).toEqual(["./register.ts"]);

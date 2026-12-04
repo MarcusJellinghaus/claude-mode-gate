@@ -128,6 +128,19 @@ module.exports = {
       to: { dependencyTypesNot: ["type-only"] },
     },
     {
+      name: "setup-imports-only-config-and-policy",
+      comment: "setup.ts is pure: it may import config.ts and only types from policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/setup\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(config|policy)\\.ts$" },
+    },
+    {
+      name: "setup-imports-only-types-from-policy",
+      severity: "error",
+      from: { path: "^plugin/hooks/setup\\.ts$" },
+      to: { path: "^plugin/hooks/policy\\.ts$", dependencyTypesNot: ["type-only"] },
+    },
+    {
       name: "log-format-imports-only-policy",
       comment: "log-format.ts is pure: it may import only types from policy.ts.",
       severity: "error",
