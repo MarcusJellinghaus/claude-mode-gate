@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `explain.ts` argument parsing, with its gates — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `tests/explain-parse.test.ts`, `parseExplainArgs` in `plugin/hooks/explain.ts`, coverage entry, cruiser rules, repo-structure row
-- [ ] Quality checks: `npm run format`, `npm run check` — fix all issues
-- [ ] Commit message prepared: `feat(hooks): parse /gate-explain arguments`
+- [x] Implementation: `tests/explain-parse.test.ts`, `parseExplainArgs` in `plugin/hooks/explain.ts`, coverage entry, cruiser rules, repo-structure row
+- [x] Quality checks: `npm run format`, `npm run check` — fix all issues
+- [x] Commit message prepared: `feat(hooks): parse /gate-explain arguments`
 
 ### Step 2: `explain.ts` decision text and notes, fixtures, module docs — [step_2.md](./steps/step_2.md)
 
