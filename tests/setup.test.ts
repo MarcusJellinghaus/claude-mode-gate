@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { profileNameMessage } from "../plugin/hooks/config";
 import { runSetup } from "../plugin/hooks/setup";
 import type { SetupResult } from "../plugin/hooks/setup";
 import { DEFAULT_CONFIG, USER_CONFIG } from "./config-fixtures";
-import { input, loaded, settings } from "./fixtures/setup/inputs";
+import { input, loaded, perms, settings } from "./fixtures/setup/inputs";
 
 const USAGE = "Usage: /gate-setup [write|add] [name]";
 const VALID = JSON.stringify({ baseline: { allow: ["Read"] } });
@@ -149,5 +150,118 @@ describe("runSetup: the plan", () => {
     expect(r.exitCode).toBe(0);
     expect(r.write).toBeUndefined();
     expect(r.text).toContain("Nothing to add");
+  });
+});
+
+interface WrittenFile {
+  baseline: { allow: string[]; ask: string[]; deny: string[] };
+  profiles?: Record<string, { description: string; delegable: boolean; allow: string[] }>;
+}
+
+function written(r: SetupResult): WrittenFile {
+  expectWritten(r);
+  return JSON.parse(r.write?.text ?? "") as WrittenFile;
+}
+
+function write(overrides: Parameters<typeof input>[0] = {}): WrittenFile {
+  return written(runSetup(input({ args: "write", ...overrides })));
+}
+
+function profileNames(file: WrittenFile): string[] {
+  return Object.keys(file.profiles ?? {});
+}
+
+describe("runSetup: allow routing", () => {
+  it("puts the user and policy allows into the baseline, in that order", () => {
+    const file = write({
+      settings: settings({ user: perms({ allow: ["Read"] }), policy: perms({ allow: ["Grep"] }) }),
+    });
+    expect(file.baseline.allow).toStrictEqual(["Read", "Grep"]);
+    expect(file.profiles).toBeUndefined();
+  });
+
+  it("puts the project and local allows into the project profile", () => {
+    const file = write({
+      settings: settings({
+        project: perms({ allow: ["Bash(npm run check)"] }),
+        local: perms({ allow: ["Bash(npm test)"] }),
+      }),
+    });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual([
+      "Bash(npm run check)",
+      "Bash(npm test)",
+    ]);
+    expect(file.baseline).toStrictEqual({ allow: [], ask: [], deny: [] });
+  });
+
+  it("writes an empty baseline when only the project has allows", () => {
+    const file = write({ settings: settings({ local: perms({ allow: ["Read"] }) }) });
+    expect(file.baseline.allow).toStrictEqual([]);
+    expect(profileNames(file)).toStrictEqual(["claude-mode-gate"]);
+  });
+});
+
+describe("runSetup: input shape", () => {
+  it("leaves out permissions that are not an object", () => {
+    const r = runSetup(input({ args: "write", settings: settings({ local: perms("x") }) }));
+    expect(written(r).profiles).toBeUndefined();
+    expect(r.text).toContain("permissions (local): not an object");
+  });
+
+  it("leaves out an allow that is not a list", () => {
+    const r = runSetup(input({ settings: settings({ user: perms({ allow: "Read" }) }) }));
+    expect(r.text).toContain("allow (user): not a list");
+  });
+
+  it("leaves out an entry that is not a string and keeps the rest", () => {
+    const r = runSetup(
+      input({ args: "write", settings: settings({ user: perms({ allow: [3, "Read"] }) }) }),
+    );
+    expect(written(r).baseline.allow).toStrictEqual(["Read"]);
+    expect(r.text).toContain("3 (user): not a string");
+  });
+
+  it.each([{ model: "x" }, null, "x"])("reads the settings value %j as empty", (value) => {
+    const r = runSetup(input({ args: "write", settings: settings({ user: { value } }) }));
+    expect(written(r).baseline.allow).toStrictEqual([]);
+    expect(r.text).not.toContain("Left out");
+  });
+});
+
+describe("runSetup: profile names", () => {
+  const allowing = settings({ project: perms({ allow: ["Read"] }) });
+
+  it.each([
+    ["C:\\", "project"],
+    ["C:/", "project"],
+    ["/", "project"],
+    ["/a/claude-mode-gate/", "claude-mode-gate"],
+    ["C:\\a\\claude-mode-gate\\", "claude-mode-gate"],
+    ["/a/claude-mode-gate_5", "claude-mode-gate-5"],
+    ["/a/all", "project-all"],
+    ["/a/5x", "project-5x"],
+    ["/a/git-write", "project-git-write"],
+  ])("names the profile for root %j %j", (root, name) => {
+    expect(profileNames(write({ root, settings: allowing }))).toStrictEqual([name]);
+  });
+
+  it("refuses an invalid explicit name", () => {
+    const r = runSetup(input({ args: "write Bad_Name", settings: allowing }));
+    expectRefused(r, profileNameMessage("Bad_Name"));
+  });
+
+  it("refuses a built-in profile name", () => {
+    expectRefused(runSetup(input({ args: "write git-write", settings: allowing })), "built-in");
+  });
+
+  it("uses an explicit name with its description", () => {
+    const file = write({ args: "write mine", settings: allowing });
+    expect(file.profiles).toStrictEqual({
+      mine: {
+        description: "Rules from mine's Claude Code settings",
+        delegable: true,
+        allow: ["Read"],
+      },
+    });
   });
 });

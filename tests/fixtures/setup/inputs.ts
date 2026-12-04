@@ -29,6 +29,11 @@ export function loaded(
   return loadConfig(fakeDeps(files, { env }));
 }
 
+// A settings source whose `permissions` key holds the given value.
+export function perms(permissions: unknown): SourceRead {
+  return { value: { permissions } };
+}
+
 // All five settings sources read as empty objects, with the given ones replaced.
 export function settings(overrides: Partial<SetupInput["settings"]> = {}): SetupInput["settings"] {
   return {
