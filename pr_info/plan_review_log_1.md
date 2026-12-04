@@ -32,3 +32,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+pr_info/steps/step_3.md:60 — low — Step 3 removes `effectiveSet` from `commands.ts`, but no step updates the docs that still list "effective set" among its live helpers: `.claude/CLAUDE.md:150` (Architecture rules), and `docs/architecture/architecture.md:14` and `:38`. Steps 1 and 6 already edit both files, and step 8 only updates `docs/design.md`. Add the fix to step 3, or to step 8's WHERE.
+pr_info/steps/step_8.md:47 — low — Step 8 says to leave the `assignment.ts` Code structure entry unchanged, but that entry (`docs/design.md:231`) contains "(`profileHint` lives in `gate.ts`)". The step's "Done when" check (line 58) requires no `profileHint` left in `docs/design.md`, so the two instructions contradict each other. Tell the implementer to replace that parenthetical with `subagentHint`.
+
+**Decisions**:
+
+tasks
+
+- Add a doc update to pr_info/steps/step_3.md, or to step 8's WHERE list. Remove "effective set" from the list of `commands.ts` live helpers in `.claude/CLAUDE.md` (Architecture rules, around line 150) and in `docs/architecture/architecture.md` (around lines 14 and 38), since step 3 removes `effectiveSet` from `commands.ts`.
+- In pr_info/steps/step_8.md (around line 47), have the implementer replace the parenthetical "(`profileHint` lives in `gate.ts`)" in the `assignment.ts` Code structure entry of `docs/design.md` with its `subagentHint` equivalent, instead of leaving the entry unchanged. That keeps the step consistent with its 'Done when' check that no `profileHint` remains in `docs/design.md`.
+
+**Changes**:
+
+applied
+applied
+applied
