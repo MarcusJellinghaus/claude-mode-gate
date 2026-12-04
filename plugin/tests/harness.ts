@@ -45,6 +45,13 @@ export interface HarnessOptions {
   check?: (e: EventOf["tool.check"]) => ResultOf["tool.check"];
   // The tool's run, behind the permission check; its log line shows the call got through.
   run?: (e: EventOf["tool.run"]) => ResultOf["tool.run"];
+  // Answers $.fs.stat per POSIX path; default: the path exists and resolves to itself as received.
+  // A throwing test hook is skipped by the kit, so a missing path is a `{ deny }`.
+  stat?: (path: string) => { realPath?: string } | { deny: string };
+  // The answer to $.session.cwd(); default ROOT.
+  cwd?: string;
+  // "deny" makes the ui.toast hook beneath answer { deny }.
+  toast?: "record" | "deny";
 }
 
 // No bottom tool.call: in the kit, $.tool.call never reaches the test's own tool.call hook.
@@ -63,6 +70,10 @@ export interface Harness {
   uiLogs: string[];
   // Resolves with the n-th $.ui.log text (from 0) once it is recorded; $.ui.log returns no promise to await.
   loggedAt: (n: number) => Promise<string>;
+  // Every $.ui.toast text, in order.
+  toasts: string[];
+  // Resolves with the n-th $.ui.toast text (from 0) once it is recorded.
+  toastedAt: (n: number) => Promise<string>;
 }
 
 export function harness(on: On, options: HarnessOptions = {}): Harness {
@@ -72,12 +83,17 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   const { version = { version: FLOOR, base: FLOOR } } = options;
   const read =
     options.read ?? ((path: string) => Promise.resolve(files.get(path) ?? `missing ${path}`));
-  let waiters: { n: number; resolve: (text: string) => void }[] = [];
+  let waiters: { texts: string[]; n: number; resolve: (text: string) => void }[] = [];
   const wake = (): void => {
-    const ready = waiters.filter((w) => h.uiLogs.length > w.n);
-    waiters = waiters.filter((w) => h.uiLogs.length <= w.n);
-    for (const w of ready) w.resolve(h.uiLogs[w.n] ?? "");
+    const ready = waiters.filter((w) => w.texts.length > w.n);
+    waiters = waiters.filter((w) => w.texts.length <= w.n);
+    for (const w of ready) w.resolve(w.texts[w.n] ?? "");
   };
+  const textAt = (texts: string[], n: number): Promise<string> =>
+    new Promise((resolve) => {
+      waiters.push({ texts, n, resolve });
+      wake();
+    });
   const h: Harness = {
     envNames: [],
     commands: [],
@@ -85,11 +101,9 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     log: [],
     gate: () => h.writes.at(-1),
     uiLogs: [],
-    loggedAt: (n) =>
-      new Promise((resolve) => {
-        waiters.push({ n, resolve });
-        wake();
-      }),
+    loggedAt: (n) => textAt(h.uiLogs, n),
+    toasts: [],
+    toastedAt: (n) => textAt(h.toasts, n),
   };
   let reads = 0;
   let missed = competing === undefined;
@@ -113,6 +127,23 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   on("fs.read", async (_$, e) => {
     h.log.push(`fs.read ${posix(e.path)}`);
     return { value: await read(posix(e.path), reads++) };
+  });
+  const { stat = (): { realPath?: string } => ({}), cwd = ROOT } = options;
+  on("fs.stat", (_$, e) => {
+    h.log.push(`fs.stat ${posix(e.path)} resolve=${String(e.resolve)}`);
+    const answer = stat(posix(e.path));
+    if ("deny" in answer) return { deny: answer.deny };
+    const realPath = answer.realPath ?? e.path;
+    return { value: { kind: "file", size: 0, mtimeMs: 0, isLink: false, realPath } };
+  });
+  on("session.cwd", () => {
+    h.log.push("session.cwd");
+    return { value: cwd };
+  });
+  on("ui.toast", (_$, e) => {
+    h.toasts.push(e.text);
+    wake();
+    return options.toast === "deny" ? { deny: "no toast" } : { value: undefined };
   });
   if (root !== null)
     on("session.root", () => {

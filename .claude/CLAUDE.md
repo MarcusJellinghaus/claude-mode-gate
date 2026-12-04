@@ -107,7 +107,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | `npm run plugin:validate` | `claude plugin validate plugin --strict`, locally with the pinned Claude Code; CI also runs it on the floor                                                                                                                                                                                                                    |
 | `npm run plugin:test`     | kit tests in `plugin/tests/`, run by `claude plugin test` in the engine's sandbox                                                                                                                                                                                                                                              |
 | `npm run test`            | vitest unit tests; the engine types must be laid first (`npm run typecheck` or `npm run types:lay`), since `plugin/tsconfig.json` extends them                                                                                                                                                                                 |
-| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts` and `gate.ts`                                                                                                                                                                                                         |
+| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts`, `gate.ts`, `paths.ts` and `guards.ts`                                                                                                                                                                                |
 | `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                                                                                                                                     |
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. Run `npm run check` before every commit.
@@ -144,7 +144,9 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/policy.ts` is pure. It imports nothing and uses no `$`, no state, no I/O.
 - `plugin/hooks/register.ts` is thin wiring that calls `policy.ts`. Nothing imports it.
 - The data file `plugin/hooks/builtin-profiles.ts` imports nothing at runtime; it may import types from `policy.ts` only.
-- `plugin/hooks/config.ts` may import only `policy.ts` and `builtin-profiles.ts`.
+- `plugin/hooks/config.ts` may import only `policy.ts`, `builtin-profiles.ts` and `paths.ts`.
+- `plugin/hooks/paths.ts` is pure: it imports nothing and uses no `$`. It holds the path string helpers.
+- `plugin/hooks/guards.ts` is pure: it imports `paths.ts` at runtime and only types from `policy.ts`, and uses no `$`. It holds the path guard and the redirect hint.
 - `plugin/hooks/commands.ts` is pure: it imports only types from `policy.ts` and `config.ts`, and uses no `$`. It holds the `gate` state type, the transitions and the command texts, and the live helpers (effective set, available profiles, drop allow lists).
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks.

@@ -17,11 +17,16 @@ import {
   withConfig,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
-import { loadConfig } from "./config";
-import type { LoadDeps } from "./config";
+import { homeDirOf, loadConfig, trustedEnv } from "./config";
+import type { LoadDeps, LoadResult } from "./config";
 import { versionPasses, versionWarning } from "./engine-version";
 import { answerOf, callFromToolCall, callFromToolCheck, catchAction, gateDecision } from "./gate";
 import type { GateDeps } from "./gate";
+import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
+import type { GuardContext, PathHit } from "./guards";
+import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
+import type { StatFn } from "./paths";
+import type { Call, GuardResult } from "./policy";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -141,13 +146,91 @@ async function loadedGate($: EngineInterface): Promise<LoadedGate> {
   return loaded;
 }
 
-// Guards and redirect hints come with #7.
-function depsFor(gate: LoadedGate): GateDeps {
+const statOf =
+  ($: EngineInterface): StatFn =>
+  (p) =>
+    $.fs.stat(p, { resolve: true });
+
+const isRootedString = (p: string | undefined): p is string => p !== undefined && isRooted(p);
+
+// Where a rooted spelling lands; undefined when the walk cannot tell.
+async function realPathOf(p: string, stat: StatFn): Promise<string | undefined> {
+  const r = await resolveField(p, stat);
+  return "realPath" in r && isRooted(r.realPath) ? r.realPath : undefined;
+}
+
+// Each rooted spelling, then where it lands; a relative or empty value would make every
+// relative path "cannot verify", and an unverifiable walk adds nothing.
+async function withRealPaths(
+  paths: readonly (string | undefined)[],
+  stat: StatFn,
+): Promise<string[]> {
+  const spelled = paths.filter(isRootedString);
+  const real = await Promise.all(spelled.map((p) => realPathOf(p, stat)));
+  return [...spelled, ...real.filter(isRootedString)];
+}
+
+// Rebuilt per covered call, never stored. A repo-set HOME is withheld, as in the loader.
+async function guardContext($: EngineInterface, config: LoadResult): Promise<GuardContext> {
+  const stat = statOf($);
+  const deps = await loadDeps($);
+  const home = homeDirOf(trustedEnv(deps.env, deps.untrustedEnv).env);
+  const root = await $.session.root();
+  const cwd = await $.session.cwd();
+  // Unfiltered: it only adds project folders.
+  const mcp = await $.env.get("MCP_CODER_PROJECT_DIR");
+  // The root is walked once: its realPath is a project folder and anchors "inside the project".
+  const rootReal = isRooted(root) ? await realPathOf(root, stat) : undefined;
+  const others = await withRealPaths([cwd, mcp], stat);
+  const rooted = isRooted(root) ? [root] : [];
+  return {
+    projectDirs: [...rooted, ...others, ...(rootReal === undefined ? [] : [rootReal])],
+    rootRealPath: rootReal,
+    homeDirs: await withRealPaths([home], stat),
+    configFiles: await withRealPaths([config.configPath], stat),
+    logFiles: await withRealPaths([joinPath(config.logDir, LOG_FILE_NAME)], stat),
+  };
+}
+
+// A failure here rejects, so it reaches the hook's fail-closed catch.
+async function pathGuard(
+  $: EngineInterface,
+  call: Call,
+  setUp: boolean,
+  config: LoadResult,
+): Promise<PathHit | undefined> {
+  const targets = guardTargets(call);
+  if (targets === undefined) return undefined;
+  if (targets.paths.length === 0) return targets.asks[0];
+  const ctx = await guardContext($, config);
+  const stat = statOf($);
+  const resolved = await Promise.all(
+    targets.paths.map(async (path) => {
+      const c = candidatesOf(path, ctx.projectDirs, ctx.homeDirs[0]);
+      const found =
+        "unverifiable" in c ? [] : await Promise.all(c.map((p) => resolveField(p, stat)));
+      return { path, resolved: found };
+    }),
+  );
+  return checkPaths({ targets: resolved, asks: targets.asks, ctx, setUp });
+}
+
+function showToast($: EngineInterface, text: string): void {
+  try {
+    $.ui.toast(text);
+  } catch {
+    // An older engine may lack ui.toast; the decision stands.
+  }
+}
+
+// A config stored before redirectHints existed has none; the default covers it.
+function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
+  const hints = gate.config.ok ? gate.config.config.redirectHints : {};
   return {
     effectiveSet: (call) => effectiveSet(gate, call.agentId),
     dropAllows,
-    guards: [],
-    redirectHint: () => undefined,
+    guards,
+    redirectHint: (command) => redirectHint(command, hints),
     availableProfiles: (call) => availableProfiles(gate, call.agentId),
   };
 }
@@ -183,15 +266,22 @@ export const register: Register = (on) => {
     const claude = await next(e);
     if (claude.decision === "deny") return claude;
     const g = await loadedGate($);
+    const call = callFromToolCheck(e);
+    const setUp = !notSetUp(g.config);
+    // Before gateDecision, so the headless profile probe sees the guards.
+    const hit = await pathGuard($, call, setUp, g.config);
+    const guards = hit === undefined ? [] : [hit.result];
     const d = gateDecision({
-      call: callFromToolCheck(e),
+      call,
       claude,
       ceiling: e.ceiling,
-      setUp: !notSetUp(g.config),
+      setUp,
       versionOk: g.versionOk,
       headless: e.approver === undefined,
-      deps: depsFor(g),
+      deps: depsFor(g, guards),
     });
+    const toast = toastFor(hit, guards, d, call.toolName);
+    if (toast !== undefined) showToast($, toast);
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
@@ -204,7 +294,7 @@ export const register: Register = (on) => {
       setUp: !notSetUp(g.config),
       versionOk: g.versionOk,
       headless: false,
-      deps: depsFor(g),
+      deps: depsFor(g, []),
     });
     return d.verdict === "deny" ? { deny: answerOf(d).reason } : next(e);
   }).catch(($, e, next) => {

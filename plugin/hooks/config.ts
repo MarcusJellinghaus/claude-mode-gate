@@ -1,4 +1,5 @@
 import { builtinProfiles } from "./builtin-profiles";
+import { isAbsolutePath, joinPath } from "./paths";
 import { decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
 
@@ -86,10 +87,17 @@ interface CheckedFile {
   logDir?: string;
   baseline?: RuleSet;
   profiles: Record<string, Profile>;
+  redirectHints?: Record<string, string>;
 }
 
 /** The keys a config file may have at its top; any other is an error. */
-export const TOP_LEVEL_KEYS = ["$schema", "logDir", "baseline", "profiles"] as const;
+export const TOP_LEVEL_KEYS = [
+  "$schema",
+  "logDir",
+  "baseline",
+  "profiles",
+  "redirectHints",
+] as const;
 /** The keys the `baseline` object may have. */
 export const BASELINE_KEYS = ["allow", "ask", "deny"] as const;
 /** The keys a profile object may have. */
@@ -438,6 +446,29 @@ function checkProfiles(raw: unknown, issue: IssueSink): Record<string, Profile> 
   return Object.fromEntries(entries);
 }
 
+// Every problem is a warning: a bad hint only loses its text, it never weakens a decision.
+// fromEntries defines own keys, so `__proto__` stays an ordinary key.
+function checkRedirectHints(raw: unknown, issue: IssueSink): Record<string, string> | undefined {
+  if (!isPlainObject(raw)) {
+    issue("warning", "redirectHints", "expected an object of command → hint");
+    return undefined;
+  }
+  const kept = Object.entries(raw).filter((entry): entry is [string, string] => {
+    const [key, value] = entry;
+    const path = `redirectHints[${JSON.stringify(key)}]`;
+    if (key === "" || EDGE_SPACE.test(key)) {
+      issue("warning", path, "key must not be empty or have whitespace at its edges");
+      return false;
+    }
+    if (typeof value !== "string" || value === "") {
+      issue("warning", path, "expected a non-empty string");
+      return false;
+    }
+    return true;
+  });
+  return Object.fromEntries(kept);
+}
+
 function checkFile(input: unknown, source: Source): CheckedFile {
   const issues: Issue[] = [];
   const issue: IssueSink = (severity, path, message) => {
@@ -448,7 +479,7 @@ function checkFile(input: unknown, source: Source): CheckedFile {
     return { issues, profiles: {} };
   }
   checkKeys(input, "", TOP_LEVEL_KEYS, issue);
-  const { logDir, baseline, profiles } = input;
+  const { logDir, baseline, profiles, redirectHints } = input;
   const result: CheckedFile = { issues, profiles: {} };
   if (logDir !== undefined) {
     const checked = checkLogDir(logDir, issue);
@@ -459,6 +490,10 @@ function checkFile(input: unknown, source: Source): CheckedFile {
     if (lists) result.baseline = { name: "baseline", ...lists };
   }
   if (profiles !== undefined) result.profiles = checkProfiles(profiles, issue);
+  if (redirectHints !== undefined) {
+    const hints = checkRedirectHints(redirectHints, issue);
+    if (hints !== undefined) result.redirectHints = hints;
+  }
   return result;
 }
 
@@ -482,21 +517,6 @@ const ENV_NAMES: readonly EnvName[] = [
   "HOME",
   "USERPROFILE",
 ];
-
-// POSIX root, drive letter with a separator, UNC share.
-const ABSOLUTE_PATHS = [/^\//, /^[A-Za-z]:[\\/]/, /^\\\\/];
-
-/** True for a POSIX root, a drive letter with a separator or a UNC share, on any platform. */
-export function isAbsolutePath(p: string): boolean {
-  return ABSOLUTE_PATHS.some((pattern) => pattern.test(p));
-}
-
-/** Pure string join in the base's style; ".." is kept, so callers see the path as written. */
-export function joinPath(base: string, child: string): string {
-  if (base.endsWith("\\") || base.endsWith("/")) return base + child;
-  const sep = base.includes("\\") ? "\\" : "/";
-  return `${base}${sep}${child}`;
-}
 
 /**
  * Drops the variables a repo's settings set, with a warning each. Reads only the five names, so
@@ -530,14 +550,17 @@ const isAbsoluteDir = (dir: string | undefined): dir is string =>
   dir !== undefined && isAbsolutePath(dir);
 const configIn = (dir: string): string => joinPath(joinPath(dir, "mode-gate"), "config.json");
 
+/**
+ * The home folder the loader uses: the first absolute HOME or USERPROFILE of the trusted env, so
+ * the guards make the same choice.
+ */
+export function homeDirOf(env: ModeGateEnv): string | undefined {
+  return [env.HOME, env.USERPROFILE].find(isAbsoluteDir);
+}
+
 /** Finds the user config file: MODE_GATE_CONFIG, else XDG_CONFIG_HOME, else the home folder. */
 export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue: Issue } {
-  const {
-    MODE_GATE_CONFIG: explicit,
-    XDG_CONFIG_HOME: xdg,
-    HOME: home,
-    USERPROFILE: profile,
-  } = env;
+  const { MODE_GATE_CONFIG: explicit, XDG_CONFIG_HOME: xdg } = env;
   if (explicit !== undefined && explicit !== "") {
     if (isAbsolutePath(explicit)) return { path: explicit };
     return {
@@ -550,7 +573,7 @@ export function resolveConfigPath(env: ModeGateEnv): { path: string } | { issue:
     };
   }
   if (isAbsoluteDir(xdg)) return { path: configIn(xdg) };
-  const homeDir = [home, profile].find(isAbsoluteDir);
+  const homeDir = homeDirOf(env);
   if (homeDir !== undefined) return { path: configIn(joinPath(homeDir, ".config")) };
   return {
     issue: {
@@ -624,6 +647,7 @@ export type LoadResult =
         baseline: RuleSet;
         profiles: Record<string, Profile>;
         proposals: Record<string, Profile>;
+        redirectHints: Record<string, string>;
       };
       configPath?: string;
       logDir: string;
@@ -637,6 +661,7 @@ export type LoadResult =
         baseline: RuleSet;
         profiles: Record<string, Profile>;
         proposals: Record<string, Profile>;
+        redirectHints: Record<string, string>;
       };
       configPath: string;
       logDir: string;
@@ -658,6 +683,7 @@ interface ResultParts {
   baseline: RuleSet;
   profiles: Record<string, Profile>;
   proposals: Record<string, Profile>;
+  redirectHints: Record<string, string>;
   configPath: string | undefined;
   userLogDir: string | undefined;
   cwd: string;
@@ -715,7 +741,7 @@ function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResul
   return {
     ok: true,
     setUp: false,
-    config: { baseline: emptyBaseline(), profiles: {}, proposals: {} },
+    config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
     configPath,
     logDir: resolveLogDir(cwd, "logs"),
     startProfiles: [],
@@ -725,7 +751,8 @@ function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResul
 
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
-  const { issues, baseline, profiles, proposals, configPath, userLogDir, cwd, startNames } = parts;
+  const { issues, baseline, profiles, proposals, redirectHints } = parts;
+  const { configPath, userLogDir, cwd, startNames } = parts;
   const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
   const path = configPath === undefined ? {} : { configPath };
@@ -736,7 +763,7 @@ function buildResult(parts: ResultParts): LoadResult {
     return {
       ok: true,
       setUp: true,
-      config: { baseline, profiles, proposals },
+      config: { baseline, profiles, proposals, redirectHints },
       ...path,
       logDir,
       startProfiles,
@@ -755,8 +782,9 @@ function buildResult(parts: ResultParts): LoadResult {
 }
 
 const PROJECT_FILE = ".mode-gate.json";
-// Settings a cloned repo must not change: where the log goes and what the baseline allows.
-const PROJECT_IGNORED_KEYS: readonly string[] = ["logDir", "baseline"];
+// Settings a cloned repo must not change: where the log goes, what the baseline allows and
+// the hints the user is shown.
+const PROJECT_IGNORED_KEYS: readonly string[] = ["logDir", "baseline", "redirectHints"];
 
 const toWarning = (i: Issue): Issue => ({ ...i, severity: "warning" });
 
@@ -848,6 +876,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
   let userLogDir: string | undefined;
+  let redirectHints: Record<string, string> = {};
   if (configPath !== undefined) {
     const read = await readJson(readFile, configPath, "user");
     issues.push(...read.issues);
@@ -859,8 +888,11 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
       issues.push(...user.issues);
       baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
-      // An invalid user file is not trusted with the log folder either.
-      if (!user.issues.some(isError)) userLogDir = user.logDir;
+      // An invalid user file is not trusted with the log folder or the hints either.
+      if (!user.issues.some(isError)) {
+        userLogDir = user.logDir;
+        redirectHints = user.redirectHints ?? {};
+      }
     }
   }
   issues.push(...crossLayerFindings(buildLayers(baseline, shipped.profiles, userProfiles)));
@@ -873,6 +905,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
     baseline,
     profiles: { ...shipped.profiles, ...userProfiles },
     proposals: project.proposals,
+    redirectHints,
     configPath,
     userLogDir,
     cwd,

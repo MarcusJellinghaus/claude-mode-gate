@@ -9,6 +9,13 @@ module.exports = {
       to: {},
     },
     {
+      name: "paths-is-pure",
+      comment: "paths.ts holds pure path string helpers: it may import nothing.",
+      severity: "error",
+      from: { path: "^plugin/hooks/paths\\.ts$" },
+      to: {},
+    },
+    {
       name: "engine-version-is-pure",
       comment: "engine-version.ts is the pure Claude Code version check: it may import nothing.",
       severity: "error",
@@ -56,10 +63,10 @@ module.exports = {
     },
     {
       name: "config-imports-only-its-modules",
-      comment: "config.ts may import only policy.ts and builtin-profiles.ts.",
+      comment: "config.ts may import only policy.ts, builtin-profiles.ts and paths.ts.",
       severity: "error",
       from: { path: "^plugin/hooks/config\\.ts$" },
-      to: { pathNot: "^plugin/hooks/(builtin-profiles|policy)\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(builtin-profiles|policy|paths)\\.ts$" },
     },
     {
       name: "commands-imports-only-policy-and-config",
@@ -74,6 +81,19 @@ module.exports = {
       severity: "error",
       from: { path: "^plugin/hooks/gate\\.ts$" },
       to: { pathNot: "^plugin/hooks/policy\\.ts$" },
+    },
+    {
+      name: "guards-imports-only-policy-and-paths",
+      comment: "guards.ts is pure: it may import paths.ts and only types from policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/guards\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(policy|paths)\\.ts$" },
+    },
+    {
+      name: "guards-imports-only-types-from-policy",
+      severity: "error",
+      from: { path: "^plugin/hooks/guards\\.ts$" },
+      to: { path: "^plugin/hooks/policy\\.ts$", dependencyTypesNot: ["type-only"] },
     },
     {
       name: "commands-imports-only-types",

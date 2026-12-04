@@ -59,7 +59,7 @@ export function okResult(
   return {
     ok: true,
     setUp: true,
-    config: { baseline, profiles, proposals },
+    config: { baseline, profiles, proposals, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,
     startProfiles,
@@ -92,7 +92,7 @@ export function notSetUpResult(
   return {
     ok: true,
     setUp: false,
-    config: { baseline: emptyBaseline(), profiles: {}, proposals: {} },
+    config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,
     startProfiles: [],

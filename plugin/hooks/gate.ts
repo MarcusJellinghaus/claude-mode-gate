@@ -55,6 +55,9 @@ const PROFILES = "profiles that would allow it: ";
 // The mod's own asks; Claude Code's asks pass through, headless or not.
 const MOD_ASKS: readonly Source[] = ["rule", "guard", "bash-downgrade", "malformed", "version"];
 
+// The mod's Bash asks that carry a redirect hint; a guard or malformed input has its own text.
+const HINTED: readonly Source[] = ["rule", "bash-downgrade", "version"];
+
 // The index signature lets callers pass the tool's own arguments (`command`, …) next to the envelope.
 interface ToolCallLike {
   readonly [key: string]: unknown;
@@ -205,7 +208,20 @@ function ceilingStep(d: Decision, ceiling: Verdict | undefined, claude: ClaudeVe
   return d;
 }
 
+// A redirect hint follows the mod's own Bash asks; `verdict` is the one before a headless conversion.
 function reasonOf(
+  d: Decision,
+  verdict: Verdict,
+  call: Call,
+  hint: GateDeps["redirectHint"],
+): string {
+  const text = sourceText(d, verdict, call, hint);
+  if (call.toolName !== "Bash" || verdict !== "ask" || !HINTED.includes(d.source)) return text;
+  const extra = hint(commandOf(call.input));
+  return extra === undefined ? text : `${text}. ${extra}`;
+}
+
+function sourceText(
   d: Decision,
   verdict: Verdict,
   call: Call,

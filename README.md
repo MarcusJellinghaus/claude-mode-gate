@@ -2,7 +2,7 @@
 
 A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-**Status:** in development. The config loader, the commands below and the permission gate work; the guards and the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
+**Status:** in development. The config loader, the commands below, the permission gate and the path guards work; the per-subagent profile records are still to come. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
 Requires Claude Code 2.1.326 or newer.
 
@@ -18,14 +18,29 @@ Requires Claude Code 2.1.326 or newer.
 - Bash asks unless an active rule allows the call. Deny and ask rules win over allow rules, and the mod never overrides a deny from Claude Code.
 - Where nobody can answer an ask (a headless run), the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there.
 - A subagent's Bash call needs an allow rule from the baseline; the active profiles give a subagent their deny and ask rules only.
+- The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` (below) overrides them.
 - Until the Claude Code version check at session start passes, the mod's allow rules are off. Its deny and ask rules still apply.
 - An organisation ceiling of `deny` denies the call, also when the mod is not set up.
 - Without a user config (not set up) the mod adds no rules, and Claude Code decides.
 - When the gate itself fails, it denies the call, or asks where someone can answer.
 
+## Path guards
+
+The guards check the paths that `Edit`, `Write` and the mcp-workspace write tools name, also through symlinks and for files not there yet.
+
+- Denied: the mod's config and log files, `settings*.json` in any `.claude` folder, `~/.claude/plugins/**` and the shell profiles.
+- Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`.
+- A spelling the guard cannot check asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored.
+- In a headless run, such as mcp-coder's automation, these asks are denies.
+- Not set up, a "cannot verify" ask is a deny; the other asks leave the call to Claude Code.
+
 ## Starting profiles
 
 `MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload or `/clear`. An unknown name switches nothing on and shows as a warning in `/gate-status`. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
+
+## Redirect hints
+
+`redirectHints` in the user config maps a Bash command prefix to a hint, for example `"cat": "use mcp__mcp-workspace__read_file"`. The hint names the tool to use instead when the mod asks or denies that command. A bad entry is a warning and is dropped; the key is ignored in a project's `.mode-gate.json`.
 
 ## Goals
 
