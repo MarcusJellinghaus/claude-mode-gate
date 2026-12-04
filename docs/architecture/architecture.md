@@ -15,6 +15,7 @@ claude-mode-gate is a Claude Code mod: one hooks module that the engine loads fr
 | `plugin/hooks/gate.ts`             | The shared decision path of the tool hooks: normalisers, ceiling, answer and fail-closed `.catch` choice. It imports only `policy.ts`                                                                                 |
 | `plugin/hooks/assignment.ts`       | The subagent assignment logic: marker, check, effective set, revoke. It imports only types from `policy.ts` and uses no `$`                                                                                           |
 | `plugin/hooks/log-format.ts`       | The band text, the decision-log line, the bounded append and the `/gate-why` text. It imports only types from `policy.ts` and uses no `$`                                                                             |
+| `plugin/hooks/explain.ts`          | The `/gate-explain` argument parsing and the text of a dry-run decision with its notes. It imports only types from `policy.ts` and uses no `$`                                                                        |
 | `plugin/hooks/builtin-profiles.ts` | The shipped profile (`git-write`), as rule strings keyed by name                                                                                                                                                      |
 | `plugin/hooks/engine-version.ts`   | The Claude Code floor and the pure version check `register.ts` runs at `session.start`                                                                                                                                |
 | `plugin/hooks/hooks.json`          | Names the one hooks module                                                                                                                                                                                            |
@@ -42,6 +43,7 @@ Enforced by `npm run arch` (dependency-cruiser) and `tests/repo-structure.test.t
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks and is tested with tables.
 - `plugin/hooks/assignment.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the subagent assignment logic: marker, check, effective set, revoke.
 - `plugin/hooks/log-format.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the decision-log line, the bounded append, the `/gate-why` text and the band text.
+- `plugin/hooks/explain.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the `/gate-explain` argument parsing and the text of a dry-run decision with its notes.
 - `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.

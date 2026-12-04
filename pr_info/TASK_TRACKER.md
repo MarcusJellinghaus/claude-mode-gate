@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `explain.ts` decision text and notes, fixtures, module docs — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/explain-text.test.ts`, `explainText` in `plugin/hooks/explain.ts`, the three fixtures, `.claude/CLAUDE.md` and `docs/architecture/architecture.md` updates
-- [ ] Quality checks: `npm run format`, `npm run check`, `npm run test:coverage` (95% on `explain.ts`) — fix all issues
-- [ ] Commit message prepared: `feat(hooks): format /gate-explain results with notes`
+- [x] Implementation: `tests/explain-text.test.ts`, `explainText` in `plugin/hooks/explain.ts`, the three fixtures, `.claude/CLAUDE.md` and `docs/architecture/architecture.md` updates
+- [x] Quality checks: `npm run format`, `npm run check`, `npm run test:coverage` (95% on `explain.ts`) — fix all issues
+- [x] Commit message prepared: `feat(hooks): format /gate-explain results with notes`
 
 ### Step 3: `guardList` helper in `register.ts`, used by `tool.check` — [step_3.md](./steps/step_3.md)
 

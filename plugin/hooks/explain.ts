@@ -1,9 +1,97 @@
-import type { Call } from "./policy";
+import type { Call, ChainEntry, Decision, Source } from "./policy";
 
 const USAGE =
   "Usage: /gate-explain [--agent <id>] <tool> <input>. For Bash the input is the command; for any other tool a JSON object.";
 
 type Parsed = { call: Call } | { usage: string };
+
+interface ExplainFlags {
+  setUp: boolean;
+  configOk: boolean;
+  headless: boolean;
+  versionOk: boolean | undefined;
+  agent: boolean;
+}
+
+// The mod's own asks a headless run turns into denies; mirrors MOD_ASKS in gate.ts.
+const CONVERTIBLE: readonly Source[] = ["rule", "guard", "bash-downgrade", "malformed", "version"];
+
+const UNLESS_DENIES = "unless Claude Code denies";
+const UNLESS_PROTECTED = "unless Claude Code denies, or asks from a setting, hook or plugin";
+const UNLESS_ASKS = "unless Claude Code denies or asks";
+const ASSUMED_ALLOW = "Claude Code's own verdict was assumed to be allow";
+const CEILING = "the organisation's ceiling decided this call; explain passes no ceiling";
+const NOT_SET_UP =
+  "not set up: only the path guard's denies apply; everything else keeps Claude Code's verdict";
+const MANAGED = "an organisation's managed settings may still ask or deny";
+const CONFIG_INVALID = "config invalid: /gate-check shows the errors";
+const VERSION_NOTE = "the Claude Code version check did not pass: the mod's allow rules are off";
+const APPROX_AGENT =
+  "approximation: explained as an unbound subagent; a real assignment could allow this call";
+const APPROX_HEADLESS = "approximation: a headless run turned the mod's ask into this deny";
+
+/**
+ * The dry-run report of one decision: its fields, the rule chain as decide walked it, and what
+ * explain cannot see.
+ */
+export function explainText(d: Decision, flags: ExplainFlags): string {
+  return [
+    `verdict: ${d.verdict}`,
+    `source: ${d.source}`,
+    `rule: ${d.rule ?? "-"}`,
+    `profile: ${d.profile ?? "-"}`,
+    `message: ${d.message ?? "-"}`,
+    ...section("chain", (d.chain ?? []).map(chainLine)),
+    ...section(
+      "notes",
+      notesOf(d, flags).map((note) => `  - ${note}`),
+    ),
+  ].join("\n");
+}
+
+function section(name: string, lines: string[]): string[] {
+  return lines.length === 0 ? [`${name}: -`] : [`${name}:`, ...lines];
+}
+
+function chainLine(e: ChainEntry): string {
+  const profile = e.profile === undefined ? "" : ` [${e.profile}]`;
+  const skipped = e.skipped === undefined ? "" : ` skipped: ${e.skipped}`;
+  return `  ${String(e.step)} ${e.cls} ${e.text}${profile}${skipped}`;
+}
+
+// Fixed order: approximation, source notes, version, managed settings, config, set-up.
+function notesOf(d: Decision, f: ExplainFlags): string[] {
+  const notes: string[] = [];
+  if (f.agent) notes.push(APPROX_AGENT);
+  else if (isConversion(d, f)) notes.push(APPROX_HEADLESS);
+  notes.push(...sourceNotes(d));
+  if (f.versionOk !== true && d.source !== "version") notes.push(VERSION_NOTE);
+  if (d.verdict !== "deny") notes.push(MANAGED);
+  if (!f.configOk) notes.push(CONFIG_INVALID);
+  if (!f.setUp) notes.push(NOT_SET_UP);
+  return notes;
+}
+
+// A deny rule or guard ends the chain with a deny entry; a converted ask does not.
+function isConversion(d: Decision, f: ExplainFlags): boolean {
+  return (
+    f.setUp &&
+    f.headless &&
+    d.verdict === "deny" &&
+    CONVERTIBLE.includes(d.source) &&
+    d.chain?.at(-1)?.cls !== "deny"
+  );
+}
+
+// Explain passes Claude Code's verdict as allow, so a non-deny may still meet its deny or ask.
+function sourceNotes(d: Decision): string[] {
+  if (d.source === "ceiling") return [CEILING];
+  if (d.source === "version")
+    return d.verdict === "deny" ? [VERSION_NOTE] : [UNLESS_DENIES, VERSION_NOTE];
+  if (d.verdict === "deny") return [];
+  if (d.source === "claude-code") return [UNLESS_ASKS, ASSUMED_ALLOW];
+  return [d.verdict === "allow" ? UNLESS_PROTECTED : UNLESS_DENIES];
+}
 
 /** Splits off the text before the first space; the rest drops only that one space. */
 function firstWord(text: string): [string, string] {
