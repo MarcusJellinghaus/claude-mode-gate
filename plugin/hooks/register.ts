@@ -364,15 +364,15 @@ function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
-// Maps the stored gate to explainText's plain flags, as bandInput does for bandText.
-function explainFlags(g: LoadedGate, agent: boolean): Parameters<typeof explainText>[1] {
-  return {
-    setUp: !notSetUp(g.config),
-    configOk: g.config.ok,
-    headless: g.headless === true,
-    versionOk: g.versionOk,
-    agent,
-  };
+// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. setUp and
+// headless come from the caller, so the notes read the same values the decision used.
+function explainFlags(
+  g: LoadedGate,
+  setUp: boolean,
+  headless: boolean,
+  agent: boolean,
+): Parameters<typeof explainText>[1] {
+  return { setUp, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
 }
 
 // The dry run of /gate-explain: tool.check's guards and decision with Claude Code's allow
@@ -392,7 +392,7 @@ async function explainCall($: EngineInterface, call: Call): Promise<string> {
     withChain: true,
     deps: depsFor(g, guards),
   });
-  return explainText(d, explainFlags(lg, call.agentId !== undefined));
+  return explainText(d, explainFlags(lg, setUp, headless, call.agentId !== undefined));
 }
 
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
