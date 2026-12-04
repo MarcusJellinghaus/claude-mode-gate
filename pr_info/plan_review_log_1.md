@@ -31,3 +31,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+pr_info/steps/step_1.md:124 — medium — No kit row tests the acceptance criterion "the band draws only in the mod's own `AbovePrompt` slot". Row 7 covers only the survey pass-through, and the matcher relies on the default `plugin` key without any test showing it. Add a row that mounts another plugin's `AbovePrompt` (`plugin: "other"`) and finds no Text containing `mode-gate:`. If the kit cannot mount an unknown plugin, say so in the step instead.
+pr_info/steps/step_4.md:117 — low — `withLogFailing` has an `undefined` → `initial()` branch, but the `commands-state` rows only pass defined gates. The coverage gate requires 95% branches per file on `commands.ts`. Add a row for `withLogFailing(undefined, true)` so that branch is covered.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md around line 124, add a kit row for the acceptance criterion "the band draws only in the mod's own `AbovePrompt` slot". The row mounts another plugin's `AbovePrompt` (`plugin: "other"`) and asserts that no Text containing `mode-gate:` is rendered. If the kit cannot mount an unknown plugin, say so in the step and explain how the criterion is covered instead.
+- In pr_info/steps/step_4.md around line 117, add a `commands-state` row for `withLogFailing(undefined, true)` so that the `undefined` → `initial()` branch is covered under the 95% per-file branch threshold on `commands.ts`.
+
+**Changes**:
+
+applied
+applied
+applied
