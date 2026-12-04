@@ -59,40 +59,45 @@ Make the gate visible, so a forgotten profile cannot stay active unnoticed:
 - **Profile separator in the band:** `, `, as in `mode-gate: baseline + git-write, issues`.
 - **Cleared flag:** `withLogFailing` writes `logFailing: false`; it does not delete the key.
 - **Timestamps:** `logLine` turns the `clock.now()` number into ISO text with `new Date(now).toISOString()`. That is pure; a bad number throws inside the chain and counts as a failed write.
-- **A subagent's `$.session.id()`:** cannot be probed with the approved tools. `docs/design.md` records it as unverified, with its effect on the "this session" filter (step 6).
-- **Floor check (2.1.326):** the CI `floor-checks` job typechecks against the floor. If it fails on `AbovePrompt`, `clock` or `session.id`, the step writes one line to `pr_info/.blocked.txt` and stops.
+- **A subagent's `$.session.id()`: an informed result, still unverified at runtime. This deviates from the issue, which asks to check it.**
+  - Checked: the engine declarations in `plugin/.claude-plugin/types/claude-code/index.d.ts` describe `$.session.id()` as "the session's id (the transcript file's name)", with no agent variant. Agents are addressed separately by `agentId` (`$.session.messages({ agentId })`). After `/clear` the process continues under a new id (`SessionEndInput.sessionId`). `docs/mods-api-notes.md` and `docs/design.md` (assumption 20) cover `/clear` only and say nothing about subagents.
+  - Reading: a subagent's hook most likely gets the main session's id, so its entries appear in `/gate-why` of the main session.
+  - Not verified: the kit answers `session.id` from the test's own hook, so it cannot show what the engine answers in a subagent. A runtime probe needs a live session with a subagent, which the approved tools cannot run.
+  - `docs/design.md` records this result, the deviation and the effect on the "this session" filter (step 7).
+- **Floor check (2.1.326):** the CI `floor-checks` job typechecks against the floor. It is not a required check. Each step that first uses an engine API checks it after its push: step 1 for `AbovePrompt` and `$.ui.mount`, step 3 for `session.id` and `clock.now` (the harness hooks them first). Order: `npm run format`, `npm run check`, commit, push, then `check_branch_status`. Wait for `floor-checks` and read its own result. If it is red on that API, write one line to `pr_info/.blocked.txt`, stop and report.
 
 ## Steps (one commit each)
 
-1. Band: probe, `bandText`, `ui.render`, the new module's gates.
+1. Band: probe, `bandText`, `ui.render`, the new module's gates; floor check for `AbovePrompt`.
 2. Remove `seenIds`.
-3. Kit harness: `fs.write`, `session.id`, `clock.now`.
+3. Kit harness: `fs.write`, `session.id`, `clock.now`; floor check for `session.id` and `clock.now`.
 4. Pure log parts: `logLine`, `appendLogLine`, `withLogFailing`.
-5. Log writer and logging in the tool hooks.
-6. `/gate-why`.
+5. Log writer (chain, `readLog`, `writeEntry`, `logDecision`) and logging on the normal `tool.check` path, with the writer, concurrency and `logFailing` rows.
+6. Logging on the `tool.call` deny and the Claude Code deny safety path, with the `tool_use_id` and secret rows, and the remaining log docs.
+7. `/gate-why`.
 
 ## Files created or modified
 
 | Path                                 | Change                                                                           | Steps      |
 | ------------------------------------ | -------------------------------------------------------------------------------- | ---------- |
-| `plugin/hooks/log-format.ts`         | **new**: `bandText`, `logLine`, `appendLogLine`, `whyText`                       | 1, 4, 6    |
-| `plugin/hooks/register.ts`           | `ui.render`, log chain and `logDecision`, logging in the tool hooks, `/gate-why` | 1, 5, 6    |
+| `plugin/hooks/log-format.ts`         | **new**: `bandText`, `logLine`, `appendLogLine`, `whyText`                       | 1, 4, 7    |
+| `plugin/hooks/register.ts`           | `ui.render`, log chain and `logDecision`, logging in the tool hooks, `/gate-why` | 1, 5, 6, 7 |
 | `plugin/hooks/commands.ts`           | drop `seenIds`; add `withLogFailing`                                             | 2, 4       |
 | `plugin/types/index.d.ts`            | drop `seenIds`                                                                   | 2          |
 | `plugin/tests/harness.ts`            | `write`, `sessionId`, `clock` options; `file()` accessor                         | 3          |
-| `plugin/tests/gate.test.ts`          | band rows; seed without `seenIds`; harness rows; `/gate-why` rows and count pins | 1, 2, 3, 6 |
-| `plugin/tests/tool-hooks.test.ts`    | logging and writer rows                                                          | 5          |
-| `tests/log-format.test.ts`           | **new**: vitest tables for the four functions                                    | 1, 4, 6    |
-| `tests/fixtures/readme-gate-why.txt` | **new**: the pinned `/gate-why` example                                          | 6          |
+| `plugin/tests/gate.test.ts`          | band rows; seed without `seenIds`; harness rows; `/gate-why` rows and count pins | 1, 2, 3, 7 |
+| `plugin/tests/tool-hooks.test.ts`    | logging and writer rows                                                          | 5, 6       |
+| `tests/log-format.test.ts`           | **new**: vitest tables for the four functions                                    | 1, 4, 7    |
+| `tests/fixtures/readme-gate-why.txt` | **new**: the pinned `/gate-why` example                                          | 7          |
 | `tests/commands-state.test.ts`       | `withLogFailing` rows                                                            | 4          |
 | `tests/commands-fixtures.ts`         | `fullGate` without `seenIds`                                                     | 2          |
 | `tests/repo-structure.test.ts`       | `log-format.ts` row                                                              | 1          |
 | `vitest.config.ts`                   | coverage include `plugin/hooks/log-format.ts`                                    | 1          |
 | `.dependency-cruiser.cjs`            | two `log-format` rules                                                           | 1          |
 | `.claude/CLAUDE.md`                  | coverage row and architecture rule                                               | 1          |
-| `README.md`                          | band texts, log behaviour and limits, `/gate-why`                                | 1, 5, 6    |
-| `CHANGELOG.md`                       | entries under `## Unreleased`                                                    | 1, 5, 6    |
-| `docs/design.md`                     | the doc fixes listed in each step                                                | 1, 2, 5, 6 |
+| `README.md`                          | band texts, log behaviour and limits, `/gate-why`                                | 1, 5, 6, 7 |
+| `CHANGELOG.md`                       | entries under `## Unreleased`                                                    | 1, 5, 6, 7 |
+| `docs/design.md`                     | the doc fixes listed in each step                                                | 1, 2, 5–7  |
 | `docs/architecture/architecture.md`  | new module row and rule; logging in `register.ts`                                | 1, 5       |
 
 ## Working rules for every step

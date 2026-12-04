@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_1.md`. Implement only this step, test first. Create `plugin/hooks/log-format.ts` with `bandText`, wire the `ui.render` band in `plugin/hooks/register.ts`, add the module's gates (dependency-cruiser, repo-structure row, coverage, `.claude/CLAUDE.md`) and update the docs listed below. The first kit row is the redraw probe: if it cannot pass, write one line to `pr_info/.blocked.txt` and stop. Finish with `npm run format`, `npm run check`, one `git_commit` with explicit `paths`, and `git_push`.
+> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_1.md`. Implement only this step, test first. Create `plugin/hooks/log-format.ts` with `bandText`, wire the `ui.render` band in `plugin/hooks/register.ts`, add the module's gates (dependency-cruiser, repo-structure row, coverage, `.claude/CLAUDE.md`) and update the docs listed below. The first kit row is the redraw probe: if it cannot pass, write one line to `pr_info/.blocked.txt` and stop. Finish in this order: `npm run format`, `npm run check`, one `git_commit` with explicit `paths`, `git_push`, then the floor check below with `check_branch_status`.
 
 ## Acceptance criteria covered
 
@@ -12,6 +12,7 @@
 - After `session.end` the band shows the neutral text; after a lazy load that fails it reads `(config invalid)`.
 - The band draws only in the mod's own `AbovePrompt` slot and passes with `next(e)` while `hasSurvey` is true.
 - `log-format.ts` gates: purity, doc comments, coverage, dependency-cruiser rules, repo-structure row, `.claude/CLAUDE.md`.
+- The floor (2.1.326) has `AbovePrompt`: the `floor-checks` CI job is green (see "Floor check").
 
 ## WHERE
 
@@ -141,3 +142,11 @@ Read the text with `(await ui.find({ type: "Text" }))?.text`, or `await ui.drawn
 ## Commit
 
 `feat(band): show the active profiles above the prompt`
+
+## Floor check (after the push)
+
+This step is the first to use `AbovePrompt` (the `ui.render` hook) and `$.ui.mount` (the probe). The issue asks to confirm that the floor in `plugin.json` (2.1.326) has them.
+
+1. After `git_push`, call `check_branch_status` with a `ci_timeout` long enough for the run to finish.
+2. Wait for the `floor-checks` job. It is not a required check, so a green required set is not enough: read that job's own result.
+3. If `floor-checks` is red because the floor lacks `AbovePrompt`, the `ui.render` matcher or `$.ui.mount`, write one line to `pr_info/.blocked.txt` naming the missing API and stop. Report it; do not work around it.

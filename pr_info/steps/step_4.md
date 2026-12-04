@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_4.md`. Implement only this step, test first. Add `logLine` and `appendLogLine` to `plugin/hooks/log-format.ts` and `withLogFailing` to `plugin/hooks/commands.ts`, each with vitest tables. No wiring yet (step 5 uses them). Finish with `npm run format`, `npm run check`, one `git_commit` with explicit `paths`, and `git_push`.
+> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_4.md`. Implement only this step, test first. Add `logLine` and `appendLogLine` to `plugin/hooks/log-format.ts` and `withLogFailing` to `plugin/hooks/commands.ts`, each with vitest tables. No wiring yet (steps 5 and 6 use them). Finish with `npm run format`, `npm run check`, one `git_commit` with explicit `paths`, and `git_push`.
 
 ## Acceptance criteria covered (pure parts)
 
@@ -47,7 +47,7 @@ export function withLogFailing(gate: GateState | undefined, failing: boolean): G
 
 ## HOW
 
-- `logLine` is the only place that knows the entry shape. Step 5 calls it for every verdict, the Claude Code deny included (`{ verdict: "deny", source: "claude-code" }`).
+- `logLine` is the only place that knows the entry shape. Steps 5 and 6 call it for every verdict, step 6 for the Claude Code deny (`{ verdict: "deny", source: "claude-code" }`).
 - `withLogFailing` sits beside `reset` and `start`. It uses `initial()` when `gate` is undefined, which in practice is unreachable because logging needs a loaded gate.
 
 ## ALGORITHM
