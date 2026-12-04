@@ -162,6 +162,8 @@ Only the user switches profiles. The mod registers no tool that Claude could cal
 - Limit: the subagent-Bash deny (decision step 1) covers Bash only. An unmatched non-Bash call keeps Claude Code's verdict, which is allow in a `bypassPermissions` agent. What holds: the allow rules of profiles that were not assigned never apply to a subagent, and the main session's deny and ask lists always do.
 - The spike found assumptions 2, 10 and 11 to hold: `agentId` is on both tool events, `agent.spawn` links the new id to the Agent call, and hooks run in a `bypassPermissions` agent, where a `tool.call` deny and a `tool.check` deny were both enforced. If a later Claude Code release breaks the link or its order, subagents get the baseline, and the inherited deny and ask lists still apply.
 
+**Privileged agents.** `commit-pusher`, `issue-updater` and `issue-approver` are kept (#52). Each carries a frontmatter `PreToolUse` hook that allows its extra tools (`git_commit`, `git_push`, `github_issue_edit`, `github_issue_set_status`) without a prompt. That allow is Claude Code's verdict, so it holds only while no mod ask or deny rule matches the call (decision step 4). Precondition: no mod **ask or deny** rule may match those four tools — no `*` rule, no server-wide `mcp__mcp-workspace` rule, and no ask inherited from the main session's active profiles. Allow rules are harmless. A deny-only profile that stops `commit-pusher` is intended: a deny wins over the hook's allow. mcp-coder's `docs/repository-setup/agent-permissions.md` states the same.
+
 Later: skills and agents may declare profiles in their definitions, which would make the dedicated "specialist" agents unnecessary.
 
 ## Headless runs
@@ -446,7 +448,7 @@ The source is in the [`mods/sec-default` directory](https://github.com/anthropic
 
 ## Work plan
 
-Fourteen issues, #3 to #15 and #50 (Drafts 01 to 14), tracked by the overview issue #16. "Draft NN" in this document names the issue with that plan id.
+Fifteen issues, #3 to #15, #50 and #52 (Drafts 01 to 15), tracked by the overview issue #16. "Draft NN" in this document names the issue with that plan id.
 
 1. **Verify.** Draft 01: the small spike over the open rows of [Assumptions](#assumptions), the manifest shape, and how `typecheck` gets the engine's types. Done on 11 October 2026.
 2. **Build.** `policy.ts` with `decide` and tests first (03), then the config (02), the state and commands (04), the shared path and hook wiring (12), `/gate-setup` (14), the guards (05), subagent profiles (06), the band and log (07), `/gate-explain` (08) and the built-in profile with the example config (09).

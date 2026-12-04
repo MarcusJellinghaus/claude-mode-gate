@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md).
 
-- [ ] Implementation: lift `profile` to module level and add the two unbound-subagent `git_commit` rows in `tests/gate-path.test.ts`; record decision (a) and its precondition in `docs/design.md` (Subagents) and add #52 to the Work plan
-- [ ] Quality checks: `npm run format`, then `npm run check` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: lift `profile` to module level and add the two unbound-subagent `git_commit` rows in `tests/gate-path.test.ts`; record decision (a) and its precondition in `docs/design.md` (Subagents) and add #52 to the Work plan
+- [x] Quality checks: `npm run format`, then `npm run check` — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Drift test — the agents' guard-line scripts are in the example baseline
 
