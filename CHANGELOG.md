@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Decision log: the verdicts of the permission check are written to `logs/mode-gate.log.jsonl`, the newest 1000 kept, without arguments.
+- Decision log: every verdict is written to `logs/mode-gate.log.jsonl`, the newest 1000 kept, without arguments.
 - Band above the prompt shows the baseline and active profiles.
 - `/gate-off` revokes delegated copies: the switched-off profiles leave every subagent assignment and every pending request, and a pending request it empties is dropped. Switching a profile on again does not restore them. The `/gate-off` text is unchanged.
 - An `agent.spawn` hook binds the Agent call's pending record to the started subagent's agent id, matched by `tool_use_id` and the caller, never by order and never over an existing assignment. The subagent gets the requested profiles its parent still holds; its effective rules are the baseline, those profiles, and the main session's deny and ask lists. A resume, a refused spawn or a failed bind binds nothing: the hook's `.catch` passes the spawn through unbound, the one `.catch` that does not fail closed.

@@ -362,7 +362,15 @@ export const register: Register = (on) => {
   // Claude Code's deny is never overridden; a pass-through returns its own object.
   on("tool.check", async ($, e, next) => {
     const claude = await next(e);
-    if (claude.decision === "deny") return claude;
+    if (claude.decision === "deny") {
+      try {
+        const lg = await loadedGate($);
+        await logDecision($, lg, callFromToolCheck(e), { verdict: "deny", source: "claude-code" });
+      } catch {
+        // Claude Code's deny stands whatever the lazy load or the log does.
+      }
+      return claude;
+    }
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
     const setUp = !notSetUp(g.config);
@@ -408,15 +416,19 @@ export const register: Register = (on) => {
   // Never allows on its own: it refuses, or hands the call on to the permission check.
   on("tool.call", { tool: "Bash" }, async ($, e, next) => {
     const g = await loadedGate($);
+    const call = callFromToolCall(e);
     const d = gateDecision({
-      call: callFromToolCall(e),
+      call,
       claude: { decision: "allow" },
       setUp: !notSetUp(g.config),
       versionOk: g.versionOk,
       headless: false,
       deps: depsFor(g, []),
     });
-    return d.verdict === "deny" ? { deny: answerOf(d).reason } : next(e);
+    if (d.verdict !== "deny") return next(e);
+    // An allowed call is logged by its tool.check.
+    await logDecision($, g, call, d);
+    return { deny: answerOf(d).reason };
   }).catch(($, e, next) => {
     const action = catchAction("call", next.called, false);
     return action === "next" ? next(e) : action;

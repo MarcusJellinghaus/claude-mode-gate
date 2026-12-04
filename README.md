@@ -27,7 +27,7 @@ While the Claude Code version check has not passed, the line ends with ` (versio
 
 ## Decision log
 
-The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict the mod decides in the permission check is logged, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged while the mod is not set up. Add the log folder to your `.gitignore`.
+The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged while the mod is not set up. Add the log folder to your `.gitignore`.
 
 - Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
 - Entries can be lost when two sessions share the folder, or briefly during a hot reload.
@@ -36,6 +36,7 @@ The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the f
 - A UNC `logDir` (`\\server\share\...`) fails.
 - Waiting for queued log writes can push the permission check over Claude Code's hook budget; the call then fails closed.
 - While writes fail, `/gate-status` shows `log: failing`. The next successful write clears it.
+- A verdict from the gate's own failure path (the gate failed, call denied or asking) is not logged.
 
 ## What the gate does with each call
 

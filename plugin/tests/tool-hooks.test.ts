@@ -789,3 +789,102 @@ test("without a session id the entry is written without one", async ($, on) => {
   expect(entries(h)).toHaveLength(1);
   expect(entries(h)[0]).not.toHaveProperty("session");
 });
+
+// Decision-log rows for tool.call and Claude Code's deny.
+
+test("a tool.call deny is one entry and never reaches tool.check", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual({ deny: SUB_DENY });
+  expect(h.log).not.toContain("tool.check Bash");
+  expect(entries(h)).toHaveLength(1);
+  expect(entries(h)[0]).toMatchObject(
+    entryOf({ verdict: "deny", source: "subagent-bash", tool: "Bash", agent: "a1" }),
+  );
+});
+
+// The kit gives every $.tool.call a tool_use_id, so the entry carries a toolCallId.
+test("an allowed tool.call logs only its check's entry", async ($, on) => {
+  const h = harness(on, configured({ allow: ["Bash(ls)"] }));
+  await $.session.start(begin());
+  expect(await $.tool.call(LS)).toEqual(RAN);
+  expect(entries(h)).toHaveLength(1);
+  expect(entries(h)[0]).toMatchObject(
+    entryOf({
+      verdict: "allow",
+      source: "rule",
+      tool: "Bash",
+      rule: "Bash(ls)",
+      profile: "baseline",
+    }),
+  );
+});
+
+const SECRET = "FAKE-SECRET-123";
+const SECRET_DENY = {
+  decision: "deny",
+  rule: `Bash(curl -H "Authorization: Bearer ${SECRET}" *)`,
+} as const;
+
+test("Claude Code's deny is one entry without its rule string", async ($, on) => {
+  const h = harness(on, { ...configured({}), check: () => SECRET_DENY });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toEqual(SECRET_DENY);
+  expect(entries(h)).toEqual([entryOf({ verdict: "deny", source: "claude-code", tool: "Bash" })]);
+  expect(h.file(LOG)).not.toContain(SECRET);
+});
+
+test("Claude Code's deny stands when the log write fails", async ($, on) => {
+  const h = harness(on, { ...configured({}), write: () => true, check: () => SECRET_DENY });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toEqual(SECRET_DENY);
+  expect(h.gate()?.logFailing).toBe(true);
+});
+
+test("Claude Code's deny stands without a session id, logged without one", async ($, on) => {
+  const h = harness(on, { ...configured({}), sessionId: null, check: () => SECRET_DENY });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toEqual(SECRET_DENY);
+  expect(entries(h)).toHaveLength(1);
+  expect(entries(h)[0]).not.toHaveProperty("session");
+});
+
+// root null makes the lazy load throw: no session.start has stored a config.
+test("Claude Code's deny stands when the lazy load throws", async ($, on) => {
+  harness(on, { root: null, check: () => SECRET_DENY });
+  expect(await $.tool.check(ASKED)).toEqual(SECRET_DENY);
+});
+
+const SECRET_BASH = `curl -H "Authorization: Bearer ${SECRET}" x`;
+const secretRows: [string, Lists][] = [
+  ["allowed", { allow: ["Bash(curl *)"] }],
+  ["asked", {}],
+];
+for (const [name, baseline] of secretRows)
+  test(`an ${name} Bash command holding a secret is never written`, async ($, on) => {
+    const h = harness(on, configured(baseline));
+    await $.session.start(begin());
+    await $.tool.check({ tool: "Bash", input: { command: SECRET_BASH }, approver: "person" });
+    expect(entries(h)).toHaveLength(1);
+    expect(h.file(LOG)).not.toContain(SECRET);
+  });
+
+test("the entry carries toolCallId only when the query has a tool_use_id", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  await $.tool.check({ ...ASKED, tool_use_id: "t1" });
+  await $.tool.check(ASKED);
+  const [withId, without] = entries(h);
+  expect(withId).toMatchObject({ toolCallId: "t1", agent: "main" });
+  expect(without).not.toHaveProperty("toolCallId");
+});
+
+test("the entry names the agent id, and a non-string tool is null", async ($, on) => {
+  const h = harness(on, configured({}));
+  await $.session.start(begin());
+  await $.tool.check({ ...ASKED, agentId: "a1" });
+  await $.tool.check({ ...ASKED, tool: 42 as unknown as string });
+  const [sub, odd] = entries(h);
+  expect(sub).toMatchObject({ agent: "a1", tool: "Bash" });
+  expect(odd).toMatchObject({ agent: "main", tool: null });
+});
