@@ -531,3 +531,85 @@ describe("runSetup: asks", () => {
     expect(file.baseline.ask).toStrictEqual([]);
   });
 });
+
+function narrowedLine(rule: string, source: string, ask: string): string {
+  return `- ${rule} (${source}): narrowed by the ask \`${ask}\`, which mode-gate cannot express`;
+}
+
+describe("runSetup: narrowing by inexpressible asks", () => {
+  const FORCE = "Bash(git push * --force)";
+
+  it("drops the Bash allows the ask's head narrows and lists them", () => {
+    const allow = ["Bash(git push *)", "Bash(git *)", "Bash(git push)"];
+    const { r, file } = writeWith({ user: perms({ allow, ask: [FORCE] }) });
+    expect(file.baseline.allow).toStrictEqual([]);
+    for (const rule of allow) expect(r.text).toContain(narrowedLine(rule, "user", FORCE));
+  });
+
+  it("keeps a Bash allow the ask's head does not narrow", () => {
+    const { r, file } = writeWith({
+      user: perms({ allow: ["Bash(npm run check)"], ask: [FORCE] }),
+    });
+    expect(file.baseline.allow).toStrictEqual(["Bash(npm run check)"]);
+    expect(r.text).not.toContain("narrowed by");
+  });
+
+  it("narrows every Bash allow with an empty head", () => {
+    const allow = ["Bash(npm run check)", "Bash(git *)", "Read"];
+    const { file } = writeWith({ user: perms({ allow, ask: ["Bash(* --force)"] }) });
+    expect(file.baseline.allow).toStrictEqual(["Read"]);
+  });
+
+  it.each([
+    ["Edit(.env)", ["Edit", "Write", "NotebookEdit"]],
+    ["Read(secrets/**)", ["Grep", "Glob"]],
+  ])("drops the family allows the ask %j narrows", (ask, allow) => {
+    const { r, file } = writeWith({ user: perms({ allow: [...allow, "Bash(x)"], ask: [ask] }) });
+    expect(file.baseline.allow).toStrictEqual(["Bash(x)"]);
+    for (const rule of allow) expect(r.text).toContain(narrowedLine(rule, "user", ask));
+  });
+
+  it("drops the bare server allow of the ask's server", () => {
+    const { file } = writeWith({
+      user: perms({ allow: ["mcp__s", "mcp__other"], ask: ["mcp__s__t(x)"] }),
+    });
+    expect(file.baseline.allow).toStrictEqual(["mcp__other"]);
+  });
+
+  it("never drops an allow for an expressible ask", () => {
+    const { r, file } = writeWith({
+      user: perms({ allow: ["Bash(git push *)"], ask: ["Bash(git push --force *)"] }),
+    });
+    expect(file.baseline).toStrictEqual({
+      allow: ["Bash(git push *)"],
+      ask: ["Bash(git push --force *)"],
+      deny: [],
+    });
+    expect(r.text).not.toContain("narrowed by");
+  });
+
+  it("drops a user allow for a project ask", () => {
+    const { r, file } = writeWith({
+      user: perms({ allow: ["Bash(git push *)"] }),
+      project: perms({ ask: [FORCE] }),
+    });
+    expect(file.baseline.allow).toStrictEqual([]);
+    expect(r.text).toContain(narrowedLine("Bash(git push *)", "user", FORCE));
+  });
+
+  it("drops a profile allow too", () => {
+    const { file } = writeWith({
+      user: perms({ ask: [FORCE] }),
+      local: perms({ allow: ["Bash(git push *)", "Bash(npm test)"] }),
+    });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(["Bash(npm test)"]);
+  });
+
+  it("drops no allow in the worked example", () => {
+    const allow = ["Bash(npm run check)", "Bash(npm run test *)"];
+    const { file } = writeWith({
+      project: perms({ allow, ask: [FORCE, "Bash(git push * -f)"] }),
+    });
+    expect(file.profiles?.["claude-mode-gate"]?.allow).toStrictEqual(allow);
+  });
+});

@@ -294,6 +294,41 @@ function isBareMcpServer(tool: string): boolean {
   return tool.startsWith(MCP_PREFIX) && !tool.slice(MCP_PREFIX.length).includes("__");
 }
 
+// The text up to the first "__" after the prefix.
+function mcpServer(tool: string): string {
+  return tool.slice(MCP_PREFIX.length).split("__")[0] ?? "";
+}
+
+function family(tool: string): readonly string[] {
+  return FAMILIES.find((members) => members.includes(tool)) ?? [tool];
+}
+
+// An ask the config cannot express still asks in Claude Code, so an allow of the same tool, or a
+// Bash allow that may match the same commands, would let through what Claude Code asks for.
+function narrows(ask: string, allow: Rule): boolean {
+  const open = ask.indexOf("(");
+  const tool = open < 0 ? ask : ask.slice(0, open);
+  const sameServer =
+    tool.startsWith(MCP_PREFIX) &&
+    isBareMcpServer(allow.tool) &&
+    mcpServer(tool) === mcpServer(allow.tool);
+  if (!family(tool).includes(allow.tool) && !sameServer) return false;
+  if (tool !== "Bash") return true;
+  const head = open < 0 ? "" : (ask.slice(open + 1, -1).split("*")[0] ?? "");
+  const allowArg = allow.kind === "whole" ? "" : allow.arg;
+  return head.startsWith(allowArg) || allowArg.startsWith(head);
+}
+
+function withoutNarrowed(allows: Checked[], asks: readonly Entry[], leftOut: LeftOut[]): Checked[] {
+  return allows.filter(({ entry, rule }) => {
+    const ask = asks.find((a) => narrows(a.text, rule));
+    if (ask === undefined) return true;
+    const reason = `narrowed by the ask \`${ask.raw}\`, which mode-gate cannot express`;
+    leftOut.push({ raw: entry.raw, source: entry.source, reason });
+    return false;
+  });
+}
+
 function isBroadAsk(rule: Rule): boolean {
   if (rule.kind !== "whole") return rule.kind === "prefix" && rule.arg === "";
   return rule.tool === "*" || rule.tool === "Bash" || isBareMcpServer(rule.tool);
@@ -341,9 +376,11 @@ function profileName(
 function buildPlan(setUp: boolean, collected: Collected, name: string): Plan {
   const leftOut = [...collected.leftOut];
   const asks = keepFirst(collected.asks, []);
-  const baseAllows = withoutAsked(keepFirst(collected.baselineAllows, []), asks, leftOut);
+  const filtered = (allows: Checked[]): Checked[] =>
+    withoutNarrowed(withoutAsked(allows, asks, leftOut), collected.inexpressibleAsks, leftOut);
+  const baseAllows = filtered(keepFirst(collected.baselineAllows, []));
   const seen = baseAllows.map((c) => c.rule);
-  const profileAllows = withoutAsked(keepFirst(collected.profileAllows, seen), asks, leftOut);
+  const profileAllows = filtered(keepFirst(collected.profileAllows, seen));
   const texts = (list: readonly Checked[]): string[] => list.map((c) => c.entry.text);
   const file: ConfigFile = {
     baseline: { allow: texts(baseAllows), ask: texts(asks), deny: [] },
