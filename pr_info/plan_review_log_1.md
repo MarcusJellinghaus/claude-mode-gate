@@ -25,3 +25,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+pr_info/steps/step_9.md:13 — medium — Step 9 is still too big for one TDD commit. It adds the `GateState.repoProfiles` field and its `index.d.ts` copy, and refactors `loaded()` for 4 call sites (`effectiveInput`, `availableProfiles`, `activeProfiles`, `gateOffText`). It also cleans up `gateOff`/`allOff`, rewrites `gateOn` around the fresh load, wires `register.ts` and lists about 10 test groups across 7 test files. Split it in two. Step 9a: the snapshot state, `loaded(gate)`, the lookups, `/gate-off` cleanup and hot reload, tested on fixture states that already hold `repoProfiles`. Step 9b: `gateOn` with `fresh`, the failed-load refusal, the clash resolution, the available list and the `register.ts` wiring.
+pr_info/steps/step_4.md:75 — low — The reason given for "No README/CHANGELOG change" is wrong. Step 3 (pr_info/steps/step_3.md:107) already documents the `base` key in README and CHANGELOG. From step 4 until step 5, a `"base": "native"` file has its risky-file asks dropped by `checkPaths`, while decisions still run in mod mode. Either move the step 3 README/CHANGELOG `base` text to step 5, or have step 4 note this temporary state.
+pr_info/steps/step_7.md:14 — low — The issue lists `tests/config-hints.test.ts` as a test that pins not-set-up behaviour, and the summary lists it (pr_info/steps/summary.md:54), but no step's WHERE names it. Removing the `notSetUp` early return in step 7 changes the no-file result it checks, so add it to step 7's test list.
+pr_info/steps/step_9.md:68 — low — The issue's test "A hot reload keeps the repo-profile snapshots and the start profiles" is only half covered. Step 9 tests only `repoProfiles`. Add the row that start profiles stay active on a hot reload in native mode, or put it in step 10's tests.
+
+**Decisions**:
+
+tasks
+
+- Split pr_info/steps/step_9.md into two steps. Step 9a covers the `GateState.repoProfiles` field and its `plugin/types/index.d.ts` copy, `loaded(gate)` and its call sites (`effectiveInput`, `availableProfiles`, `activeProfiles`, `gateOffText`), the `gateOff`/`allOff` cleanup and hot reload. Test it on fixture states that already hold `repoProfiles`. Step 9b covers `gateOn` with the fresh load, the failed-load refusal, the clash resolution, the available list and the `register.ts` wiring. Give each step its own WHERE and test list, then renumber the later steps, their cross-references and pr_info/steps/summary.md.
+- Move the README/CHANGELOG text for the `base` key from step 3 (pr_info/steps/step_3.md:107) to step 5, where native decisions take effect. Then correct the reason for "No README/CHANGELOG change" in pr_info/steps/step_4.md:75 so it matches.
+- Add `tests/config-hints.test.ts` to the WHERE and test list in pr_info/steps/step_7.md. Update its not-set-up/no-file expectations to the result `buildResult` gives once the `notSetUp` early return is removed.
+- In the hot-reload tests of the step that now covers hot reload (formerly pr_info/steps/step_9.md:68), add a row checking that start profiles stay active after a hot reload in native mode, alongside the existing `repoProfiles` snapshot row.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
