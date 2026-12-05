@@ -34,20 +34,12 @@ export interface ModeGateConfig {
 export type ModeGateLoadResult =
   | {
       ok: true;
-      setUp: true;
+      setUp: boolean;
+      base: "native" | "mod";
       config: ModeGateConfig;
       configPath?: string;
       logDir: string;
       startProfiles: string[];
-      warnings: ModeGateIssue[];
-    }
-  | {
-      ok: true;
-      setUp: false;
-      config: ModeGateConfig;
-      configPath: string;
-      logDir: string;
-      startProfiles: [];
       warnings: ModeGateIssue[];
     }
   | {

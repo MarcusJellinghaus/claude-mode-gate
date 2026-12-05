@@ -53,6 +53,7 @@ describe("loadConfig: not set up", () => {
     expect(result).toStrictEqual({
       ok: true,
       setUp: false,
+      base: "native",
       config: { baseline: EMPTY_BASELINE, profiles: {}, proposals: {}, redirectHints: {} },
       configPath: DEFAULT_CONFIG,
       logDir: "/repo/logs",

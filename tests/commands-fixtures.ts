@@ -59,6 +59,7 @@ export function okResult(
   return {
     ok: true,
     setUp: true,
+    base: "mod",
     config: { baseline, profiles, proposals, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,
@@ -92,6 +93,7 @@ export function notSetUpResult(
   return {
     ok: true,
     setUp: false,
+    base: "native",
     config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,

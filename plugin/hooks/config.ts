@@ -1,7 +1,7 @@
 import { builtinProfiles } from "./builtin-profiles";
 import { isAbsolutePath, joinPath, PROJECT_FILE_NAME } from "./paths";
 import { BASH_METACHARACTERS, decide } from "./policy";
-import type { Profile, Rule, RuleSet } from "./policy";
+import type { BaseMode, Profile, Rule, RuleSet } from "./policy";
 
 /** Rejection text for a rule other than Bash that carries an argument. */
 export const ARG_ON_NON_BASH =
@@ -84,6 +84,7 @@ type RuleLists = Pick<RuleSet, ListName>;
 
 interface CheckedFile {
   issues: Issue[];
+  base?: BaseMode;
   logDir?: string;
   baseline?: RuleSet;
   profiles: Record<string, Profile>;
@@ -93,6 +94,7 @@ interface CheckedFile {
 /** The keys a config file may have at its top; any other is an error. */
 export const TOP_LEVEL_KEYS = [
   "$schema",
+  "base",
   "logDir",
   "baseline",
   "profiles",
@@ -425,6 +427,15 @@ function checkRuleLists(
   return keysOk && setOk ? lists : undefined;
 }
 
+function checkBase(raw: unknown, issue: IssueSink): BaseMode | undefined {
+  if (raw === "native" || raw === "mod") return raw;
+  issue("error", "base", 'expected "native" or "mod"');
+  return undefined;
+}
+
+const NATIVE_BASELINE =
+  "a native config has no baseline: always-on rules come from a profile started with MODE_GATE_PROFILES";
+
 function checkLogDir(raw: unknown, issue: IssueSink): string | undefined {
   if (typeof raw !== "string" || raw === "") {
     issue("error", "logDir", "expected a non-empty string");
@@ -500,8 +511,14 @@ function checkFile(input: unknown, source: Source): CheckedFile {
     return { issues, profiles: {} };
   }
   checkKeys(input, "", TOP_LEVEL_KEYS, issue);
-  const { logDir, baseline, profiles, redirectHints } = input;
+  const { base, logDir, baseline, profiles, redirectHints } = input;
   const result: CheckedFile = { issues, profiles: {} };
+  if (base !== undefined) {
+    const checked = checkBase(base, issue);
+    if (checked !== undefined) result.base = checked;
+  }
+  if (result.base === "native" && baseline !== undefined)
+    issue("error", "baseline", NATIVE_BASELINE);
   if (logDir !== undefined) {
     const checked = checkLogDir(logDir, issue);
     if (checked !== undefined) result.logDir = checked;
@@ -657,13 +674,14 @@ export interface LoadDeps {
 }
 
 /**
- * A loaded, not-set-up or failed config. Plain JSON throughout: the result is stored in
- * `$.state`.
+ * A loaded or failed config; `setUp` says whether a user file exists, `base` which mode it asks
+ * for. Plain JSON throughout: the result is stored in `$.state`.
  */
 export type LoadResult =
   | {
       ok: true;
-      setUp: true;
+      setUp: boolean;
+      base: BaseMode;
       config: {
         baseline: RuleSet;
         profiles: Record<string, Profile>;
@@ -673,20 +691,6 @@ export type LoadResult =
       configPath?: string;
       logDir: string;
       startProfiles: string[];
-      warnings: Issue[];
-    }
-  | {
-      ok: true;
-      setUp: false;
-      config: {
-        baseline: RuleSet;
-        profiles: Record<string, Profile>;
-        proposals: Record<string, Profile>;
-        redirectHints: Record<string, string>;
-      };
-      configPath: string;
-      logDir: string;
-      startProfiles: [];
       warnings: Issue[];
     }
   | {
@@ -701,6 +705,7 @@ export type LoadResult =
 
 interface ResultParts {
   issues: Issue[];
+  base: BaseMode;
   baseline: RuleSet;
   profiles: Record<string, Profile>;
   proposals: Record<string, Profile>;
@@ -762,6 +767,7 @@ function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResul
   return {
     ok: true,
     setUp: false,
+    base: "native",
     config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
     configPath,
     logDir: resolveLogDir(cwd, "logs"),
@@ -772,7 +778,7 @@ function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResul
 
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
-  const { issues, baseline, profiles, proposals, redirectHints } = parts;
+  const { issues, base, baseline, profiles, proposals, redirectHints } = parts;
   const { configPath, userLogDir, cwd, startNames } = parts;
   const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
@@ -784,6 +790,7 @@ function buildResult(parts: ResultParts): LoadResult {
     return {
       ok: true,
       setUp: true,
+      base,
       config: { baseline, profiles, proposals, redirectHints },
       ...path,
       logDir,
@@ -802,9 +809,9 @@ function buildResult(parts: ResultParts): LoadResult {
   };
 }
 
-// Settings a cloned repo must not change: where the log goes, what the baseline allows and
-// the hints the user is shown.
-const PROJECT_IGNORED_KEYS: readonly string[] = ["logDir", "baseline", "redirectHints"];
+// Settings a cloned repo must not change: the mode, where the log goes, what the baseline
+// allows and the hints the user is shown.
+const PROJECT_IGNORED_KEYS: readonly string[] = ["base", "logDir", "baseline", "redirectHints"];
 
 const toWarning = (i: Issue): Issue => ({ ...i, severity: "warning" });
 
@@ -893,6 +900,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   const resolved = resolveConfigPath(env);
   const configPath = "path" in resolved ? resolved.path : undefined;
   if ("issue" in resolved) issues.push(resolved.issue);
+  let base: BaseMode = "mod";
   let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
   let userLogDir: string | undefined;
@@ -906,6 +914,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
     if (read.value !== undefined) {
       const user = checkFile(read.value, "user");
       issues.push(...user.issues);
+      base = user.base ?? "mod";
       baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
       // An invalid user file is not trusted with the log folder or the hints either.
@@ -922,6 +931,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   issues.push(...start.warnings);
   return buildResult({
     issues,
+    base,
     baseline,
     profiles: { ...shipped.profiles, ...userProfiles },
     proposals: project.proposals,

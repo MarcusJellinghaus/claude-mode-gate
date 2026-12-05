@@ -9,6 +9,7 @@ const EMPTY_SOURCE: SourceRead = { value: {} };
 const NOT_SET_UP: LoadResult = {
   ok: true,
   setUp: false,
+  base: "native",
   config: {
     baseline: { name: "baseline", allow: [], ask: [], deny: [] },
     profiles: {},

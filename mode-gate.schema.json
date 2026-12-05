@@ -9,6 +9,10 @@
       "description": "URL or path of this schema, for editors.",
       "type": "string"
     },
+    "base": {
+      "description": "Where decisions start: \"native\" from Claude Code's own permissions, with profiles as changes on top and no baseline; \"mod\" (the default) from the mod's baseline.",
+      "enum": ["native", "mod"]
+    },
     "logDir": {
       "description": "Folder for the decision log: an absolute path or a path relative to the working folder.",
       "type": "string",
