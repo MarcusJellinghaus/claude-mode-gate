@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Restructure the README around reach, allows and limits — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): reorder `README.md` sections, move existing text and add every content checklist item; `tests/readme-examples.test.ts` keeps passing
-- [ ] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): reorder `README.md` sections, move existing text and add every content checklist item; `tests/readme-examples.test.ts` keeps passing
+- [x] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: SECURITY.md — threat model, path tiers and known limits — [step_4.md](./steps/step_4.md)
 
