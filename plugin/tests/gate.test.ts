@@ -600,7 +600,7 @@ const ALLOW_NOTE = "unless Claude Code denies, or asks from a setting, hook or p
 const MANAGED_NOTE = "an organisation's managed settings may still ask or deny";
 const APPROX_AGENT = "approximation: explained as an unbound subagent";
 const APPROX_HEADLESS = "approximation: a headless run turned the mod's ask into this deny";
-const NOT_SET_UP_NOTE = "not set up: only the path guard's denies apply";
+const NATIVE_NOTE = "native: Claude Code's own permissions are the base";
 const SETTINGS_EDIT = 'Edit {"file_path": "/repo/.claude/settings.json"}';
 const marked = (name: string): string =>
   `Agent ${JSON.stringify({ prompt: `mode-gate-profiles: ${name}\nlist the files` })}`;
@@ -727,17 +727,17 @@ test("/gate-explain reads an unset headless as false", async ($, on) => {
   expect(headless).toContain(APPROX_HEADLESS);
 });
 
-test("/gate-explain while not set up shows the guard deny and Claude Code's verdict", async ($, on) => {
+test("/gate-explain without a user file shows the guard deny and Claude Code's verdict", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
   const guarded = await textOf($, SETTINGS_EDIT);
   expect(guarded).toContain("verdict: deny");
   expect(guarded).toContain("source: guard");
-  expect(guarded).toContain(NOT_SET_UP_NOTE);
-  const passed = await textOf($, 'Edit {"file_path": "src/x.ts"}');
+  expect(guarded).toContain(NATIVE_NOTE);
+  const passed = await textOf($, "Bash npm install");
   expect(passed).toContain("verdict: allow");
   expect(passed).toContain("source: claude-code");
-  expect(passed).toContain(NOT_SET_UP_NOTE);
+  expect(passed).toContain(NATIVE_NOTE);
 });
 
 test("/gate-explain with a failed config says so", async ($, on) => {

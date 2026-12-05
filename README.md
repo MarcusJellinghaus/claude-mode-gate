@@ -26,7 +26,7 @@ Then run `/gate-setup` (see [Setup](#setup)).
 
 ## Setup
 
-Until you set it up, the mod gates almost nothing: every call keeps Claude Code's verdict, except the protected-path denies and the "cannot verify" path denies on the tools the [path guards](#path-guards) cover (not Bash), and an organisation `deny` ceiling. The band and the commands say `not set up — run /gate-setup`.
+Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band and the commands say `not set up — run /gate-setup`.
 
 `/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
 
@@ -52,6 +52,20 @@ A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) 
 With `MODE_GATE_CONFIG` set, `write` cannot create the file: a `MODE_GATE_CONFIG` that names a missing file is a load error. Unset it, run `/gate-setup write` (it writes the default path), then move the file to the `MODE_GATE_CONFIG` path.
 
 [`examples/config.json`](examples/config.json), this repo's own config, is a further starting point.
+
+## Native mode
+
+The user config's `base` key picks where the mod starts from: `"mod"` (the default) is the mod's own `baseline`, `"native"` is Claude Code's own permissions (user, project and local settings, as Claude Code evaluates them). Any other value is a config error, and so is a `baseline` in a native config. No user file at all means native mode.
+
+In native mode the mod skips:
+
+- the Bash downgrade: a Bash call Claude Code allows stays allowed unless an active profile asks or denies it;
+- the subagent Bash rule: a subagent's Bash call Claude Code allows stays allowed;
+- the risky-file asks of the [path guards](#path-guards).
+
+What still applies: Claude Code's deny, the protected-path denies, the "cannot verify" deny, the field asks, the `.mode-gate.json` ask, the active profiles' rules, the assignment check on Agent calls, the version check, an organisation `deny` ceiling and the headless rule (the mod's own asks are denies where nobody can answer). A profile allow never lifts a Claude Code ask that comes from a rule, setting, hook or plugin. An unknown Claude Code verdict asks as malformed input.
+
+Without a user file nothing is logged; a native user file logs to its `logDir`.
 
 ## What it can reach
 
@@ -104,7 +118,7 @@ The example's `issues` profile allows the mcp-workspace GitHub writes plus `gith
 
 A Claude Code deny passes through unchanged: the mod never overrides it. Then deny beats ask beats allow across the active rule sets; within a class, guards come before rules.
 
-Bash asks unless an active rule allows the call, and only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). Without a user config (not set up) the mod adds no rules, and Claude Code decides.
+Bash asks unless an active rule allows the call, and only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). In [native mode](#native-mode), the default without a user config, there is no baseline and no Bash downgrade: Claude Code decides what no active profile matches.
 
 Where nobody can answer an ask (a headless run), only the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there. See [Headless runs and starting profiles](#headless-runs-and-starting-profiles).
 
@@ -137,7 +151,7 @@ The mod's allow rules override asks from Claude Code's `permissions.ask` rules, 
 
 A command containing one never matches an allow rule, so it asks. A subagent's unmatched Bash call is denied, and a headless run turns the ask into a deny. For example, `git commit -m "a;b"` asks. Deny and ask rules match by a boundary-checked substring, so they fire with metacharacters present. The backslash is not a metacharacter.
 
-**Version check.** Until the Claude Code version check at session start passes, the mod's allow rules are off; its denies and asks and Claude Code's verdict still apply. An organisation `deny` ceiling denies, also when the mod is not set up. When the gate itself fails, it denies, or asks where someone can answer.
+**Version check.** Until the Claude Code version check at session start passes, the mod's allow rules are off; its denies and asks and Claude Code's verdict still apply. An organisation `deny` ceiling denies, in native mode too. When the gate itself fails, it denies, or asks where someone can answer.
 
 **Git** (built-in `git-write`). Only the exact `git push` is allowed. Every other push asks, force forms (`--force-with-lease` included) and `git push -u origin HEAD` among them. An approved force push can overwrite remote history. The first push of a new branch needs `git config push.autoSetupRemote true`. `git commit -F <path>` and the heredoc form ask. A commit message with a metacharacter asks: use the `git_commit` tool for conventional `type(scope): description` messages (parentheses are metacharacters, so Bash `git commit -m "feat(x): y"` asks), and one-line messages without metacharacters for Bash.
 
@@ -221,11 +235,11 @@ notes:
 The notes come in a fixed order:
 
 1. The approximation: `approximation: explained as an unbound subagent; a real assignment could allow this call` for `--agent`, else `approximation: a headless run turned the mod's ask into this deny` for a headless-converted result.
-2. The source notes. A result from an active allow rule: `unless Claude Code denies, or asks from a setting, hook or plugin`. A result from the stand-in verdict (source `claude-code`): `unless Claude Code denies or asks`, then `Claude Code's own verdict was assumed to be allow`. Any other non-deny result: `unless Claude Code denies`. A ceiling result: `the organisation's ceiling decided this call; explain passes no ceiling`. A version result: `unless Claude Code denies` when it is not a deny, then the version note.
+2. The source notes. A result from an active allow rule: `unless Claude Code denies, or asks from a setting, hook or plugin` (in native mode `unless Claude Code denies, or asks from a rule, setting, hook or plugin`). A result from the stand-in verdict (source `claude-code`): `unless Claude Code denies or asks`, then `Claude Code's own verdict was assumed to be allow`. Any other non-deny result: `unless Claude Code denies`. A ceiling result: `the organisation's ceiling decided this call; explain passes no ceiling`. A version result: `unless Claude Code denies` when it is not a deny, then the version note.
 3. The version note while the version check has not passed: `the Claude Code version check did not pass: the mod's allow rules are off`.
 4. On every non-deny result: `an organisation's managed settings may still ask or deny`.
 5. While the config is invalid: `config invalid: /gate-check shows the errors`.
-6. While the mod is not set up: `not set up: only the path guard's denies apply; everything else keeps Claude Code's verdict`.
+6. In native mode: `native: Claude Code's own permissions are the base; the mod adds the path guards and the active profiles`.
 
 - `/gate-setup [write|add] [name]` builds a config from your Claude Code permission rules. Alone it previews; `write` and `add` change the file. See [Setup](#setup).
 
@@ -243,7 +257,7 @@ While the Claude Code version check has not passed, the line ends with ` (versio
 
 ## Decision log
 
-The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged while the mod is not set up. Add the log folder to your `.gitignore`.
+The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged without a user config. Add the log folder to your `.gitignore`.
 
 - Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
 - Entries can be lost when two sessions share the folder, or briefly during a hot reload.
@@ -262,7 +276,7 @@ The guards check the paths that native `Edit` and `Write`, the mcp-workspace wri
 - Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`. The project's `.mode-gate.json` asks too: it holds the repo's mode-gate profiles.
 - A spelling the guard cannot check asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored.
 - In a headless run, such as mcp-coder's automation, these asks are denies.
-- Not set up, a "cannot verify" ask is a deny; the other asks leave the call to Claude Code.
+- In native mode a "cannot verify" ask is a deny, and the risky-file asks leave the call to Claude Code; the field asks and the `.mode-gate.json` ask still ask.
 
 These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/workflows/**` and `.git/**`. The full tiers are in [docs/design.md, Protected paths](docs/design.md#protected-paths) and in [SECURITY.md](SECURITY.md). No profile unlocks a protected path for these tools.
 
@@ -302,7 +316,7 @@ This example is not checked by a test; run it by hand to try it.
 - **Bash deny and ask rules** are boundary-checked substring matches, so wrapped or re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`, `git -C . push`) miss them and fall back to an ask (a deny in subagents and headless runs). A Bash deny rule is not a hard block.
 - **Other write routes** are not guarded: PowerShell (a documented gap), NotebookEdit, other servers' file tools, hard links, a relocated Documents folder, and `CLAUDE_CONFIG_DIR` or `CLAUDE_CODE_PLUGIN_CACHE_DIR` moving files out of the protected locations.
 - **Path spellings.** Symbolic links are resolved best effort, 8.3 short names are expanded and case aliases are normalised; hard links and volume spellings are not.
-- **An allowed Bash command is not path-guarded**: an allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and while the mod is not set up, a Bash command that Claude Code allows can still write the mod's config.
+- **An allowed Bash command is not path-guarded**: an allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and in native mode a Bash command that Claude Code allows can still write the mod's config.
 - **Relative paths** of a tool rooted outside the project folders the guard knows (session root, working folder, `MCP_CODER_PROJECT_DIR`) are checked against the wrong folder.
 - **Directory containment** checks the fixed protected entries only: a nested `.claude` or `.npmrc` inside a deleted or moved folder is not found.
 - **The working tree is unprotected**: `plugin/hooks/`, `plugin/types/`, `plugin/tests/`, `plugin/.claude-plugin/`, `tests/` and the root `.claude-plugin/` can be edited, and the arguments of `npm run test -- *` are not restricted.

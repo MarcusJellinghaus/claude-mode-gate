@@ -1,4 +1,4 @@
-import type { Call, ChainEntry, Decision, Source } from "./policy";
+import type { BaseMode, Call, ChainEntry, Decision, Source } from "./policy";
 
 const USAGE =
   "Usage: /gate-explain [--agent <id>] <tool> <input>. For Bash the input is the command; for any other tool a JSON object.";
@@ -6,7 +6,7 @@ const USAGE =
 type Parsed = { call: Call } | { usage: string };
 
 interface ExplainFlags {
-  setUp: boolean;
+  mode: BaseMode;
   configOk: boolean;
   headless: boolean;
   versionOk: boolean | undefined;
@@ -18,11 +18,13 @@ const CONVERTIBLE: readonly Source[] = ["rule", "guard", "bash-downgrade", "malf
 
 const UNLESS_DENIES = "unless Claude Code denies";
 const UNLESS_PROTECTED = "unless Claude Code denies, or asks from a setting, hook or plugin";
+const UNLESS_PROTECTED_NATIVE =
+  "unless Claude Code denies, or asks from a rule, setting, hook or plugin";
 const UNLESS_ASKS = "unless Claude Code denies or asks";
 const ASSUMED_ALLOW = "Claude Code's own verdict was assumed to be allow";
 const CEILING = "the organisation's ceiling decided this call; explain passes no ceiling";
-const NOT_SET_UP =
-  "not set up: only the path guard's denies apply; everything else keeps Claude Code's verdict";
+const NATIVE =
+  "native: Claude Code's own permissions are the base; the mod adds the path guards and the active profiles";
 const MANAGED = "an organisation's managed settings may still ask or deny";
 const CONFIG_INVALID = "config invalid: /gate-check shows the errors";
 const VERSION_NOTE = "the Claude Code version check did not pass: the mod's allow rules are off";
@@ -59,23 +61,22 @@ function chainLine(e: ChainEntry): string {
   return `  ${String(e.step)} ${e.cls} ${e.text}${profile}${skipped}`;
 }
 
-// Fixed order: approximation, source notes, version, managed settings, config, set-up.
+// Fixed order: approximation, source notes, version, managed settings, config, mode.
 function notesOf(d: Decision, f: ExplainFlags): string[] {
   const notes: string[] = [];
   if (f.agent) notes.push(APPROX_AGENT);
   else if (isConversion(d, f)) notes.push(APPROX_HEADLESS);
-  notes.push(...sourceNotes(d));
+  notes.push(...sourceNotes(d, f.mode));
   if (f.versionOk !== true && d.source !== "version") notes.push(VERSION_NOTE);
   if (d.verdict !== "deny") notes.push(MANAGED);
   if (!f.configOk) notes.push(CONFIG_INVALID);
-  if (!f.setUp) notes.push(NOT_SET_UP);
+  if (f.mode === "native") notes.push(NATIVE);
   return notes;
 }
 
 // A deny rule or guard ends the chain with a deny entry; a converted ask does not.
 function isConversion(d: Decision, f: ExplainFlags): boolean {
   return (
-    f.setUp &&
     f.headless &&
     d.verdict === "deny" &&
     CONVERTIBLE.includes(d.source) &&
@@ -84,13 +85,14 @@ function isConversion(d: Decision, f: ExplainFlags): boolean {
 }
 
 // Explain passes Claude Code's verdict as allow, so a non-deny may still meet its deny or ask.
-function sourceNotes(d: Decision): string[] {
+function sourceNotes(d: Decision, mode: BaseMode): string[] {
   if (d.source === "ceiling") return [CEILING];
   if (d.source === "version")
     return d.verdict === "deny" ? [VERSION_NOTE] : [UNLESS_DENIES, VERSION_NOTE];
   if (d.verdict === "deny") return [];
   if (d.source === "claude-code") return [UNLESS_ASKS, ASSUMED_ALLOW];
-  return [d.verdict === "allow" ? UNLESS_PROTECTED : UNLESS_DENIES];
+  if (d.verdict === "ask") return [UNLESS_DENIES];
+  return [mode === "native" ? UNLESS_PROTECTED_NATIVE : UNLESS_PROTECTED];
 }
 
 /** Splits off the text before the first space; the rest drops only that one space. */

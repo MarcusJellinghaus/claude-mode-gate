@@ -49,7 +49,7 @@ function input(overrides: Overrides = {}): GateInput {
   return {
     call: bash("git commit -m x"),
     claude: { decision: "allow" },
-    setUp: true,
+    mode: "mod",
     versionOk: true,
     headless: false,
     ...rest,

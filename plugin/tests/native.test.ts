@@ -1,0 +1,53 @@
+import { expect, test } from "claude-code/testing";
+import { USER_CONFIG, begin, harness } from "./harness";
+
+// Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
+
+const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LS = { tool: "Bash", command: "ls" } as const;
+const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
+const RAN = { result: "bottom: ran" };
+const NATIVE_FILE = { [USER_CONFIG]: JSON.stringify({ base: "native" }) };
+
+const agentCheck = (prompt: string) => ({
+  tool: "Agent",
+  input: { prompt, description: "d", subagent_type: "general-purpose" },
+  tool_use_id: "t1",
+  approver: "person" as const,
+});
+
+test("no user file: tool.call does not deny a subagent's Bash call", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual(RAN);
+  const tools = h.log.filter((c) => c.startsWith("tool."));
+  expect(tools).toEqual(["tool.check Bash", "tool.run Bash"]);
+});
+
+test("no user file: Claude Code's Bash allow stands and nothing is logged", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  const edit = { tool: "Edit", input: { file_path: "/repo/.claude/settings.json" } };
+  expect(await $.tool.check({ ...edit, approver: "person" })).toMatchObject({ decision: "deny" });
+  expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
+  expect(h.log.filter((l) => l.startsWith("fs.write"))).toEqual([]);
+});
+
+test("a native user file logs its decisions", async ($, on) => {
+  const h = harness(on, { files: NATIVE_FILE });
+  await $.session.start(begin());
+  expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
+  const lines = (h.file(LOG) ?? "").split("\n").filter(Boolean);
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(lines[0] ?? "")).toMatchObject({ verdict: "allow", source: "claude-code" });
+});
+
+test("no user file: an Agent marker naming an unknown profile is denied", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await $.tool.check(agentCheck("mode-gate-profiles: nope\nlist the files"))).toMatchObject({
+    decision: "deny",
+    reason: "mode-gate: unknown profiles: nope",
+  });
+  expect(h.gate()?.pending).toBeUndefined();
+});

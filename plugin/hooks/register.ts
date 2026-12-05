@@ -302,12 +302,13 @@ async function guardList(
   $: EngineInterface,
   g: LoadedGate,
   call: Call,
-  setUp: boolean,
+  mode: BaseMode,
   headless: boolean,
 ): Promise<{ hit: PathHit | undefined; requested: string[] | undefined; guards: GuardResult[] }> {
-  const hit = await pathGuard($, call, modeOf(g.config), g.config);
-  const requested =
-    setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+  const hit = await pathGuard($, call, mode, g.config);
+  const requested = isAgentCall(call.toolName)
+    ? parseAssignmentMarker(promptOf(call.input))
+    : undefined;
   const guards = [
     ...(hit === undefined ? [] : [hit.result]),
     ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
@@ -380,35 +381,35 @@ function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
-// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. setUp and
+// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. mode and
 // headless come from the caller, so the notes read the same values the decision used.
 function explainFlags(
   g: LoadedGate,
-  setUp: boolean,
+  mode: BaseMode,
   headless: boolean,
   agent: boolean,
 ): Parameters<typeof explainText>[1] {
-  return { setUp, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
+  return { mode, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
 }
 
 // The dry run of /gate-explain: tool.check's guards and decision with Claude Code's allow
 // assumed. An --agent call is judged unbound: assignments and pending records are stripped.
 async function explainCall($: EngineInterface, call: Call): Promise<string> {
   const lg = await loadedGate($);
-  const setUp = !notSetUp(lg.config);
+  const mode = modeOf(lg.config);
   const headless = lg.headless === true;
   const g = call.agentId === undefined ? lg : { ...lg, assignments: {}, pending: {} };
-  const { guards } = await guardList($, g, call, setUp, headless);
+  const { guards } = await guardList($, g, call, mode, headless);
   const d = gateDecision({
     call,
     claude: { decision: "allow" },
-    setUp,
+    mode,
     versionOk: lg.versionOk,
     headless,
     withChain: true,
     deps: depsFor(g, guards),
   });
-  return explainText(d, explainFlags(lg, setUp, headless, call.agentId !== undefined));
+  return explainText(d, explainFlags(lg, mode, headless, call.agentId !== undefined));
 }
 
 // Never rejects: runSetup decides what a failed read means for each source.
@@ -488,15 +489,15 @@ export const register: Register = (on) => {
     }
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
-    const setUp = !notSetUp(g.config);
+    const mode = modeOf(g.config);
     const headless = e.approver === undefined;
     // Before gateDecision, so the headless profile probe sees the guards.
-    const { hit, requested, guards } = await guardList($, g, call, setUp, headless);
+    const { hit, requested, guards } = await guardList($, g, call, mode, headless);
     const d = gateDecision({
       call,
       claude,
       ceiling: e.ceiling,
-      setUp,
+      mode,
       versionOk: g.versionOk,
       headless,
       deps: depsFor(g, guards),
@@ -529,7 +530,7 @@ export const register: Register = (on) => {
     const d = gateDecision({
       call,
       claude: { decision: "allow" },
-      setUp: !notSetUp(g.config),
+      mode: modeOf(g.config),
       versionOk: g.versionOk,
       headless: false,
       deps: depsFor(g, []),

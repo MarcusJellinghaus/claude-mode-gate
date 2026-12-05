@@ -14,6 +14,7 @@ import { gateDecision } from "../plugin/hooks/gate";
 import type { GateDeps } from "../plugin/hooks/gate";
 import { redirectHint } from "../plugin/hooks/guards";
 import type {
+  BaseMode,
   Call,
   Decision,
   GuardResult,
@@ -32,8 +33,9 @@ const CC_NOTES = [
   "Claude Code's own verdict was assumed to be allow",
 ];
 const CEILING_NOTE = "the organisation's ceiling decided this call; explain passes no ceiling";
-const NOT_SET_UP =
-  "not set up: only the path guard's denies apply; everything else keeps Claude Code's verdict";
+const ALLOW_NOTE_NATIVE = "unless Claude Code denies, or asks from a rule, setting, hook or plugin";
+const NATIVE =
+  "native: Claude Code's own permissions are the base; the mod adds the path guards and the active profiles";
 const MANAGED = "an organisation's managed settings may still ask or deny";
 const CONFIG_INVALID = "config invalid: /gate-check shows the errors";
 const VERSION_NOTE = "the Claude Code version check did not pass: the mod's allow rules are off";
@@ -65,7 +67,7 @@ interface Scenario {
   call: Call;
   sets?: RuleSet[];
   guards?: GuardResult[];
-  setUp?: boolean;
+  mode?: BaseMode;
   headless?: boolean;
   // Absent means the check passed; present (even undefined) is taken as given.
   versionOk?: boolean | undefined;
@@ -75,7 +77,7 @@ interface Scenario {
 }
 
 function explain(s: Scenario): { d: Decision; text: string } {
-  const setUp = s.setUp ?? true;
+  const mode = s.mode ?? "mod";
   const headless = s.headless ?? false;
   const versionOk = "versionOk" in s ? s.versionOk : true;
   const sets = s.sets ?? [];
@@ -83,7 +85,7 @@ function explain(s: Scenario): { d: Decision; text: string } {
     call: s.call,
     claude: { decision: "allow" },
     ceiling: s.ceiling,
-    setUp,
+    mode,
     versionOk,
     headless,
     withChain: true,
@@ -96,7 +98,7 @@ function explain(s: Scenario): { d: Decision; text: string } {
     },
   });
   const flags = {
-    setUp,
+    mode,
     configOk: s.configOk ?? true,
     headless,
     versionOk,
@@ -252,7 +254,7 @@ describe("explainText per source", () => {
       explainText(
         { verdict: "allow", source: "claude-code" },
         {
-          setUp: true,
+          mode: "mod",
           configOk: true,
           headless: false,
           versionOk: true,
@@ -307,19 +309,35 @@ describe("explainText headless", () => {
     expect(text).toContain("\nchain: -\n");
   });
 
-  it("flags nothing when not set up", () => {
-    const { d, text } = explain(headless({ call: EDIT, guards: [denyGuard], setUp: false }));
+  it("flags a converted ask in native mode", () => {
+    const { d, text } = explain(headless({ call: EDIT, guards: [askGuard], mode: "native" }));
     expect(d).toMatchObject({ verdict: "deny", source: "guard" });
-    expect(notesIn(text)).toStrictEqual([NOT_SET_UP]);
+    expect(notesIn(text)).toStrictEqual([APPROX_HEADLESS, NATIVE]);
+  });
+
+  it("flags no conversion for a guard deny in native mode", () => {
+    const { text } = explain(headless({ call: EDIT, guards: [denyGuard], mode: "native" }));
+    expect(notesIn(text)).toStrictEqual([NATIVE]);
   });
 });
 
-describe("explainText not set up", () => {
-  it("keeps Claude Code's verdict, notes it last and prints no chain", () => {
-    const { d, text } = explain({ call: bash("npm install"), setUp: false });
+describe("explainText native", () => {
+  it("keeps Claude Code's Bash allow and notes the native base last", () => {
+    const { d, text } = explain({ call: bash("npm install"), mode: "native" });
     expect(d).toMatchObject({ verdict: "allow", source: "claude-code" });
-    expect(notesIn(text)).toStrictEqual([...CC_NOTES, MANAGED, NOT_SET_UP]);
+    expect(notesIn(text)).toStrictEqual([...CC_NOTES, MANAGED, NATIVE]);
     expect(text).toContain("\nchain: -\n");
+  });
+
+  it("names Claude Code's ask rules among the asks a profile allow cannot lift", () => {
+    const { d, text } = explain({ call: READ, sets: [readAllow], mode: "native" });
+    expect(d).toMatchObject({ verdict: "allow", source: "rule" });
+    expect(notesIn(text)).toStrictEqual([ALLOW_NOTE_NATIVE, MANAGED, NATIVE]);
+  });
+
+  it("keeps the plain deny note on a profile ask", () => {
+    const { text } = explain({ call: bash("git push origin"), sets: [pushAsk], mode: "native" });
+    expect(notesIn(text)).toStrictEqual([UNLESS_DENIES, MANAGED, NATIVE]);
   });
 });
 
@@ -342,13 +360,13 @@ describe("explainText fixtures", () => {
     const d = gateDecision({
       call,
       claude: { decision: "allow" },
-      setUp: true,
+      mode: "mod",
       versionOk: true,
       headless: false,
       withChain: true,
       deps: depsFor(g, guards),
     });
-    return explainText(d, { setUp: true, configOk: true, headless: false, versionOk: true, agent });
+    return explainText(d, { mode: "mod", configOk: true, headless: false, versionOk: true, agent });
   }
 
   it("prints the pinned Bash explain output", () => {
