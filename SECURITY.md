@@ -2,7 +2,76 @@
 
 mode-gate gates Claude's tool calls only. It is not a sandbox: a mod runs with the user's permissions. Deny rules and organisation policy keep precedence.
 
-See the "Security model" section of [docs/design.md](docs/design.md) for known routes around the gate and how each is closed.
+See the "Security model" section of [docs/design.md](docs/design.md#security-model) for known routes around the gate and how each is closed.
+
+## Threat model
+
+The mod guards against mistakes (a model that wanders off or picks the wrong command) and prompt injection (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it: Claude can write a test file under `tests/` and run it with the allowed `npm run test`, and the arguments of `npm run test -- *` are not restricted.
+
+- Only the user switches profiles, and the mod registers no tool for it.
+- A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`, and a project `.mode-gate.json` holds proposals only, never active profiles.
+- The mod does not defend against other mods. Install only trusted mods.
+- The mod does not protect against anything done outside Claude's tool calls.
+
+## Path guards
+
+The path guard covers these tools: the native `Edit` and `Write`; the mcp-workspace write tools `edit_file`, `save_file`, `append_file`, `move_file` (both of its fields), `delete_this_file` and `delete_directory`; and `github_issue_view` with a `body_file`, which writes the issue body there. An MCP tool name matches on the part after the last `__`, so any server prefix counts.
+
+Denied:
+
+- the mod's config file and its log file `mode-gate.log.jsonl` in `logDir` (the file, not the folder);
+- `settings*.json` directly inside any `.claude` folder, at any depth in the project and the home folder;
+- `~/.claude/plugins/**`, the installed copy of the mod;
+- the shell profiles in the home folder: `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.config/fish/config.fish`, and the PowerShell `*profile*.ps1` files under `Documents/PowerShell` and `Documents/WindowsPowerShell`.
+
+Ask:
+
+- the rest of any `.claude/` folder (skills, agents, `CLAUDE.md`) in the project and the home folder;
+- in the project: `package.json`, `scripts/**`, the tool configs `eslint.config.js`, `vitest.config.ts`, `.dependency-cruiser.cjs`, `knip.json`, `tsconfig.json`, `.markdownlint-cli2.jsonc`, `.prettierrc.json`, `.oxlintrc.json` and `audit-allowlist.json`, `.mcp.json` and `.mcp.*.json`, `.github/workflows/**` and everything under `.git/`;
+- any file named `.npmrc`, at any directory level;
+- `~/.claude.json`.
+
+A spelling the guard cannot read asks "cannot verify". While the mod is not set up, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design.md, Protected paths](docs/design.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
+
+## Known limits
+
+These are limits of the design, not vulnerabilities. The README lists them in one line each under [Known limits](README.md#known-limits).
+
+- **Sandbox.** `decide` ignores Bash input fields other than `command`, so an allow rule also covers a call with `dangerouslyDisableSandbox`, as in Claude Code. No prompt shows while such a rule is active.
+- **Bash deny and ask rules** match by boundary-checked substring. `bash -c "git push"`, `sh -c '...'`, `/usr/bin/git push`, `\git push`, a double space, `git -C . push`, and `rm -rf /*` against a rule `rm -rf /` do not match. They fall back to an ask, which is a deny in subagents and headless runs. A deny rule is not a hard block for Bash.
+- **Other write routes.** PowerShell is a documented gap: version 1 gates Bash only, and a Claude Code `PowerShell` deny rule in `settings.json` is an untested user option. The native NotebookEdit, other servers' file tools and hard links are not guarded. Neither is a relocated Documents folder: after a Known Folder Move the profile sits at `OneDrive\Documents\PowerShell\...profile.ps1`, and the PowerShell profile entries are protected only at the default location. `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR` move Claude Code's files or the installed copy out of the protected `~/.claude/**` locations.
+- **Path spellings.** Symbolic links are resolved on the covered tools, best effort. 8.3 short names are expanded by `realPath`, so the deny applies; only a `~digit` segment that does not resolve asks "cannot verify". Case aliases are normalised. Hard links and volume spellings keep their own spelling.
+- **A Bash command that a profile rule allows is not path-guarded.** An allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and while the mod is not set up it does not stop a Bash command that Claude Code allows from writing its config.
+- **Relative paths** of a tool rooted outside the project folders the guard knows (the session root, the working folder and `MCP_CODER_PROJECT_DIR`) are checked against the wrong folder.
+- **Directory containment.** Deleting or moving a folder is checked against the fixed protected entries only. A protected file nested in an arbitrary subfolder, such as `src/x/.claude/settings.json` or a nested `.npmrc`, is not found.
+- **Unprotected working tree.** `plugin/hooks/`, `plugin/types/`, `plugin/tests/`, `plugin/.claude-plugin/`, `tests/` and the root `.claude-plugin/` are not protected, so the mod can be developed with itself active, although `npm run test` and `npm run check` execute them. The arguments of `npm run test -- *` are not restricted.
+- **Auto-memory.** A memory write through the covered tools asks, since it matches `~/.claude/**`; this is by design. It holds only for the covered tools: the `memory_write` tool that `config.ts` names is not a covered tool.
+- **Subagents.** The subagent deny is Bash-only. An unmatched non-Bash call keeps Claude Code's verdict, which is allow in a `bypassPermissions` agent. The mod cannot see the permission mode in the tool hooks.
+- **`tool.call`** is registered for Bash only. A `tool.call` hook costs Bash its background move, live output and Code Mode wait (see `tool.run` in the engine's type declarations).
+- **Git.** Only the exact `git push` is allowed and every other push asks; an approved force push can overwrite remote history. `git commit -m x --amend` and `--no-verify` are allowed, since flags after the prefix pass. `git add -f` stages ignored files. `git checkout -b x -f <start>` discards uncommitted changes. `git add --pathspec-from-file=<path>` and `git commit -m x --pathspec-from-file=<path>` print the file's content into Claude's context (reasoned from git's behaviour, not run), and no version 1 ask rule catches the `=` form. `git commit -m x -e` opens an editor, which is not a security issue. The example config's `git_commit` rule allows `all=True`.
+- **`issues`** cannot restrict arguments: `reference_name` (a write to another repository) and `state: closed` pass.
+- **Claude Code asks** that come from a tool's own check carry no `setting`, `hook` or `plugin` and stay overridable by a mod allow. `/gate-setup` leaves ask gaps: asks added after setup, `flag` asks and plugin-layer rules are not imported, and another mod can rewrite what `settings.read` returns.
+- **`/gate-explain`** is exact only up to its stand-in Claude Code verdict of `allow`. Its `--agent` and headless-converted results are approximations.
+- **Other plugins** can read `$.state`. Another plugin can rewrite `gate` through `state.set`, or rewrite a command's `args`.
+- **`/clear` reset.** A reset that throws or overruns the `session.end` bound leaves profiles active after `/clear`.
+- **A refused `claude -p "/gate-on x"`** exits 0, so a script cannot see the refusal.
+- **`session.start` `.catch`.** If its own write fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
+- **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset.
+- **Permission modes.** The mod is built for the default permission modes. Auto and bypass mode are out of scope.
+
+## Conditional limitations
+
+These depend on Claude Code behaviour recorded in [docs/design.md, Assumptions](docs/design.md#assumptions).
+
+- The subagent Bash deny sees the agent id: `tool.call` and `tool.check` carry it, and it is absent on the main loop (row 2, verified).
+- Assignment binding uses `agent.spawn`, which resolved before the subagent's first tool call in every probe. That order is observed, not guaranteed; a lost race costs a denial, never wider access (row 10, verified).
+- `bypassPermissions` agents are gated like any other: their calls raise the tool hooks and a mod deny is enforced (row 11, verified). The Subagents limit above still applies.
+- A module that fails to load leaves everything ungated. It is reported only in the transcript on hot reload, in `claude --debug` otherwise and on stderr under `claude -p`. `claude plugin validate` catches parse errors and `import()` in CI (row 18, verified).
+- The installed copy is protected only under `~/.claude/plugins/**`, and the plugins root moves with `CLAUDE_CODE_PLUGIN_CACHE_DIR`. This is documented, not observed. A mod loaded with `--plugin-dir` loads in place, so its copy is not protected (row 9).
+- What `/clear` and resume do to the session id and `session.start` is documented, not observed: they were not run interactively (row 20).
+- `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME` and `MODE_GATE_*` were checked on Windows. On macOS and Linux they are not yet known (row 22, partly verified).
+- The mcp-workspace tools resolve relative paths against their server's project folder. A server rooted anywhere else is a known gap, and a case where the session root and the working folder differ was not run (row 26, partly verified).
+- A subagent's hook may get its own session id. It is documented, not observed; if so, its log entries carry that id and `/gate-why` in the main session does not show them (row 28).
 
 ## Supported versions
 
@@ -20,4 +89,4 @@ Report it privately through GitHub: open the repository's **Security** tab and c
 
 I aim to acknowledge a report within 7 days and to say how I plan to proceed within 14 days.
 
-Reports about ways around the gate are in scope. This includes a tool call that is allowed when it should ask or be denied, and a way for Claude to change its own profiles. Anything that needs the user to run untrusted code outside Claude's tool calls is out of scope, as the gate does not cover it.
+A bypass of a documented guarantee is in scope: for example a deny that does not fire for a form the docs say it covers, an allow where the docs say ask or deny, or a way for Claude to change its own profiles. The [known limits](#known-limits) and an adversary who can write code and run it are out of scope: they are limits, not vulnerabilities. So is anything outside Claude's tool calls.

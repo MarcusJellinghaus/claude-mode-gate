@@ -329,4 +329,4 @@ This example is not checked by a test; run it by hand to try it.
   - A file-tool server rooted elsewhere is a known gap (row 26).
   - A subagent's log entries may carry its own session id, so `/gate-why` in the main session would not show them (row 28).
 
-Details: [SECURITY.md](SECURITY.md).
+Details: [SECURITY.md](SECURITY.md#known-limits).

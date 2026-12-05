@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: SECURITY.md — threat model, path tiers and known limits — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code): rewrite `SECURITY.md` with Threat model, Path guards, Known limits, Conditional limitations and the reporting scope
-- [ ] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): rewrite `SECURITY.md` with Threat model, Path guards, Known limits, Conditional limitations and the reporting scope
+- [x] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Close the marketplace-name item and add the changelog entry — [step_5.md](./steps/step_5.md)
 
