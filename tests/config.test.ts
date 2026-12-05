@@ -105,6 +105,7 @@ describe("loadConfig: baseline", () => {
       sets,
       guards: [],
       claude: { decision: "allow" },
+      mode: "mod",
     });
     expect(decision.verdict).toBe("deny");
   });

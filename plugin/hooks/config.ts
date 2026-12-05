@@ -353,6 +353,7 @@ export function covers(p: Rule, q: Rule): boolean {
     sets: [{ name: "covers", allow: [], ask: [], deny: [p] }],
     guards: [],
     claude: { decision: "allow" },
+    mode: "mod",
   });
   return decision.verdict === "deny";
 }

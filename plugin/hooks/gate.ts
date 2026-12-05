@@ -146,7 +146,8 @@ function profileProbe(input: GateInput): Profile[] {
   const { call, claude, deps } = input;
   const sets = deps.effectiveSet(call);
   const allows = (p: Profile): boolean =>
-    decide({ call, sets: [...sets, p], guards: deps.guards, claude }).verdict === "allow";
+    decide({ call, sets: [...sets, p], guards: deps.guards, claude, mode: "mod" }).verdict ===
+    "allow";
   return deps.availableProfiles(call).filter(allows);
 }
 
@@ -177,7 +178,7 @@ function versionRule(input: GateInput): Step {
   const sets = deps.effectiveSet(call);
   const chain = input.withChain === undefined ? {} : { withChain: input.withChain };
   const run = (s: RuleSet[]): Decision =>
-    decide({ call, sets: s, guards: deps.guards, claude, ...chain });
+    decide({ call, sets: s, guards: deps.guards, claude, mode: "mod", ...chain });
   const full = run(sets);
   if (input.versionOk === true) {
     return { d: full, note: full.source === "subagent-bash" ? subagentHint(input) : undefined };

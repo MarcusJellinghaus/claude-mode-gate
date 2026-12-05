@@ -385,7 +385,7 @@ describe("checkPaths through decide", () => {
     const call = edit(path);
     const guards = [hitOf(call)?.result].filter((g) => g !== undefined);
     expect(guards).toHaveLength(1);
-    return decide({ call, sets: [set], guards, claude: { decision: "allow" } });
+    return decide({ call, sets: [set], guards, claude: { decision: "allow" }, mode: "mod" });
   };
 
   it("lets a guard deny beat a profile allow", () => {

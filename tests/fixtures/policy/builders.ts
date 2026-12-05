@@ -1,4 +1,5 @@
 import type {
+  BaseMode,
   Call,
   ChainEntry,
   ClaudeVerdict,
@@ -66,7 +67,8 @@ export const input = (
   sets: RuleSet[],
   claude: ClaudeVerdict = ALLOW,
   guards: GuardResult[] = [],
-): DecideInput => ({ call: c, sets, guards, claude });
+  mode: BaseMode = "mod",
+): DecideInput => ({ call: c, sets, guards, claude, mode });
 export const NO_MATCH: Decision = { verdict: "ask", source: "claude-code" };
 export const MALFORMED: Decision = { verdict: "ask", source: "malformed" };
 export const DOWNGRADE: Decision = { verdict: "ask", source: "bash-downgrade" };
@@ -116,4 +118,5 @@ export const PROTECTED_FIELDS = [
   ["plugin", "some-plugin"],
 ] as const;
 export const PROTECTED_SKIP = "Claude Code ask from a setting, hook or plugin";
+export const PROTECTED_SKIP_NATIVE = "Claude Code ask from a rule, setting, hook or plugin";
 export const METACHARACTER_SKIP = "command contains a Bash metacharacter";

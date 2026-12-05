@@ -82,12 +82,16 @@ export interface Decision {
   chain?: ChainEntry[];
 }
 
+/** Where the mod starts from: Claude Code's own permissions, or the mod's baseline. */
+export type BaseMode = "native" | "mod";
+
 /** What decide needs: the call, active rule sets, guard findings and Claude Code's answer. */
 export interface DecideInput {
   call: Call;
   sets: RuleSet[];
   guards: GuardResult[];
   claude: ClaudeVerdict;
+  mode: BaseMode;
   withChain?: boolean;
 }
 
@@ -114,14 +118,16 @@ export function decide(input: DecideInput): Decision {
 
 // First return wins: Claude Code deny, unheld subagent Bash, deny walk, malformed input, ask
 // walk, allow walk, then Claude Code's own verdict, where a Bash allow no rule holds is
-// downgraded to an ask.
+// downgraded to an ask. Native mode trusts Claude Code's own Bash verdict, so it skips the
+// subagent step and the downgrade.
 function core(input: DecideInput, chain: ChainEntry[] | undefined): Decision {
   const { claude } = input;
   if (claude.decision === "deny") return fromClaude(claude, "deny");
   const name = toolNameOf(input.call);
   const command = commandOf(input.call.input);
   const malformed = name === undefined || (name === "Bash" && command === undefined);
-  if (name === "Bash" && input.call.agentId !== undefined) {
+  const mod = input.mode === "mod";
+  if (mod && name === "Bash" && input.call.agentId !== undefined) {
     const unheld = subagentBash(input, name, command, chain);
     if (unheld !== undefined) return unheld;
   }
@@ -132,13 +138,14 @@ function core(input: DecideInput, chain: ChainEntry[] | undefined): Decision {
   }
   const ruled = walk("ask", input, name, command, chain) ?? allowWalk(input, name, command, chain);
   if (ruled !== undefined) return ruled;
-  if (name === "Bash" && claude.decision === "allow") {
+  if (mod && name === "Bash" && claude.decision === "allow") {
     return { verdict: "ask", source: "bash-downgrade" };
   }
   return fromClaude(claude, claude.decision);
 }
 
 const PROTECTED_ASK = "Claude Code ask from a setting, hook or plugin";
+const PROTECTED_ASK_NATIVE = "Claude Code ask from a rule, setting, hook or plugin";
 const METACHARACTER = "command contains a Bash metacharacter";
 
 /** Extracts a Bash input's command when it is a string; anything else is undefined. */
@@ -195,11 +202,15 @@ function allowMatch(
 }
 
 // An ask from a setting, hook or plugin is a boundary set outside this mod, so no
-// allow rule lifts it. An empty string still names its origin.
-function isProtectedAsk(claude: ClaudeVerdict): boolean {
+// allow rule lifts it. In native mode Claude Code's own ask rules are the user's base too.
+// An empty string still names its origin.
+function isProtectedAsk(claude: ClaudeVerdict, mode: BaseMode): boolean {
   return (
     claude.decision === "ask" &&
-    (claude.setting !== undefined || claude.hook !== undefined || claude.plugin !== undefined)
+    ((mode === "native" && claude.rule !== undefined) ||
+      claude.setting !== undefined ||
+      claude.hook !== undefined ||
+      claude.plugin !== undefined)
   );
 }
 
@@ -298,7 +309,8 @@ function allowWalk(
   command: string | undefined,
   chain: ChainEntry[] | undefined,
 ): Decision | undefined {
-  const protectedAsk = isProtectedAsk(input.claude);
+  const protectedAsk = isProtectedAsk(input.claude, input.mode);
+  const protectedText = input.mode === "native" ? PROTECTED_ASK_NATIVE : PROTECTED_ASK;
   for (const set of input.sets) {
     for (const rule of set.allow) {
       const match = allowMatch(rule, name, command);
@@ -309,7 +321,7 @@ function allowWalk(
         continue;
       }
       if (protectedAsk) {
-        chain?.push({ ...entry, skipped: PROTECTED_ASK });
+        chain?.push({ ...entry, skipped: protectedText });
         continue;
       }
       chain?.push(entry);
