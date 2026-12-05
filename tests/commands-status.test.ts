@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { statusText, withConfig } from "../plugin/hooks/commands";
 import type { GateState } from "../plugin/hooks/commands";
+import { loadConfig } from "../plugin/hooks/config";
 import type { Issue, LoadResult } from "../plugin/hooks/config";
 import { failedResult, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PATH = "/home/me/.config/mode-gate/config.json";
 const BASELINE = "Baseline: 3 allow, 1 ask, 1 deny rules";
@@ -147,6 +149,17 @@ describe("statusText: warnings", () => {
   it.each(rows)("renders %s", (_name, issue, expected) => {
     expect(status([], okResult({ warnings: [issue] }))).toBe(
       text(BASELINE, "Active profiles: none", LOADED, expected),
+    );
+  });
+
+  it("shows the repo profile name clash of a stored native load", async () => {
+    const project = JSON.stringify({ profiles: { "git-write": { description: "d" } } });
+    const user = JSON.stringify({ base: "native" });
+    const result = await loadConfig(
+      fakeDeps({ [USER_CONFIG]: user, "/repo/.mode-gate.json": project }),
+    );
+    expect(status([], result).split("\n")).toContain(
+      "Warning: project profiles.git-write: ignored: a user or built-in profile has this name",
     );
   });
 

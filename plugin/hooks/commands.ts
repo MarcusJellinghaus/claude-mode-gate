@@ -494,7 +494,17 @@ export function checkReport(result: LoadResult): Report {
   const text = lines(
     `Config: ${path} (${okState(result, "valid")})`,
     ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
-    line("Proposals", Object.keys(result.config.proposals)),
+    repoProfilesLine(result),
   );
   return { text, exitCode: 0 };
+}
+
+// Native mode can switch repo profiles on, minus those a stored profile shadows; mod mode
+// only proposes them.
+function repoProfilesLine(result: Extract<LoadResult, { ok: true }>): string | undefined {
+  const { profiles, proposals } = result.config;
+  const names = Object.keys(proposals);
+  if (modeOf(result) === "mod") return line("Proposals", names);
+  const free = names.filter((n) => !Object.hasOwn(profiles, n));
+  return line("Repo profiles (switch on with /gate-on)", free);
 }

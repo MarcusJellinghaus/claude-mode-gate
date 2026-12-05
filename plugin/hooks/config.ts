@@ -763,6 +763,21 @@ const missingExplicit: Issue = {
   message: "MODE_GATE_CONFIG names a missing file: create the file or unset MODE_GATE_CONFIG.",
 };
 
+const nameClash = (name: string): Issue => ({
+  severity: "warning",
+  source: "project",
+  path: `profiles.${name}`,
+  message: "ignored: a user or built-in profile has this name",
+});
+
+// Native mode can switch repo profiles on, so a repo profile shadowed by a stored one is
+// worth a warning; in mod mode proposals are never switched on.
+function nameClashes(parts: ResultParts): Issue[] {
+  if (parts.base !== "native") return [];
+  const clashing = Object.keys(parts.proposals).filter((n) => Object.hasOwn(parts.profiles, n));
+  return clashing.map(nameClash);
+}
+
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
   const { issues, setUp, base, baseline, profiles, proposals, redirectHints } = parts;
@@ -782,7 +797,7 @@ function buildResult(parts: ResultParts): LoadResult {
       ...path,
       logDir,
       startProfiles,
-      warnings: [...warnings, ...unknown.map(unknownProfile)],
+      warnings: [...warnings, ...nameClashes(parts), ...unknown.map(unknownProfile)],
     };
   }
   return {

@@ -94,14 +94,34 @@ const rows: [string, LoadResult, string, number][] = [
     text(
       `Config: ${PATH} (no file, native mode)`,
       "Warning: user: file has a BOM",
-      "Proposals: review",
+      "Repo profiles (switch on with /gate-on): review",
     ),
     0,
   ],
   [
     "a native user file",
     okResult({ base: "native", proposals: { review } }),
-    text(`Config: ${PATH} (valid, native mode)`, "Warnings: none", "Proposals: review"),
+    text(
+      `Config: ${PATH} (valid, native mode)`,
+      "Warnings: none",
+      "Repo profiles (switch on with /gate-on): review",
+    ),
+    0,
+  ],
+  [
+    "a native user file with a clashing repo profile",
+    okResult({ base: "native", proposals: { "git-write": gitWrite, review } }),
+    text(
+      `Config: ${PATH} (valid, native mode)`,
+      "Warnings: none",
+      "Repo profiles (switch on with /gate-on): review",
+    ),
+    0,
+  ],
+  [
+    "a mod user file with a clashing proposal",
+    okResult({ proposals: { "git-write": gitWrite, review } }),
+    text(`Config: ${PATH} (valid)`, "Warnings: none", "Proposals: git-write, review"),
     0,
   ],
 ];
@@ -116,6 +136,24 @@ describe("checkReport", () => {
     expect(Number.isInteger(exitCode)).toBe(true);
     expect(exitCode).toBeGreaterThanOrEqual(0);
     expect(exitCode).toBeLessThanOrEqual(255);
+  });
+});
+
+describe("the repo profile name clash in the reports", () => {
+  const project = JSON.stringify({
+    profiles: { "git-write": { description: "d" }, review: { description: "d" } },
+  });
+  const line =
+    "Warning: project profiles.git-write: ignored: a user or built-in profile has this name";
+
+  it("shows in /gate-check for a native load, without the clashing repo profile", async () => {
+    const user = JSON.stringify({ base: "native" });
+    const result = await loadConfig(
+      fakeDeps({ [USER_CONFIG]: user, "/repo/.mode-gate.json": project }),
+    );
+    const check = checkReport(result).text.split("\n");
+    expect(check).toContain(line);
+    expect(check).toContain("Repo profiles (switch on with /gate-on): review");
   });
 });
 

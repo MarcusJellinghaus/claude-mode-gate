@@ -69,6 +69,8 @@ Without a user file nothing is logged; a native user file logs to its `logDir`.
 
 The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [Headless runs and starting profiles](#headless-runs-and-starting-profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
 
+In native mode a user or built-in profile wins over a repo profile of the same name in `.mode-gate.json`: the repo profile is ignored, with a warning in `/gate-check` and `/gate-status`. `/gate-check` lists the other repo profiles as `Repo profiles (switch on with /gate-on): ...`; in mod mode it keeps `Proposals: ...` and warns about no clash.
+
 ## What it can reach
 
 **The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.

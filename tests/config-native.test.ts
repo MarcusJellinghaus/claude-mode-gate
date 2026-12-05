@@ -89,3 +89,35 @@ describe("loadConfig: the base key", () => {
     expect(JSON.parse(JSON.stringify(result))).toStrictEqual(result);
   });
 });
+
+describe("loadConfig: repo profile name clashes", () => {
+  const profile = { description: "d" };
+  const project = JSON.stringify({
+    profiles: { "git-write": profile, mine: profile, fresh: profile },
+  });
+  const clash = (name: string) => ({
+    severity: "warning",
+    source: "project",
+    path: `profiles.${name}`,
+    message: "ignored: a user or built-in profile has this name",
+  });
+
+  it("warns on a repo profile named like a built-in without a user file", async () => {
+    const result = await loadConfig(fakeDeps({ [PROJECT]: project }, { env: HOME }));
+    expect(result.warnings).toStrictEqual([clash("git-write")]);
+  });
+
+  it("warns on repo profiles named like a built-in or user profile in a native file", async () => {
+    const result = await load(
+      { base: "native", profiles: { mine: profile } },
+      { [PROJECT]: project },
+    );
+    expect(result.warnings).toStrictEqual([clash("git-write"), clash("mine")]);
+  });
+
+  it("does not warn on a clash in a mod file", async () => {
+    const result = await load({ profiles: { mine: profile } }, { [PROJECT]: project });
+    expect(result.ok).toBe(true);
+    expect(result.warnings).toStrictEqual([]);
+  });
+});
