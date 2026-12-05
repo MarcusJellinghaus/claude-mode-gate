@@ -21,7 +21,7 @@ Never claim that force pushes are blocked, that PowerShell is gated, that a Bash
   - Only the script list and the metacharacter table carry an HTML-comment marker pair (`<!-- readme-scripts -->` … `<!-- /readme-scripts -->`, `<!-- readme-metacharacters -->` … `<!-- /readme-metacharacters -->`), because there the test must also catch extra or missing entries.
   - Order-sensitive `toEqual` comparisons (README follows the config's and the constant's order).
   - `\r` is stripped from the README (CRLF on a Windows checkout); fixtures are LF without a trailing newline.
-- **README restructured** into a fixed order of 13 sections (see step 2). Existing paragraphs move mostly verbatim; new text is added around them. No fact is dropped.
+- **README restructured** into a fixed order of 13 sections (see step 3; step 2 first adds the parts the test checks, in place). Existing paragraphs move mostly verbatim; new text is added around them. No fact is dropped.
 - **Limits live in one full place.** `SECURITY.md` holds the threat model, the full path tiers, every known limit and the conditional limitations. The README states each limit in one line and links `SECURITY.md`; for path guards it keeps a summary with a pointer to `docs/design.md`, Protected paths.
 - **`/gate-why` fixture corrected** to `Bash(git commit -m *)`, the rule `git-write` actually holds.
 - **Marketplace name decided** (`claude-mode-gate`): it leaves `docs/design.md` Open items (which becomes `None.`) and `.claude/CLAUDE.md`'s Workflow.
@@ -46,12 +46,13 @@ Read only (sources of facts): `docs/design.md`, `examples/config.json`, `plugin/
 
 ## Steps
 
-| Step | Commit                                                              | Content                                                |
-| ---- | ------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1    | `fix(tests): pin the /gate-why example to Bash(git commit -m *)`    | Test input, fixture, README copy                       |
-| 2    | `docs(readme): restructure around reach, allows and limits`         | `tests/readme-examples.test.ts` first, then the README |
-| 3    | `docs(security): add threat model, path tiers and known limits`     | `SECURITY.md`                                          |
-| 4    | `docs: close the marketplace-name item and add the changelog entry` | `docs/design.md`, `.claude/CLAUDE.md`, `CHANGELOG.md`  |
+| Step | Commit                                                                    | Content                                                                                                       |
+| ---- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1    | `fix(tests): pin the /gate-why example to Bash(git commit -m *)`          | Test input, fixture, README copy                                                                              |
+| 2    | `docs(readme): add reach, allows and command examples, guarded by a test` | `tests/readme-examples.test.ts` first, then in place: three examples, What it can reach, What it allows       |
+| 3    | `docs(readme): restructure around reach, allows and limits`               | README reorder, Install, Setup additions, Subagents, Headless runs (manual `claude -p` example), Known limits |
+| 4    | `docs(security): add threat model, path tiers and known limits`           | `SECURITY.md`                                                                                                 |
+| 5    | `docs: close the marketplace-name item and add the changelog entry`       | `docs/design.md`, `.claude/CLAUDE.md`, `CHANGELOG.md`                                                         |
 
 Each step: `npm run format`, then `npm run check`, then `git_commit` with explicit `paths`, then `git_push`.
 
