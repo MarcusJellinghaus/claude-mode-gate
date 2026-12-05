@@ -53,15 +53,15 @@ Tests:
 
 ```text
 between: i = text.indexOf(`<!-- ${name} -->`); j = text.indexOf(`<!-- /${name} -->`); throw if i < 0 or j < i; return text.slice(i, j)
-readmeScripts: [...between(readme, "readme-scripts").matchAll(/`([^`]+)`/g)].map(m => m[1])
+readmeScripts: [...between(readme, "readme-scripts").matchAll(/`([^`]+)`/g)].map(m => m[1] ?? "")
 exampleScripts: const config = JSON.parse(readFileSync("examples/config.json", "utf8")) as { baseline: { allow: string[] } }
   config.baseline.allow.filter(r => r.startsWith("Bash(npm run ")).map(r => r.slice(5, -1))
 tableCharacters: rows = lines of the block starting with "|", minus header and separator
-  cell = row.split(/(?<!\\)\|/)[1].trim()
+  cell = (row.split(/(?<!\\)\|/)[1] ?? "").trim()
   cell === "newline" ? "\n" : cell.replaceAll("\\|", "|").replace(/^`+ ?/, "").replace(/ ?`+$/, "")
 ```
 
-The `as { baseline: { allow: string[] } }` cast (as in `tests/repo-structure.test.ts`) keeps `no-unsafe-member-access` and `no-unsafe-call` quiet.
+The `as { baseline: { allow: string[] } }` cast (as in `tests/repo-structure.test.ts`) keeps `no-unsafe-member-access` and `no-unsafe-call` quiet. The `?? ""` on `m[1]` and on the split cell narrows `string | undefined` (`noUncheckedIndexedAccess`) to `string`, so the declared `string[]` return types hold; an empty string cannot match a fixture entry, so a malformed row still fails the comparison.
 
 ### DATA
 
