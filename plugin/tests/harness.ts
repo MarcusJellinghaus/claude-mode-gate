@@ -7,6 +7,7 @@ import type {
   SessionEndInput,
   SessionStartInput,
   Settings,
+  SettingsSource,
 } from "claude-code";
 import { mock } from "claude-code/testing";
 import type { GateState } from "../hooks/commands";
@@ -17,8 +18,6 @@ import { FLOOR } from "../hooks/engine-version";
 export const HOME = "/home/u";
 const ROOT = "/repo";
 export const USER_CONFIG = `${HOME}/.config/mode-gate/config.json`;
-
-type Source = "project" | "local";
 
 // On Windows the engine hands hooks `/home/u/x` as `C:\home\u\x`; tests name files the POSIX way.
 const posix = (path: string): string => path.replace(/^[A-Za-z]:/, "").replaceAll("\\", "/");
@@ -36,7 +35,9 @@ export interface HarnessOptions {
   // Where mock.clock starts, in ms; default 0. false leaves clock.now unanswered, so it rejects.
   clock?: number | false;
   // null leaves settings.read unanswered, so every read rejects.
-  settings?: Readonly<Partial<Record<Source, Settings>>> | null;
+  settings?: Readonly<Partial<Record<SettingsSource, Settings>>> | null;
+  // Sources whose settings.read is answered with { deny }, so the mod's read rejects.
+  rejectSettings?: readonly SettingsSource[];
   // null leaves session.root unanswered, so the kit's bottom hook throws.
   root?: string | null;
   // false leaves command.register unanswered, so the registration rejects.
@@ -134,8 +135,11 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   });
   if (options.settings !== null) {
     const settings = new Map(Object.entries(options.settings ?? {}));
+    const rejected = options.rejectSettings ?? [];
     on("settings.read", (_$, e) => {
       h.log.push(`settings.read ${String(e.source)}`);
+      if (e.source !== undefined && rejected.includes(e.source))
+        return { deny: "test: settings refused" };
       return { value: e.source === undefined ? {} : (settings.get(e.source) ?? {}) };
     });
   }

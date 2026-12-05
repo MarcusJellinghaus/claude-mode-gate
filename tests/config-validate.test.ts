@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARG_ON_NON_BASH, validateConfig } from "../plugin/hooks/config";
+import { ARG_ON_NON_BASH, METACHARACTER_WARNING, validateConfig } from "../plugin/hooks/config";
 
 const profile = (body: Record<string, unknown>): unknown => ({ profiles: { p: body } });
 const errorPaths = (input: unknown): string[] =>
@@ -105,5 +105,38 @@ describe("validateConfig", () => {
     const input: unknown = JSON.parse('{"profiles":{"__proto__":{"polluted":1}}}');
     expect(errorPaths(input)).toStrictEqual(["profiles.__proto__"]);
     expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
+  });
+});
+
+const metacharacterIssues = (input: unknown) =>
+  validateConfig(input, "user").filter((i) => i.message === METACHARACTER_WARNING);
+
+describe("validateConfig: allow rules with a shell metacharacter", () => {
+  it("warns on an allow rule with a metacharacter and keeps it", () => {
+    expect(validateConfig({ baseline: { allow: ["Bash(npm test && x)"] } }, "user")).toStrictEqual([
+      {
+        severity: "warning",
+        source: "user",
+        path: "baseline.allow[0]",
+        message: METACHARACTER_WARNING,
+      },
+    ]);
+  });
+
+  it.each(["ask", "deny"])("does not warn on a %s rule with a metacharacter", (list) => {
+    expect(metacharacterIssues({ baseline: { [list]: ["Bash(a | b)"] } })).toStrictEqual([]);
+  });
+
+  it("does not warn on an allow rule without one", () => {
+    expect(validateConfig({ baseline: { allow: ["Bash(npm run check)"] } }, "user")).toStrictEqual(
+      [],
+    );
+  });
+
+  it("warns at the profile path", () => {
+    const input = profile({ description: "d", allow: ["Bash(npm test; rm x)"] });
+    expect(metacharacterIssues(input).map((i) => [i.severity, i.path])).toStrictEqual([
+      ["warning", "profiles.p.allow[0]"],
+    ]);
   });
 });

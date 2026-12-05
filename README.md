@@ -11,7 +11,7 @@ Requires Claude Code 2.1.326 or newer.
 - `/gate-on <profile>...` switches profiles on, from the prompt only.
 - `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back.
 - `/gate-status` shows the baseline, the active profiles and the config state.
-- `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run.
+- `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
 - `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. A `-` marks an absent tool, rule or profile:
 
 ```text
@@ -59,6 +59,31 @@ chain: -
 notes:
   - approximation: explained as an unbound subagent; a real assignment could allow this call
 ```
+
+- `/gate-setup [write|add] [name]` builds a config from your Claude Code permission rules. Alone it previews; `write` and `add` change the file. See [Setup](#setup).
+
+## Setup
+
+`/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
+
+- `/gate-setup` alone is a preview and writes nothing. With a config present it shows only what `add` would change.
+- `/gate-setup write [name]` creates the user config file. It refuses when one exists.
+- `/gate-setup add [name]` merges this repo's profile and the new asks into an existing file. A profile of that name that exists is skipped, and the asks are still added. So numbered clones of one repo (`my-repo_1` … `my-repo_5`) share one profile: run `/gate-setup add my-repo` in each, then `/gate-on my-repo`.
+- `write` and `add` run only from the prompt, print exactly what they wrote and load the new config at once: the band redraws and the mod gates from the next tool call.
+- `add` rewrites the file as JSON with two-space indentation: its own formatting (indentation, CRLF, BOM) is not kept, and duplicate keys collapse to the last one.
+
+Where the rules go:
+
+- `user` and `policy` allows go into the baseline.
+- `project` and `local` allows go into a profile for this repo, named after its folder unless you give a name. Most "don't ask again" allows are saved in local settings, so they land here.
+- Asks the mod can express, from every source, go into the baseline. They become the mod's own asks, so in headless and SDK runs they are denies, where Claude Code's ask used to reach the host.
+- Rules the mod cannot express, deny rules and `flag` (`--settings`) rules are not imported. An allow that an inexpressible ask narrows is left out.
+
+Ask gaps that remain: Claude Code asks added after setup and `flag` asks are not imported, so a mod allow can override them. Plugin-supplied permission rules are not imported. Another mod can rewrite what `settings.read` returns; the preview and the written output are the defence.
+
+A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) set `MODE_GATE_PROFILES=<profile>`, since nobody can type `/gate-on` there.
+
+With `MODE_GATE_CONFIG` set, `write` cannot create the file: a `MODE_GATE_CONFIG` that names a missing file is a load error. Unset it, run `/gate-setup write` (it writes the default path), then move the file to the `MODE_GATE_CONFIG` path.
 
 ## Band
 
@@ -119,7 +144,7 @@ The guards check the paths that `Edit`, `Write` and the mcp-workspace write tool
 
 ## Goals
 
-1. Limited access, chosen by you: a baseline you set up with `/gate-setup`, started from your Claude Code allow rules.
+1. Limited access, chosen by you: a baseline you set up with `/gate-setup`, started from your Claude Code allow and ask rules.
 2. Profiles: named bundles of rules you switch on and off, several at once.
 3. Simple, visible control: one command per action, and the active profiles are always shown.
 4. Tighter security: Bash asks unless an active rule allows that call, and a denied call says which tool to use instead.

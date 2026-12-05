@@ -75,6 +75,14 @@ export function withConfig(gate: GateState | undefined, config: LoadResult): Loa
   return { ...(gate ?? initial()), config };
 }
 
+/**
+ * Stores a freshly loaded config over the stored one, for /gate-setup after it wrote the file.
+ * Always a new object, so transact writes and the band redraws.
+ */
+export function replaceConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
+  return { ...(gate ?? initial()), config };
+}
+
 /** The one reader of the loader's not-set-up signal. */
 export function notSetUp(result: LoadResult): boolean {
   return result.ok && !result.setUp;

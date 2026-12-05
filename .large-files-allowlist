@@ -1,3 +1,5 @@
 # Files allowed over the 600-line limit.
 # plugin/hooks/config.ts cannot be split: the architecture rules fix its imports.
 plugin/hooks/config.ts
+# plugin/tests/gate.test.ts holds the harness-based kit rows; #50 forbids a new kit file.
+plugin/tests/gate.test.ts

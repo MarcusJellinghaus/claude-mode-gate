@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   failureText,
   notSetUp,
+  replaceConfig,
   reset,
   start,
   withConfig,
@@ -204,6 +205,29 @@ describe("withConfig", () => {
 
   it.each([true, false])("never changes started %s", (started) => {
     expect(withConfig({ active: [], started }, okResult()).started).toBe(started);
+  });
+});
+
+describe("replaceConfig", () => {
+  it("sets the config on an absent gate and leaves it unstarted", () => {
+    const config = okResult();
+    expect(replaceConfig(undefined, config)).toStrictEqual({ active: [], started: false, config });
+  });
+
+  it("replaces a stored not-set-up config and keeps every other key", () => {
+    const before = fullGate({ config: notSetUpResult(), headless: true, versionOk: true });
+    const config = okResult({ profiles: { "git-write": gitWrite } });
+    const gate = replaceConfig(before, config);
+    expect(gate).toStrictEqual({ ...before, config });
+    expect(gate.config).toBe(config);
+  });
+
+  it("returns a new object even for the same config, so the writer stores it", () => {
+    const config = okResult();
+    const before = fullGate({ config });
+    const gate = replaceConfig(before, config);
+    expect(gate).not.toBe(before);
+    expect(gate).toStrictEqual(before);
   });
 });
 

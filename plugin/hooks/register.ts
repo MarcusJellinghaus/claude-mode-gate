@@ -1,6 +1,12 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
 // Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
-import type { CommandSpec, EngineInterface, Register } from "claude-code";
+import type {
+  CommandRunResult,
+  CommandSpec,
+  EngineInterface,
+  Register,
+  SettingsSource,
+} from "claude-code";
 import { update } from "claude-code";
 import { checkAssignment, effectiveSet, parseAssignmentMarker, revoke } from "./assignment";
 import {
@@ -18,6 +24,7 @@ import {
   notSetUp,
   promptOf,
   recordPending,
+  replaceConfig,
   reset,
   start,
   statusText,
@@ -45,6 +52,8 @@ import { appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { Call, Decision, GuardResult, Verdict } from "./policy";
+import { RELOAD_FAILED, runSetup } from "./setup";
+import type { SetupInput, SourceRead } from "./setup";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -78,6 +87,12 @@ const COMMANDS: readonly CommandSpec[] = [
     description: "Dry run one call and show the verdict and the rule chain",
     argumentHint: "[--agent <id>] <tool> <input>",
     immediate: true,
+  },
+  // Not immediate, so the engine honours isTextDisplayOnly on its answer.
+  {
+    name: "gate-setup",
+    description: "Build a starter config from your Claude Code permission rules",
+    argumentHint: "[write|add] [name]",
   },
 ];
 
@@ -395,6 +410,43 @@ async function explainCall($: EngineInterface, call: Call): Promise<string> {
   return explainText(d, explainFlags(lg, setUp, headless, call.agentId !== undefined));
 }
 
+// Never rejects: runSetup decides what a failed read means for each source.
+async function readSource($: EngineInterface, source: SettingsSource): Promise<SourceRead> {
+  try {
+    return { value: await $.settings.read({ source }) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function readSettings($: EngineInterface): Promise<SetupInput["settings"]> {
+  return {
+    user: await readSource($, "user"),
+    policy: await readSource($, "policy"),
+    project: await readSource($, "project"),
+    local: await readSource($, "local"),
+    flag: await readSource($, "flag"),
+  };
+}
+
+// The file is already written, so a failure here must not reach the .catch's "nothing changed".
+async function reloadAfterWrite(
+  $: EngineInterface,
+  shown: CommandRunResult,
+): Promise<CommandRunResult> {
+  try {
+    const config = await loadConfig(await loadDeps($));
+    await transact($, (g) => ({ gate: replaceConfig(g, config), message: "" }));
+    return shown;
+  } catch {
+    return {
+      text: `${RELOAD_FAILED}\n${shown.text ?? ""}`,
+      exitCode: 1,
+      isTextDisplayOnly: true,
+    };
+  }
+}
+
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
@@ -542,4 +594,30 @@ export const register: Register = (on) => {
     if ("usage" in parsed) return { text: parsed.usage };
     return { text: await explainCall($, parsed.call) };
   }).catch(() => ({ text: failureText("gate-explain") }));
+
+  // One config read: runSetup gets the text loadConfig parsed, so add merges into what was loaded.
+  on("command.run", { command: "gate-setup" }, async ($, e) => {
+    const deps = await loadDeps($);
+    const texts = new Map<string, string | undefined>();
+    const load = await loadConfig({
+      ...deps,
+      readFile: async (p) => {
+        const text = await deps.readFile(p);
+        texts.set(p, text);
+        return text;
+      },
+    });
+    const r = runSetup({
+      args: e.args,
+      originKind: e.origin.kind,
+      load,
+      fileText: load.configPath === undefined ? undefined : texts.get(load.configPath),
+      settings: await readSettings($),
+      root: deps.cwd,
+    });
+    const shown: CommandRunResult = { text: r.text, exitCode: r.exitCode, isTextDisplayOnly: true };
+    if (r.write === undefined) return shown;
+    await $.fs.write(r.write.path, r.write.text);
+    return reloadAfterWrite($, shown);
+  }).catch(() => ({ text: failureText("gate-setup"), exitCode: 1, isTextDisplayOnly: true }));
 };

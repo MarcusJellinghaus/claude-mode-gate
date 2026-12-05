@@ -204,6 +204,12 @@ test("not set up: a deny path is denied, an ask path keeps Claude Code's verdict
   expect(await $.tool.check(edit("/repo/package.json", "person"))).toEqual({ decision: "allow" });
 });
 
+test("not set up: a write to the user config file is denied", async ($, on) => {
+  harness(on, { files: {} });
+  await $.session.start(begin());
+  expect(await $.tool.check(edit(USER_CONFIG, "person"))).toMatchObject({ decision: "deny" });
+});
+
 test("headless, an ask path is denied", async ($, on) => {
   harness(on);
   await $.session.start(begin());

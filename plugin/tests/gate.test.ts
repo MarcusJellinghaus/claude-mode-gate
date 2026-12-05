@@ -2,6 +2,7 @@ import type { PromptOrigin, SessionEndInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
+import { RELOAD_FAILED } from "../hooks/setup";
 import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
 const BAND = {
@@ -190,7 +191,15 @@ test("an sdk /gate-on switches on while headless is unset", async ($, on) => {
   expect(h.gate()?.headless).toBeUndefined();
 });
 
-const NAMES = ["gate-on", "gate-off", "gate-status", "gate-check", "gate-why", "gate-explain"];
+const NAMES = [
+  "gate-on",
+  "gate-off",
+  "gate-status",
+  "gate-check",
+  "gate-why",
+  "gate-explain",
+  "gate-setup",
+];
 const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
@@ -266,16 +275,16 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   expect(status.text).toContain("Active profiles: none");
 });
 
-test("session.start registers the six commands as immediate", async ($, on) => {
+test("session.start registers the seven commands, all but gate-setup immediate", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
   expect(h.commands.map((c) => c.name)).toEqual(NAMES);
   for (const c of h.commands) {
-    expect(c.immediate).toBe(true);
+    expect(c.immediate).toBe(c.name === "gate-setup" ? undefined : true);
     expect(c.description).not.toBe("");
   }
   const hinted = h.commands.filter((c) => c.argumentHint !== undefined).map((c) => c.name);
-  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain"]);
+  expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain", "gate-setup"]);
 });
 
 const LOG = "/repo/logs/mode-gate.log.jsonl";
@@ -346,7 +355,7 @@ for (const [outcome, options] of startLoads) {
     const h = harness(on, options);
     await $.session.start(begin());
     const registered = h.log.flatMap((c, i) => (c.startsWith("command.register") ? [i] : []));
-    expect(registered).toHaveLength(6);
+    expect(registered).toHaveLength(7);
     expect(h.log.indexOf("state.set gate")).toBeGreaterThan(Math.max(...registered));
   });
 }
@@ -742,4 +751,107 @@ test("/gate-explain fails closed and writes nothing when its load throws", async
   const result = await $.command.run(explain("Bash ls"));
   expect(result.text).toBe("mode-gate: /gate-explain failed, nothing changed.");
   expect(h.writes).toEqual([]);
+});
+
+// /gate-setup rows: the handler's I/O around the pure runSetup.
+
+const setup = (args = "") => run("gate-setup", args);
+const LOCAL_ALLOW = { local: { permissions: { allow: ["Bash(npm run check)"] } } };
+const writesOf = (log: readonly string[]): string[] => log.filter((c) => c.startsWith("fs.write"));
+
+test("/gate-setup write from the composer writes, reloads and redraws", async ($, on) => {
+  const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: not set up — run /gate-setup");
+  const result = await $.command.run(setup("write"));
+  const written = h.file(USER_CONFIG);
+  expect(written).toBeDefined();
+  expect(result.text).toContain(written?.trimEnd());
+  expect(result.isTextDisplayOnly).toBe(true);
+  expect(result.exitCode).toBe(0);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+  expect(h.gate()?.config).toMatchObject({ ok: true, setUp: true });
+});
+
+// The seeded failed config stands in for a stale one; only the reload can change the band.
+test("/gate-setup add from the composer adds the profile, reloads and redraws", async ($, on) => {
+  const baseline = { name: "baseline", allow: [], ask: [], deny: [] };
+  const stale = { errors: [], baseline, logDir: "/repo/logs", warnings: [] };
+  const h = harness(on, {
+    files: { [USER_CONFIG]: "{}" },
+    settings: LOCAL_ALLOW,
+    seed: { config: { ...stale, ok: false, startProfiles: [] } },
+  });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline (config invalid)");
+  const result = await $.command.run(setup("add x"));
+  expect(result.exitCode).toBe(0);
+  expect(await bandOf(ui)).toBe("mode-gate: baseline");
+  const file = JSON.parse(h.file(USER_CONFIG) ?? "{}") as { profiles?: Record<string, unknown> };
+  expect(file.profiles?.["x"]).toBeDefined();
+  const config = h.gate()?.config;
+  expect(config?.ok === true && config.setUp ? Object.keys(config.config.profiles) : []).toContain(
+    "x",
+  );
+});
+
+test("/gate-setup write from a plugin origin is refused", async ($, on) => {
+  const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
+  await $.session.start(begin());
+  const result = await $.command.run({ ...setup("write"), origin: { kind: "plugin", name: "x" } });
+  expect(result.exitCode).toBe(1);
+  expect(writesOf(h.log)).toEqual([]);
+});
+
+test("the /gate-setup preview reads all five sources", async ($, on) => {
+  const settings = {
+    user: { permissions: { allow: ["Bash(git status)"] } },
+    policy: {},
+    project: {},
+    local: { permissions: { allow: ["Bash(npm run check)"] } },
+    flag: { permissions: { allow: ["Bash(make)"] } },
+  };
+  const h = harness(on, { files: {}, settings });
+  await $.session.start(begin());
+  const { text = "", exitCode } = await $.command.run(setup());
+  for (const source of ["user", "policy", "project", "local", "flag"])
+    expect(h.log).toContain(`settings.read ${source}`);
+  expect(exitCode).toBe(0);
+  // The indentation tells the baseline's allow list from the profile's.
+  expect(text).toContain('"allow": [\n      "Bash(git status)"\n    ]');
+  expect(text).toContain('"allow": [\n        "Bash(npm run check)"\n      ]');
+  expect(text).toContain("The --settings (flag) rules are not imported.");
+  expect(writesOf(h.log)).toEqual([]);
+});
+
+test("a rejected user settings read makes the /gate-setup preview show the error", async ($, on) => {
+  const h = harness(on, { rejectSettings: ["user"] });
+  await $.session.start(begin());
+  const result = await $.command.run(setup());
+  expect(result.exitCode).toBe(1);
+  expect(result.text).toMatch(/^\/gate-setup cannot read the user settings: /);
+  expect(writesOf(h.log)).toEqual([]);
+});
+
+test("/gate-setup says the reload failed after the write", async ($, on) => {
+  const h = harness(on, {
+    files: {},
+    stateDeny: (g) => g.config?.ok === true && g.config.setUp,
+  });
+  await $.session.start(begin());
+  const result = await $.command.run(setup("write"));
+  expect(h.file(USER_CONFIG)).toBeDefined();
+  expect(result.text?.startsWith(`${RELOAD_FAILED}\n`)).toBe(true);
+  expect(result.exitCode).toBe(1);
+});
+
+test("/gate-setup fails closed and writes nothing when its load throws", async ($, on) => {
+  const h = harness(on, { root: null });
+  const result = await $.command.run(setup("write"));
+  expect(result.text).toBe("mode-gate: /gate-setup failed, nothing changed.");
+  expect(result.exitCode).toBe(1);
+  expect(result.isTextDisplayOnly).toBe(true);
+  expect(writesOf(h.log)).toEqual([]);
 });

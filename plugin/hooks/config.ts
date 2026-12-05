@@ -1,6 +1,6 @@
 import { builtinProfiles } from "./builtin-profiles";
 import { isAbsolutePath, joinPath } from "./paths";
-import { decide } from "./policy";
+import { BASH_METACHARACTERS, decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
 
 /** Rejection text for a rule other than Bash that carries an argument. */
@@ -113,9 +113,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidProfileName(name: string): boolean {
+/** Whether a profile name is lowercase letters, digits and hyphens, starts with a letter and is not reserved. */
+export function isValidProfileName(name: string): boolean {
   return PROFILE_NAME.test(name) && !RESERVED_NAMES.includes(name);
 }
+
+/** The error text for a profile name that isValidProfileName rejects, shared with /gate-setup. */
+export function profileNameMessage(name: string): string {
+  return `Profile name "${name}" must be lowercase letters, digits and hyphens, start with a letter, and not be reserved.`;
+}
+
+/** The names of the profiles the mod ships, which a user profile of the same name replaces. */
+export const BUILTIN_PROFILE_NAMES: readonly string[] = Object.keys(builtinProfiles);
 
 function checkKeys(
   raw: Record<string, unknown>,
@@ -221,13 +230,21 @@ const KNOWN_TOOLS: readonly string[] = [
 ];
 
 const MAX_SUGGESTION_DISTANCE = 2;
-const OVER_BROAD_ERROR =
+/** Rejection text for an allow of every command or every tool, such as `Bash` or `*`. */
+export const OVER_BROAD_ERROR =
   "Over-broad allow: the rule allows every command or every tool. Name what to allow.";
-const OVER_BROAD_WARNING =
+/** Warning text for an allow of a whole MCP server, which still loads. */
+export const OVER_BROAD_WARNING =
   "Over-broad allow: the rule allows every tool of the MCP server. Name the tools to allow.";
+/** Warning for an allow rule holding a Bash metacharacter: decide never matches such a rule. */
+export const METACHARACTER_WARNING =
+  "Allow rule contains a shell metacharacter; allow rules never match a command with one, so it has no effect.";
 
-// The server ends at the first "__" after the prefix, so a bare server has none.
-function isBareMcpServer(tool: string): boolean {
+const hasMetacharacter = (rule: Rule): boolean =>
+  rule.kind !== "whole" && BASH_METACHARACTERS.some((m) => rule.arg.includes(m));
+
+/** Whether a tool names a whole MCP server: the server ends at the first "__" after the prefix, so a bare one has none. */
+export function isBareMcpServer(tool: string): boolean {
   return tool.startsWith(MCP_PREFIX) && !tool.slice(MCP_PREFIX.length).includes("__");
 }
 
@@ -284,6 +301,8 @@ function checkEntry(
   const severity = list === "allow" ? overBroadSeverity(parsed.rule) : undefined;
   if (severity !== undefined)
     issue(severity, path, severity === "error" ? OVER_BROAD_ERROR : OVER_BROAD_WARNING);
+  if (list === "allow" && hasMetacharacter(parsed.rule))
+    issue("warning", path, METACHARACTER_WARNING);
   return severity === "error" ? undefined : parsed.rule;
 }
 
@@ -309,6 +328,11 @@ function checkList(
 // The one "same pattern" key: `Bash(git push:*)` and `Bash(git push *)` share it.
 function patternKey(rule: Rule): string {
   return `${rule.tool}|${rule.kind}|${rule.kind === "whole" ? "" : rule.arg}`;
+}
+
+/** Whether two rules match the same calls, so `Bash(git push:*)` equals `Bash(git push *)`. */
+export function samePattern(a: Rule, b: Rule): boolean {
+  return patternKey(a) === patternKey(b);
 }
 
 /**
@@ -415,11 +439,7 @@ function checkLogDir(raw: unknown, issue: IssueSink): string | undefined {
 function checkProfile(raw: unknown, name: string, issue: IssueSink): Profile | undefined {
   const prefix = `profiles.${name}`;
   if (!isValidProfileName(name)) {
-    issue(
-      "error",
-      prefix,
-      `Profile name "${name}" must be lowercase letters, digits and hyphens, start with a letter, and not be reserved.`,
-    );
+    issue("error", prefix, profileNameMessage(name));
     return undefined;
   }
   const lists = checkRuleLists(raw, prefix, PROFILE_KEYS, issue);
