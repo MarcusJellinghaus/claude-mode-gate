@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+Round 2 review of issue #15 is done, and it found no new substantive problems. I only read files and changed nothing.
+
+- **Round 1 fixes:** all five fixes from round 1 are in place in `README.md`.
+- **Checks against the code:** I checked the README and `SECURITY.md` claims against the code and `docs/design.md`. All matched. That covered the environment variables the mod reads, the metacharacter list, the `/gate-explain` notes and their order, the built-in hints, the path-guard tiers and the assumptions rows.
+- **Test:** `tests/readme-examples.test.ts` covers all four checks the issue asks for: the seven examples, the script list, the metacharacter table and the release docs check.
+- **Smaller fixes:** the `/gate-why` example is corrected in its fixture, its test and the README. The `docs/design.md`, `.claude/CLAUDE.md` and `CHANGELOG.md` changes match the issue.
+
+I left out one old contradiction because this branch didn't add it. README line 43 says imported asks become denies in SDK runs. Line 283 says SDK hosts that answer asks through a callback keep their prompts.
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
