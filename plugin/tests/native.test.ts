@@ -1,6 +1,7 @@
 import { expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 import { NOT_LOGGED } from "../hooks/log-format";
-import { HOME, USER_CONFIG, begin, harness, run } from "./harness";
+import { HOME, USER_CONFIG, begin, clear, harness, run } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
@@ -71,16 +72,42 @@ const BAND = {
   view: {},
 };
 
-test("no user file: MODE_GATE_PROFILES starts a built-in", async ($, on) => {
-  harness(on, { files: {}, env: { HOME, MODE_GATE_PROFILES: "git-write" } });
-  await $.session.start(begin());
+const bandText = async ($: Engine): Promise<string | undefined> => {
   const ui = await $.ui.mount({
     plugin: "mode-gate",
     surface: "terminal",
     component: "AbovePrompt",
     props: BAND,
   });
-  expect((await ui.find({ type: "Text" }))?.text).toBe("mode-gate: native + git-write");
+  return (await ui.find({ type: "Text" }))?.text;
+};
+
+const STARTED = { files: {}, env: { HOME, MODE_GATE_PROFILES: "git-write" } };
+
+test("no user file: MODE_GATE_PROFILES starts a built-in", async ($, on) => {
+  harness(on, STARTED);
+  await $.session.start(begin());
+  expect(await bandText($)).toBe("mode-gate: native + git-write");
+});
+
+test("no user file: MODE_GATE_PROFILES applies again after /clear", async ($, on) => {
+  const h = harness(on, STARTED);
+  await $.session.start(begin());
+  await $.session.end(clear);
+  expect(h.gate()?.active).toEqual([]);
+  await $.tool.check(ASKED);
+  expect(h.gate()?.active).toEqual(["git-write"]);
+  expect(await bandText($)).toBe("mode-gate: native + git-write");
+});
+
+test("no user file: MODE_GATE_PROFILES applies after two /clears in a row", async ($, on) => {
+  const h = harness(on, STARTED);
+  await $.session.start(begin());
+  await $.session.end(clear);
+  await $.session.end(clear);
+  await $.tool.check(ASKED);
+  expect(h.gate()?.active).toEqual(["git-write"]);
+  expect(await bandText($)).toBe("mode-gate: native + git-write");
 });
 
 test("no user file: /gate-on switches a built-in on", async ($, on) => {
@@ -98,11 +125,5 @@ test("no user file: /gate-on switches a repo profile on and the band shows it", 
   const { text } = await $.command.run(run("gate-on", "repo-push"));
   expect(text).toContain("Switched on: repo-push");
   expect(h.gate()?.repoProfiles).toMatchObject({ "repo-push": { name: "repo-push" } });
-  const ui = await $.ui.mount({
-    plugin: "mode-gate",
-    surface: "terminal",
-    component: "AbovePrompt",
-    props: BAND,
-  });
-  expect((await ui.find({ type: "Text" }))?.text).toBe("mode-gate: native + repo-push");
+  expect(await bandText($)).toBe("mode-gate: native + repo-push");
 });

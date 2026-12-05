@@ -249,3 +249,38 @@ describe("snapshots across a restart", () => {
     expect(reset(nativeGate())).not.toHaveProperty("repoProfiles");
   });
 });
+
+describe("start profiles after /clear", () => {
+  const started = (): LoadedGate => nativeGate({ active: ["git-write"], repoProfiles: {} });
+
+  it("switches a native config's start profiles on again after a reset", () => {
+    const g = withConfig(reset(started()), nativeResult(["git-write"]));
+    expect(g.active).toStrictEqual(["git-write"]);
+    expect(g.config).toStrictEqual(nativeResult(["git-write"]));
+  });
+
+  it("switches them on after several resets in a row", () => {
+    const g = withConfig(reset(reset(started())), nativeResult(["git-write"]));
+    expect(g.active).toStrictEqual(["git-write"]);
+  });
+
+  it("leaves them off when the config loaded after the reset is in mod mode", () => {
+    const g = withConfig(reset(started()), okResult({ startProfiles: ["git-write"] }));
+    expect(g.active).toStrictEqual([]);
+  });
+
+  it("leaves an unstarted gate's active list to start()", () => {
+    const g = withConfig({ active: [], started: false }, nativeResult(["git-write"]));
+    expect(g.active).toStrictEqual([]);
+  });
+
+  it("adds a start profile only once", () => {
+    const g = withConfig({ active: ["git-write"], started: true }, nativeResult(["git-write"]));
+    expect(g.active).toStrictEqual(["git-write"]);
+  });
+
+  it("returns a loaded gate as the same object", () => {
+    const g = nativeGate();
+    expect(withConfig(g, nativeResult(["git-write"]))).toBe(g);
+  });
+});

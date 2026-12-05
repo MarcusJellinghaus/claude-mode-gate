@@ -72,10 +72,15 @@ const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.conf
 /**
  * The lazy load: a stored config wins, so config edits apply only after a reset.
  * A loaded gate comes back as the same object, so the writer can tell nothing changed.
+ * A started gate without a config has been reset (/clear), so a native config switches its
+ * start profiles on again.
  */
 export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
   if (isLoaded(gate)) return gate;
-  return { ...(gate ?? initial()), config };
+  const base = gate ?? initial();
+  if (!base.started || modeOf(config) !== "native") return { ...base, config };
+  const added = config.startProfiles.filter((name) => !base.active.includes(name));
+  return { ...base, config, active: [...base.active, ...added] };
 }
 
 /**
