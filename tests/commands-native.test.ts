@@ -5,6 +5,7 @@ import {
   bindAssignment,
   effectiveInput,
   gateOff,
+  gateOn,
   heldBy,
   reset,
   start,
@@ -12,8 +13,16 @@ import {
   withConfig,
 } from "../plugin/hooks/commands";
 import type { LoadedGate } from "../plugin/hooks/commands";
+import type { LoadResult } from "../plugin/hooks/config";
 import type { Profile } from "../plugin/hooks/policy";
-import { gitWrite, nativeGate, nativeResult, okResult, repoPush } from "./commands-fixtures";
+import {
+  failedResult,
+  gitWrite,
+  nativeGate,
+  nativeResult,
+  okResult,
+  repoPush,
+} from "./commands-fixtures";
 
 const repoLint: Profile = { ...repoPush, name: "repo-lint", description: "Lint this repo" };
 
@@ -125,6 +134,106 @@ describe("snapshot /gate-off", () => {
     const outcome = gateOff(twoSnapshots(), "all", "composer");
     expect(outcome.gate.active).toStrictEqual([]);
     expect(outcome.gate).not.toHaveProperty("repoProfiles");
+  });
+});
+
+// A fresh load whose .mode-gate.json changed: repo-push now allows more.
+const widened: Profile = { ...repoPush, allow: [...repoPush.allow, ...gitWrite.allow] };
+const freshWith = (proposals: Record<string, Profile>): LoadResult =>
+  okResult({ base: "native", proposals });
+const brokenFresh = failedResult({
+  errors: [{ severity: "error", source: "user", path: "base", message: "broken" }],
+});
+// A native gate whose stored config proposes nothing, so a repo profile can come only from `fresh`.
+const plainNative = (): LoadedGate =>
+  withConfig({ active: [], started: true }, okResult({ base: "native" }));
+
+describe("gateOn: repo profiles in native mode", () => {
+  it("switches a repo profile on from the fresh load and stores its snapshot", () => {
+    const outcome = gateOn(plainNative(), "repo-push", "composer", nativeResult());
+    expect(outcome.gate.active).toStrictEqual(["repo-push"]);
+    expect(outcome.gate.repoProfiles).toStrictEqual({ "repo-push": repoPush });
+    expect(outcome.message).toBe(
+      ["Switched on: repo-push", "repo-push allows: Bash(git push *)", "Active: repo-push"].join(
+        "\n",
+      ),
+    );
+    const g = withConfig(outcome.gate, okResult({ base: "native" }));
+    expect(effectiveSet(effectiveInput(g, undefined))).toContainEqual(repoPush);
+  });
+
+  it("refuses the same name in mod mode with the proposal note", () => {
+    const before = withConfig(
+      { active: [], started: true },
+      okResult({ proposals: { "repo-push": repoPush } }),
+    );
+    const outcome = gateOn(before, "repo-push", "composer", nativeResult());
+    expect(outcome.gate).toBe(before);
+    expect(outcome.message).toBe(
+      [
+        "Unknown: repo-push",
+        "Available: git-write",
+        "repo-push: project profiles in .mode-gate.json are proposals; copy them into your user config to use them.",
+        "Nothing switched on.",
+      ].join("\n"),
+    );
+  });
+
+  it("refuses a name outside the stored profiles with the fresh load's error", () => {
+    const before = plainNative();
+    const outcome = gateOn(before, "git-write repo-push", "composer", brokenFresh);
+    expect(outcome.gate).toBe(before);
+    expect(outcome.message).toBe(["Error: user base: broken", "Nothing switched on."].join("\n"));
+  });
+
+  it("still switches a stored profile on when the fresh load failed", () => {
+    const outcome = gateOn(plainNative(), "git-write", "composer", brokenFresh);
+    expect(outcome.gate.active).toStrictEqual(["git-write"]);
+    expect(outcome.gate).not.toHaveProperty("repoProfiles");
+  });
+
+  it("keeps an active snapshot when the file changed, even after a failed load", () => {
+    for (const fresh of [freshWith({ "repo-push": widened }), brokenFresh]) {
+      const before = nativeGate();
+      const outcome = gateOn(before, "repo-push", "composer", fresh);
+      expect(outcome.gate.repoProfiles).toStrictEqual({ "repo-push": repoPush });
+      expect(outcome.message).toBe("Already active: repo-push\nActive: repo-push");
+    }
+  });
+
+  it("takes the changed profile after /gate-off and /gate-on", () => {
+    const off = gateOff(nativeGate(), "repo-push", "composer").gate;
+    const fresh = freshWith({ "repo-push": widened });
+    const outcome = gateOn(withConfig(off, nativeResult()), "repo-push", "composer", fresh);
+    expect(outcome.gate.repoProfiles).toStrictEqual({ "repo-push": widened });
+  });
+
+  it("switches on the stored profile on a name clash and stores no snapshot", () => {
+    const clash: Profile = { ...repoPush, name: "git-write" };
+    const fresh = freshWith({ "git-write": clash });
+    const outcome = gateOn(plainNative(), "git-write", "composer", fresh);
+    expect(outcome.gate.active).toStrictEqual(["git-write"]);
+    expect(outcome.gate).not.toHaveProperty("repoProfiles");
+    expect(outcome.message).toContain("git-write allows: Bash(git add *)");
+  });
+
+  it("names the non-clashing repo profiles as available, without the proposal note", () => {
+    const fresh = freshWith({
+      "repo-push": repoPush,
+      "git-write": { ...repoPush, name: "git-write" },
+    });
+    const outcome = gateOn(plainNative(), "nope", "composer", fresh);
+    expect(outcome.message).toBe(
+      ["Unknown: nope", "Available: git-write, repo-push (repo)", "Nothing switched on."].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("names no repo profile as available in mod mode", () => {
+    const before = withConfig({ active: [], started: true }, okResult());
+    const outcome = gateOn(before, "", "composer", nativeResult());
+    expect(outcome.message).toBe("Usage: /gate-on <profile>...\nAvailable: git-write");
   });
 });
 

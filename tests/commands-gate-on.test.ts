@@ -61,12 +61,12 @@ const gate = (active: string[] = [], result: LoadResult = config) =>
   withConfig({ active, started: true }, result);
 
 const on = (args: string, active: string[] = [], kind = "composer") =>
-  gateOn(gate(active), args, kind);
+  gateOn(gate(active), args, kind, config);
 
 describe("gateOn: switching on", () => {
   it("prints the pinned /gate-on git-write output", () => {
     const pinned = readFileSync("tests/fixtures/readme-gate-on.txt", "utf8");
-    const outcome = gateOn(gate([], okResult()), "git-write", "composer");
+    const outcome = gateOn(gate([], okResult()), "git-write", "composer", okResult());
     expect(outcome.gate.active).toStrictEqual(["git-write"]);
     expect(outcome.message).toBe(pinned);
   });
@@ -125,7 +125,7 @@ describe("gateOn: switching on", () => {
 
   it("keeps the rest of the gate", () => {
     const before = { ...gate(["review"]), headless: false, logFailing: true };
-    const outcome = gateOn(before, "git-write", "composer");
+    const outcome = gateOn(before, "git-write", "composer", config);
     expect(outcome.gate).toStrictEqual({ ...before, active: ["review", "git-write"] });
   });
 });
@@ -157,13 +157,14 @@ describe("gateOn: bad names change nothing", () => {
 
   it.each(rows)("reports %s", (_name, args, expected) => {
     const before = gate(["review"]);
-    const outcome = gateOn(before, args, "composer");
+    const outcome = gateOn(before, args, "composer", config);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe(expected.join("\n"));
   });
 
   it("lists no available names as none", () => {
-    const outcome = gateOn(gate([], okResult({ profiles: {} })), "nope", "composer");
+    const none = okResult({ profiles: {} });
+    const outcome = gateOn(gate([], none), "nope", "composer", none);
     expect(outcome.message).toBe(["Unknown: nope", "Available: none", NOTHING].join("\n"));
   });
 });
@@ -171,14 +172,14 @@ describe("gateOn: bad names change nothing", () => {
 describe("gateOn: no arguments and unusable configs", () => {
   it.each(["", "   "])("prints usage and the available names for %j", (args) => {
     const before = gate();
-    const outcome = gateOn(before, args, "composer");
+    const outcome = gateOn(before, args, "composer", config);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe(["Usage: /gate-on <profile>...", AVAILABLE].join("\n"));
   });
 
   it("switches a built-in on without a user file", () => {
     const before = gate([], notSetUpResult({ profiles: { "git-write": gitWrite } }));
-    const outcome = gateOn(before, "git-write", "composer");
+    const outcome = gateOn(before, "git-write", "composer", before.config);
     expect(outcome.gate.active).toStrictEqual(["git-write"]);
     expect(outcome.message).not.toContain("Not set up");
     const input = effectiveInput(withConfig(outcome.gate, before.config), undefined);
@@ -194,7 +195,7 @@ describe("gateOn: no arguments and unusable configs", () => {
 
   it("prints usage without a user file", () => {
     const before = gate([], notSetUpResult({ profiles: { "git-write": gitWrite } }));
-    const outcome = gateOn(before, "", "composer");
+    const outcome = gateOn(before, "", "composer", before.config);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe(
       ["Usage: /gate-on <profile>...", "Available: git-write"].join("\n"),
@@ -206,7 +207,7 @@ describe("gateOn: no arguments and unusable configs", () => {
       errors: [{ severity: "error", source: "user", path: "", message: "broken" }],
     });
     const before = gate([], failed);
-    const outcome = gateOn(before, "git-write", "composer");
+    const outcome = gateOn(before, "git-write", "composer", failed);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe("Config failed to load, nothing switched on. Run /gate-check.");
   });
@@ -244,13 +245,13 @@ describe("the origin check", () => {
         : { active: [], started: true, headless },
       config,
     );
-    expect(gateOn(before, "review", kind).gate.active).toStrictEqual(["review"]);
+    expect(gateOn(before, "review", kind, config).gate.active).toStrictEqual(["review"]);
   });
 
   it.each(refusedKinds)("refuses %s", (kind) => {
     expect(mayToggle(kind, false)).toBe(false);
     const before = gate();
-    const outcome = gateOn(before, "review", kind);
+    const outcome = gateOn(before, "review", kind, config);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe(
       `Not switched: /gate-on works only from the prompt (origin ${kind}). Nothing changed.`,
@@ -260,7 +261,7 @@ describe("the origin check", () => {
   it("refuses sdk in a headless run", () => {
     expect(mayToggle("sdk", true)).toBe(false);
     const before = withConfig({ active: [], started: true, headless: true }, config);
-    const outcome = gateOn(before, "review", "sdk");
+    const outcome = gateOn(before, "review", "sdk", config);
     expect(outcome.gate).toBe(before);
     expect(outcome.message).toBe(
       "Not switched: /gate-on works only from the prompt (headless run). Nothing changed.",
@@ -269,7 +270,7 @@ describe("the origin check", () => {
 
   it("refuses before it reads the config", () => {
     const before = gate([], notSetUpResult());
-    expect(gateOn(before, "", "channel").message).toBe(
+    expect(gateOn(before, "", "channel", before.config).message).toBe(
       "Not switched: /gate-on works only from the prompt (origin channel). Nothing changed.",
     );
   });

@@ -547,7 +547,9 @@ export const register: Register = (on) => {
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => gateOn(withConfig(g, config), e.args, e.origin.kind));
+    const text = await transact($, (g) =>
+      gateOn(withConfig(g, config), e.args, e.origin.kind, config),
+    );
     return { text };
   }).catch(() => ({ text: failureText("gate-on") }));
 

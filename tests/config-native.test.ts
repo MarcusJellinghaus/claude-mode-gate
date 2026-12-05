@@ -32,6 +32,21 @@ describe("loadConfig: the base key", () => {
     );
   });
 
+  it("does not start a repo profile named in MODE_GATE_PROFILES", async () => {
+    const env = { ...HOME, MODE_GATE_PROFILES: "repo-push" };
+    const project = JSON.stringify({ profiles: { "repo-push": { description: "d" } } });
+    const result = await loadConfig(fakeDeps({ [PROJECT]: project }, { env }));
+    expect(result).toMatchObject({ ok: true, base: "native", startProfiles: [] });
+    expect(result.warnings).toStrictEqual([
+      {
+        severity: "warning",
+        source: "env",
+        path: "env.MODE_GATE_PROFILES",
+        message: "unknown profile `repo-push`",
+      },
+    ]);
+  });
+
   it.each([
     ["native", { base: "native" }],
     ["mod", { base: "mod" }],

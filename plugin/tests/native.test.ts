@@ -90,3 +90,19 @@ test("no user file: /gate-on switches a built-in on", async ($, on) => {
   expect(text).toContain("Switched on: git-write");
   expect(h.gate()?.active).toEqual(["git-write"]);
 });
+
+test("no user file: /gate-on switches a repo profile on and the band shows it", async ($, on) => {
+  const project = { profiles: { "repo-push": { description: "d", allow: ["Bash(git push *)"] } } };
+  const h = harness(on, { files: { "/repo/.mode-gate.json": JSON.stringify(project) } });
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-on", "repo-push"));
+  expect(text).toContain("Switched on: repo-push");
+  expect(h.gate()?.repoProfiles).toMatchObject({ "repo-push": { name: "repo-push" } });
+  const ui = await $.ui.mount({
+    plugin: "mode-gate",
+    surface: "terminal",
+    component: "AbovePrompt",
+    props: BAND,
+  });
+  expect((await ui.find({ type: "Text" }))?.text).toBe("mode-gate: native + repo-push");
+});

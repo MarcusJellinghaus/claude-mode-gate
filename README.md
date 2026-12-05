@@ -69,7 +69,9 @@ Without a user file nothing is logged; a native user file logs to its `logDir`.
 
 The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [Headless runs and starting profiles](#headless-runs-and-starting-profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
 
-In native mode a user or built-in profile wins over a repo profile of the same name in `.mode-gate.json`: the repo profile is ignored, with a warning in `/gate-check` and `/gate-status`. `/gate-check` lists the other repo profiles as `Repo profiles (switch on with /gate-on): ...`; in mod mode it keeps `Proposals: ...` and warns about no clash.
+In native mode `/gate-on <name>` also switches on a repo profile from the project's `.mode-gate.json`, read fresh from the session root; its `Available:` list marks them `(repo)`. The mod keeps a snapshot of the profile as it was then: a later edit of the file does not change it, and `/gate-on` again answers `Already active`. `/gate-off` drops the snapshot, so the next `/gate-on` takes the edited profile. When the file fails to load, `/gate-on` refuses every name it would have had to supply, with the load's first error. `MODE_GATE_PROFILES` cannot start a repo profile. In mod mode repo profiles stay proposals.
+
+In native mode a user or built-in profile wins over a repo profile of the same name in `.mode-gate.json`: the repo profile is ignored, with a warning in `/gate-check` and `/gate-status`, and `/gate-on <name>` switches on the user or built-in profile. `/gate-check` lists the other repo profiles as `Repo profiles (switch on with /gate-on): ...`; in mod mode it keeps `Proposals: ...` and warns about no clash.
 
 ## What it can reach
 
