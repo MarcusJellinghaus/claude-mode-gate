@@ -1,5 +1,6 @@
 import { expect, test } from "claude-code/testing";
-import { USER_CONFIG, begin, harness } from "./harness";
+import { NOT_LOGGED } from "../hooks/log-format";
+import { USER_CONFIG, begin, harness, run } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
@@ -50,4 +51,12 @@ test("no user file: an Agent marker naming an unknown profile is denied", async 
     reason: "mode-gate: unknown profiles: nope",
   });
   expect(h.gate()?.pending).toBeUndefined();
+});
+
+test("no user file: /gate-why says nothing is logged and reads no log", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text).toBe(NOT_LOGGED);
+  expect(h.log.filter((l) => l.startsWith("fs.read") && l.includes("mode-gate.log"))).toEqual([]);
 });

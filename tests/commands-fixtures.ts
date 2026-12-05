@@ -2,7 +2,7 @@ import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { GateState } from "../plugin/hooks/commands";
-import type { Profile, Rule, RuleSet } from "../plugin/hooks/policy";
+import type { BaseMode, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
 
 type Issues = Extract<LoadResult, { ok: false }>["errors"];
 
@@ -46,6 +46,7 @@ export function okResult(
     warnings?: Issues;
     configPath?: string;
     startProfiles?: string[];
+    base?: BaseMode;
   } = {},
 ): LoadResult {
   const {
@@ -55,11 +56,12 @@ export function okResult(
     warnings = [],
     configPath = CONFIG_PATH,
     startProfiles = [],
+    base = "mod",
   } = options;
   return {
     ok: true,
     setUp: true,
-    base: "mod",
+    base,
     config: { baseline, profiles, proposals, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,

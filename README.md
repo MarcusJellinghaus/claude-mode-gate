@@ -26,7 +26,7 @@ Then run `/gate-setup` (see [Setup](#setup)).
 
 ## Setup
 
-Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band and the commands say `not set up — run /gate-setup`.
+Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band says `mode-gate: native`, `/gate-status` and `/gate-check` say `no file, native mode`, and nothing is logged.
 
 `/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
 
@@ -174,7 +174,7 @@ Switched off: git-write
 Active: none
 ```
 
-- `/gate-status` shows the baseline, the active profiles and the config state. `/gate-status`:
+- `/gate-status` shows the baseline, the active profiles and the config state. In native mode the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`. `/gate-status`:
 
 ```text
 Baseline: 3 allow, 1 ask, 1 deny rules
@@ -184,7 +184,7 @@ Warnings: none
 ```
 
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
-- `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. A `-` marks an absent tool, rule or profile:
+- `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. Without a user config nothing is logged, and it says so. A `-` marks an absent tool, rule or profile:
 
 ```text
 Last 2 verdicts (this session):
@@ -250,7 +250,7 @@ A line above the prompt shows the rule sets in force, so a forgotten profile sta
 - `mode-gate: baseline + git-write, issues` with profiles active, in switch-on order.
 - `mode-gate: baseline` with no profile active.
 - `mode-gate: baseline (config invalid)` when the config has an error.
-- `mode-gate: not set up — run /gate-setup` without a user config.
+- `mode-gate: native` or `mode-gate: native + git-write` in [native mode](#native-mode), with or without a user config.
 - `mode-gate: config not loaded yet` after `/clear`, until a command or tool call loads the config.
 
 While the Claude Code version check has not passed, the line ends with ` (version check failed)`. The band gives way to a survey.

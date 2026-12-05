@@ -49,7 +49,7 @@ import {
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { appendLogLine, bandText, logLine, whyText } from "./log-format";
+import { NOT_LOGGED, appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { BaseMode, Call, Decision, GuardResult, Verdict } from "./policy";
@@ -377,7 +377,8 @@ function logDecision(
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
 function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   const c = g?.config;
-  const config = c === undefined ? "unset" : notSetUp(c) ? "notSetUp" : c.ok ? "ok" : "failed";
+  const config =
+    c === undefined ? "unset" : !c.ok ? "failed" : modeOf(c) === "native" ? "native" : "ok";
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
@@ -582,9 +583,10 @@ export const register: Register = (on) => {
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
 
-  // Reads the log whether or not the mod is set up; an unknown session id shows all sessions.
+  // Without a user file nothing writes the log, so none is read; an unknown session id shows all sessions.
   on("command.run", { command: "gate-why" }, async ($, e) => {
     const g = await loadedGate($);
+    if (notSetUp(g.config)) return { text: NOT_LOGGED };
     const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
     const session = await $.session.id().catch(() => undefined);
     return { text: whyText(text, e.args, session) };

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { appendLogLine, bandText, logLine, whyText } from "../plugin/hooks/log-format";
+import { appendLogLine, bandText, logLine, NOT_LOGGED, whyText } from "../plugin/hooks/log-format";
 import type { Source } from "../plugin/hooks/policy";
 
 type BandInput = Parameters<typeof bandText>[0];
@@ -10,7 +10,8 @@ const SUFFIX = " (version check failed)";
 
 const bases: [string, Omit<BandInput, "versionOk">, string][] = [
   ["unset", { config: "unset", active: [] }, "mode-gate: config not loaded yet"],
-  ["not set up", { config: "notSetUp", active: [] }, "mode-gate: not set up — run /gate-setup"],
+  ["native, no profile", { config: "native", active: [] }, "mode-gate: native"],
+  ["native, two profiles", { config: "native", active: ["b", "a"] }, "mode-gate: native + b, a"],
   ["failed", { config: "failed", active: [] }, "mode-gate: baseline (config invalid)"],
   ["ok, no profile", { config: "ok", active: [] }, "mode-gate: baseline"],
   ["ok, one profile", { config: "ok", active: ["git-write"] }, "mode-gate: baseline + git-write"],
@@ -35,6 +36,21 @@ describe("bandText", () => {
     expect(text).not.toContain("baseline");
     expect(text).not.toContain("(config invalid)");
     expect(text).not.toContain("not set up");
+    expect(text).not.toContain("native");
+  });
+
+  it("gives the native band no setup hint", () => {
+    const text = bandText({ config: "native", active: ["git-write"], versionOk: true });
+    expect(text).toBe("mode-gate: native + git-write");
+    expect(text).not.toContain("/gate-setup");
+  });
+});
+
+describe("NOT_LOGGED", () => {
+  it("points to /gate-setup write", () => {
+    expect(NOT_LOGGED).toBe(
+      "Nothing is logged without a user file: /gate-setup write creates one.",
+    );
   });
 });
 

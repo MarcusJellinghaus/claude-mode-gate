@@ -44,10 +44,26 @@ test("the band lists two profiles in switch-on order", async ($, on) => {
   expect(await bandOf(ui)).toBe("mode-gate: baseline + b, a");
 });
 
-test("the band says not set up without a user file", async ($, on) => {
+test("the band says native without a user file", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
-  expect(await bandOf(await mountBand($))).toBe("mode-gate: not set up — run /gate-setup");
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: native");
+});
+
+test("the band says native for a native user file", async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: JSON.stringify({ base: "native" }) } });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: native");
+  await $.command.run(run("gate-on", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: native + git-write");
+});
+
+test("the band says config invalid for a broken native user file", async ($, on) => {
+  const broken = JSON.stringify({ base: "native", baseline: { allow: ["Read"] } });
+  harness(on, { files: { [USER_CONFIG]: broken } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: baseline (config invalid)");
 });
 
 test("the band says config invalid for a broken user file", async ($, on) => {
@@ -72,7 +88,7 @@ test("the band is neutral after session.end and reads a failed lazy load", async
   expect(neutral).toMatch(/^mode-gate: /);
   expect(neutral).not.toContain("baseline");
   expect(neutral).not.toContain("(config invalid)");
-  expect(neutral).not.toContain("not set up");
+  expect(neutral).not.toContain("native");
   content = "{";
   await $.command.run(run("gate-status"));
   expect(await bandOf(ui)).toContain("(config invalid)");
@@ -763,7 +779,7 @@ test("/gate-setup write from the composer writes, reloads and redraws", async ($
   const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
   await $.session.start(begin());
   const ui = await mountBand($);
-  expect(await bandOf(ui)).toBe("mode-gate: not set up — run /gate-setup");
+  expect(await bandOf(ui)).toBe("mode-gate: native");
   const result = await $.command.run(setup("write"));
   const written = h.file(USER_CONFIG);
   expect(written).toBeDefined();

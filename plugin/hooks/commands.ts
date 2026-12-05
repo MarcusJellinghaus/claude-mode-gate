@@ -422,7 +422,7 @@ export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-off", kind, gate.headless) };
   if (notSetUp(gate.config) && gate.active.length === 0)
-    return { gate, message: "Nothing is active (not set up — run /gate-setup)" };
+    return { gate, message: "Nothing is active (native mode, no user file)." };
   const names = parseNames(args);
   const usage = { gate, message: lines(OFF_USAGE, activeLine(gate.active)) };
   if (names.length === 0) return usage;
@@ -441,7 +441,8 @@ function issueLine(label: "Error" | "Warning", issue: Issue): string {
 }
 
 function baselineLine(result: LoadResult): string {
-  if (notSetUp(result)) return "Baseline: none (not set up — run /gate-setup)";
+  if (modeOf(result) === "native")
+    return "Base: native (Claude Code's own permissions; no baseline)";
   if (!result.ok) return "Baseline: empty (config failed)";
   const { allow, ask, deny } = result.config.baseline;
   return `Baseline: ${String(allow.length)} allow, ${String(ask.length)} ask, ${String(deny.length)} deny rules`;
@@ -454,9 +455,14 @@ function activeProfiles(gate: LoadedGate): string {
   return `Active profiles: ${namesOrNone(gate.active.map(describe))}`;
 }
 
+// The state word of a usable load: what /gate-status says for "loaded", /gate-check for "valid".
+function okState(result: LoadResult, word: string): string {
+  if (notSetUp(result)) return "no file, native mode";
+  return modeOf(result) === "native" ? `${word}, native mode` : word;
+}
+
 function configState(result: LoadResult): string {
-  if (notSetUp(result)) return "not set up — run /gate-setup";
-  return result.ok ? "loaded" : "failed";
+  return result.ok ? okState(result, "loaded") : "failed";
 }
 
 /** The /gate-status text, the same for every origin; it never shows per-profile source files. */
@@ -483,17 +489,12 @@ interface Report {
 export function checkReport(result: LoadResult): Report {
   const path = result.configPath ?? "unknown path";
   const warnings = result.warnings.map((i) => issueLine("Warning", i));
-  if (notSetUp(result))
-    return {
-      text: lines(`Config: ${path} (not set up — run /gate-setup)`, ...warnings),
-      exitCode: 0,
-    };
   if (!result.ok) {
     const errors = result.errors.map((i) => issueLine("Error", i));
     return { text: lines(`Config: ${path} (failed)`, ...errors, ...warnings), exitCode: 1 };
   }
   const text = lines(
-    `Config: ${path} (valid)`,
+    `Config: ${path} (${okState(result, "valid")})`,
     ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
     line("Proposals", Object.keys(result.config.proposals)),
   );
