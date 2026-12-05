@@ -157,7 +157,7 @@ The mod's allow rules override asks from Claude Code's `permissions.ask` rules, 
 
 <!-- /readme-metacharacters -->
 
-A command containing one never matches an allow rule, so it asks. A subagent's unmatched Bash call is denied, and a headless run turns the ask into a deny. For example, `git commit -m "a;b"` asks. Deny and ask rules match by a boundary-checked substring, so they fire with metacharacters present. The backslash is not a metacharacter.
+A command containing one never matches an allow rule. In mod mode it then asks, a subagent's unmatched Bash call is denied, and a headless run turns the ask into a deny; for example, `git commit -m "a;b"` asks. In native mode Claude Code's verdict stands, and there is no subagent Bash deny. Deny and ask rules match by a boundary-checked substring, so they fire with metacharacters present. The backslash is not a metacharacter.
 
 **Version check.** Until the Claude Code version check at session start passes, the mod's allow rules are off; its denies and asks and Claude Code's verdict still apply. An organisation `deny` ceiling denies, in native mode too. When the gate itself fails, it denies, or asks where someone can answer.
 
@@ -321,7 +321,7 @@ This example is not checked by a test; run it by hand to try it.
 ## Known limits
 
 - **Sandbox.** An allow rule also covers a Bash call with `dangerouslyDisableSandbox`, as in Claude Code.
-- **Bash deny and ask rules** are boundary-checked substring matches, so wrapped or re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`, `git -C . push`) miss them and fall back to an ask (a deny in subagents and headless runs). A Bash deny rule is not a hard block.
+- **Bash deny and ask rules** are boundary-checked substring matches, so wrapped or re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`, `git -C . push`) miss them. In mod mode they fall back to an ask (a deny in subagents and headless runs); in native mode, the default without a user file, they fall back to Claude Code's verdict, which can be allow. A Bash deny rule is not a hard block.
 - **Other write routes** are not guarded: PowerShell (a documented gap), NotebookEdit, other servers' file tools, hard links, a relocated Documents folder, and `CLAUDE_CONFIG_DIR` or `CLAUDE_CODE_PLUGIN_CACHE_DIR` moving files out of the protected locations.
 - **Path spellings.** Symbolic links are resolved best effort, 8.3 short names are expanded and case aliases are normalised; hard links and volume spellings are not.
 - **An allowed Bash command is not path-guarded**: an allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and in native mode a Bash command that Claude Code allows can still write the mod's config.
