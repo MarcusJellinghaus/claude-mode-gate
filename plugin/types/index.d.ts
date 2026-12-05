@@ -61,6 +61,7 @@ export interface ModeGateState {
   assignments?: Record<string, { parent: string; profiles: string[] }>;
   pending?: Record<string, { requested: string[]; caller: string }>;
   versionOk?: boolean;
+  repoProfiles?: Record<string, ModeGateProfile>;
 }
 
 declare module "claude-code" {

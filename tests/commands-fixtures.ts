@@ -1,7 +1,7 @@
 import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
-import type { GateState } from "../plugin/hooks/commands";
+import type { GateState, LoadedGate } from "../plugin/hooks/commands";
 import type { BaseMode, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
 
 type Issues = Extract<LoadResult, { ok: false }>["errors"];
@@ -113,6 +113,36 @@ export function notSetUpResult(
     logDir: LOG_DIR,
     startProfiles,
     warnings,
+  };
+}
+
+// A repo profile from .mode-gate.json, as /gate-on snapshots it in native mode.
+export const repoPush: Profile = {
+  name: "repo-push",
+  description: "Push from this repo",
+  delegable: true,
+  allow: rules(["Bash(git push *)"]),
+  ask: [],
+  deny: [],
+};
+
+// A native user file that proposes repo-push, as the fresh load reads .mode-gate.json.
+export const nativeResult = (startProfiles: string[] = []): LoadResult =>
+  okResult({
+    base: "native",
+    baseline: emptyBaseline(),
+    proposals: { "repo-push": repoPush },
+    startProfiles,
+  });
+
+// A native gate after /gate-on switched repo-push on: its snapshot is stored and active.
+export function nativeGate(overrides: Partial<GateState> = {}): LoadedGate {
+  return {
+    config: nativeResult(),
+    active: ["repo-push"],
+    started: true,
+    repoProfiles: { "repo-push": repoPush },
+    ...overrides,
   };
 }
 

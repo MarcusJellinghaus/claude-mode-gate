@@ -14,6 +14,9 @@ export interface GateState {
   pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
   versionOk?: boolean;
+  // Repo profiles /gate-on switched on in native mode, as they were then: later file edits
+  // cannot widen them.
+  repoProfiles?: Record<string, Profile>;
 }
 
 /** A gate whose config is stored, as every hook sees it after the lazy load. */
@@ -131,9 +134,18 @@ function findProfile(profiles: Record<string, Profile>, name: string): Profile |
   return Object.hasOwn(profiles, name) ? profiles[name] : undefined;
 }
 
-// A failed load has a baseline but no profiles.
-function loaded(result: LoadResult): { baseline: RuleSet; profiles: Record<string, Profile> } {
-  return result.ok ? result.config : { baseline: result.baseline, profiles: {} };
+// A failed load has a baseline but no profiles. Stored profiles win over the snapshots.
+function loaded(gate: LoadedGate): { baseline: RuleSet; profiles: Record<string, Profile> } {
+  const result = gate.config;
+  const base = result.ok ? result.config : { baseline: result.baseline, profiles: {} };
+  return { baseline: base.baseline, profiles: { ...gate.repoProfiles, ...base.profiles } };
+}
+
+// The snapshots minus the switched-off names; the key goes when none is left.
+function withoutSnapshots(gate: LoadedGate, names: readonly string[]): LoadedGate {
+  const { repoProfiles, ...rest } = gate;
+  const kept = Object.entries(repoProfiles ?? {}).filter(([name]) => !names.includes(name));
+  return kept.length === 0 ? rest : { ...rest, repoProfiles: Object.fromEntries(kept) };
 }
 
 /** The mod's allow rules removed; deny and ask lists kept. */
@@ -166,7 +178,7 @@ export function effectiveInput(
   active: string[];
   assigned?: string[];
 } {
-  const { baseline, profiles } = loaded(gate.config);
+  const { baseline, profiles } = loaded(gate);
   const base = { baseline, profiles, active: gate.active };
   return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId) };
 }
@@ -176,7 +188,7 @@ export function effectiveInput(
  * for a bound subagent the ones its parent holds and it lacks, plus the non-delegable ones.
  */
 export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
-  const all = Object.values(loaded(gate.config).profiles);
+  const all = Object.values(loaded(gate).profiles);
   if (agentId === undefined) return all.filter((p) => !gate.active.includes(p.name));
   const bound = new Map(Object.entries(gate.assignments ?? {}));
   const entry = bound.get(agentId);
@@ -390,13 +402,14 @@ const activeLine = (active: readonly string[]): string => `Active: ${namesOrNone
 
 function allOff(gate: LoadedGate): Outcome {
   const was = line("Switched off", gate.active) ?? "Nothing was active";
-  return { gate: { ...gate, active: [] }, message: lines(was, activeLine([])) };
+  const off = withoutSnapshots(gate, gate.active);
+  return { gate: { ...off, active: [] }, message: lines(was, activeLine([])) };
 }
 
 // A name in `active` is always known, so a profile dropped from the config can still be switched off.
 function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
-  const { active, config } = gate;
-  const profiles = config.ok ? config.config.profiles : {};
+  const { active } = gate;
+  const { profiles } = loaded(gate);
   const unknown = names.filter((n) => !active.includes(n) && !findProfile(profiles, n));
   if (unknown.length > 0) {
     const message = lines(line("Unknown", unknown), activeLine(active), "Nothing switched off.");
@@ -412,10 +425,13 @@ function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
     ),
     activeLine(rest),
   );
-  return { gate: { ...gate, active: rest }, message };
+  return { gate: { ...withoutSnapshots(gate, off), active: rest }, message };
 }
 
-/** Handles /gate-off. All-or-nothing like gateOn; it changes only `active`. */
+/**
+ * Handles /gate-off. All-or-nothing like gateOn; it changes `active` and drops the repo-profile
+ * snapshots it switches off.
+ */
 export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-off", kind, gate.headless) };
@@ -447,7 +463,7 @@ function baselineLine(result: LoadResult): string {
 }
 
 function activeProfiles(gate: LoadedGate): string {
-  const profiles = gate.config.ok ? gate.config.config.profiles : {};
+  const { profiles } = loaded(gate);
   const describe = (name: string): string =>
     `${name} (${findProfile(profiles, name)?.description ?? "not defined"})`;
   return `Active profiles: ${namesOrNone(gate.active.map(describe))}`;
