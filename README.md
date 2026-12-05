@@ -67,6 +67,8 @@ What still applies: Claude Code's deny, the protected-path denies, the "cannot v
 
 Without a user file nothing is logged; a native user file logs to its `logDir`.
 
+The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [Headless runs and starting profiles](#headless-runs-and-starting-profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
+
 ## What it can reach
 
 **The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
@@ -296,7 +298,7 @@ Agents that rely on a frontmatter `PreToolUse` allow, such as this repo's privil
 
 A call is headless when its `tool.check` event has no `approver`: `-p` runs, SDK hosts without a permission callback, background subagents, `$.tool.check` queries and MCP calls that go straight to their server. There the mod's own asks become denies naming the profiles that would help. Claude Code's own asks stay asks, and SDK hosts that answer asks through a callback keep their prompts. `isInteractive` is read only for the commands.
 
-`MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload or `/clear`. An unknown name switches nothing on and shows as a warning in `/gate-status`. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
+`MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload or `/clear`. An unknown name switches nothing on and shows as a warning in `/gate-status`. Without a user file it takes the built-in names; a repo profile's name counts as unknown. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
 
 A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`. Set them in the shell or in your user settings.
 

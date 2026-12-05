@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { gateOn, mayToggle, parseNames, withConfig } from "../plugin/hooks/commands";
+import { effectiveSet } from "../plugin/hooks/assignment";
+import {
+  effectiveInput,
+  gateOn,
+  mayToggle,
+  parseNames,
+  withConfig,
+} from "../plugin/hooks/commands";
 import { parseRule } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
+import { decide } from "../plugin/hooks/policy";
 import type { Profile, Rule } from "../plugin/hooks/policy";
 import {
   failedResult,
@@ -14,7 +22,6 @@ import {
 
 const AVAILABLE = "Available: git-write, review, guarded, empty";
 const NOTHING = "Nothing switched on.";
-const HINT = "Not set up: run /gate-setup";
 
 function rule(raw: string): Rule {
   const parsed = parseRule(raw);
@@ -169,11 +176,29 @@ describe("gateOn: no arguments and unusable configs", () => {
     expect(outcome.message).toBe(["Usage: /gate-on <profile>...", AVAILABLE].join("\n"));
   });
 
-  it.each(["", "git-write"])("gives the hint when not set up, for %j", (args) => {
-    const before = gate([], notSetUpResult());
-    const outcome = gateOn(before, args, "composer");
+  it("switches a built-in on without a user file", () => {
+    const before = gate([], notSetUpResult({ profiles: { "git-write": gitWrite } }));
+    const outcome = gateOn(before, "git-write", "composer");
+    expect(outcome.gate.active).toStrictEqual(["git-write"]);
+    expect(outcome.message).not.toContain("Not set up");
+    const input = effectiveInput(withConfig(outcome.gate, before.config), undefined);
+    const decision = decide({
+      call: { toolName: "Bash", input: { command: "git add x" } },
+      sets: effectiveSet(input),
+      guards: [],
+      claude: { decision: "ask" },
+      mode: "native",
+    });
+    expect(decision.verdict).toBe("allow");
+  });
+
+  it("prints usage without a user file", () => {
+    const before = gate([], notSetUpResult({ profiles: { "git-write": gitWrite } }));
+    const outcome = gateOn(before, "", "composer");
     expect(outcome.gate).toBe(before);
-    expect(outcome.message).toBe(HINT);
+    expect(outcome.message).toBe(
+      ["Usage: /gate-on <profile>...", "Available: git-write"].join("\n"),
+    );
   });
 
   it("says why after an invalid config", () => {

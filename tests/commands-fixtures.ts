@@ -89,17 +89,29 @@ export function failedResult(options: {
 }
 
 export function notSetUpResult(
-  options: { warnings?: Issues; configPath?: string } = {},
+  options: {
+    warnings?: Issues;
+    configPath?: string;
+    profiles?: Record<string, Profile>;
+    proposals?: Record<string, Profile>;
+    startProfiles?: string[];
+  } = {},
 ): LoadResult {
-  const { warnings = [], configPath = CONFIG_PATH } = options;
+  const {
+    warnings = [],
+    configPath = CONFIG_PATH,
+    profiles = {},
+    proposals = {},
+    startProfiles = [],
+  } = options;
   return {
     ok: true,
     setUp: false,
     base: "native",
-    config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
+    config: { baseline: emptyBaseline(), profiles, proposals, redirectHints: {} },
     configPath,
     logDir: LOG_DIR,
-    startProfiles: [],
+    startProfiles,
     warnings,
   };
 }

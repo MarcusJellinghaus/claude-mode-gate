@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { builtinProfiles } from "../plugin/hooks/builtin-profiles";
 import { loadConfig, validateConfig } from "../plugin/hooks/config";
 import { DEFAULT_CONFIG, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
@@ -17,6 +18,18 @@ describe("loadConfig: the base key", () => {
     const result = await loadConfig(fakeDeps({}, { env: HOME }));
     expect(result).toMatchObject({ ok: true, setUp: false, base: "native" });
     expect(result.ok && result.configPath).toBe(DEFAULT_CONFIG);
+  });
+
+  it("starts a shipped profile from MODE_GATE_PROFILES without a user file", async () => {
+    const env = { ...HOME, MODE_GATE_PROFILES: "git-write" };
+    const result = await loadConfig(fakeDeps({}, { env, builtins: builtinProfiles }));
+    if (!result.ok) throw new Error("expected a loaded config");
+    expect(result).toMatchObject({ setUp: false, base: "native", warnings: [] });
+    expect(result.startProfiles).toStrictEqual(["git-write"]);
+    expect(Object.keys(result.config.profiles)).toStrictEqual(["git-write"]);
+    expect(result.config.profiles["git-write"]?.allow.map((r) => r.raw)).toContain(
+      "Bash(git add *)",
+    );
   });
 
   it.each([

@@ -106,7 +106,6 @@ export function failureText(command: string): string {
 
 // `all` is /gate-off's keyword and `baseline` a top-level key; neither can name a profile.
 const RESERVED: readonly string[] = ["all", "baseline"];
-const NOT_SET_UP = "Not set up: run /gate-setup";
 
 /** Splits command arguments on whitespace into distinct profile names, in order. */
 export function parseNames(args: string): string[] {
@@ -380,7 +379,6 @@ export function gateOn(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-on", kind, gate.headless) };
   const result = gate.config;
-  if (notSetUp(result)) return { gate, message: NOT_SET_UP };
   if (!result.ok)
     return { gate, message: "Config failed to load, nothing switched on. Run /gate-check." };
   return gateOnText(gate, args, result.config);

@@ -1,6 +1,6 @@
 import { expect, test } from "claude-code/testing";
 import { NOT_LOGGED } from "../hooks/log-format";
-import { USER_CONFIG, begin, harness, run } from "./harness";
+import { HOME, USER_CONFIG, begin, harness, run } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
@@ -59,4 +59,34 @@ test("no user file: /gate-why says nothing is logged and reads no log", async ($
   const { text } = await $.command.run(run("gate-why"));
   expect(text).toBe(NOT_LOGGED);
   expect(h.log.filter((l) => l.startsWith("fs.read") && l.includes("mode-gate.log"))).toEqual([]);
+});
+
+const BAND = {
+  hasSurvey: false,
+  isCollapsed: false,
+  isWorking: false,
+  maxRows: 5,
+  bodyColumns: 80,
+  scroll: { offset: 0, bodyRows: 5 },
+  view: {},
+};
+
+test("no user file: MODE_GATE_PROFILES starts a built-in", async ($, on) => {
+  harness(on, { files: {}, env: { HOME, MODE_GATE_PROFILES: "git-write" } });
+  await $.session.start(begin());
+  const ui = await $.ui.mount({
+    plugin: "mode-gate",
+    surface: "terminal",
+    component: "AbovePrompt",
+    props: BAND,
+  });
+  expect((await ui.find({ type: "Text" }))?.text).toBe("mode-gate: native + git-write");
+});
+
+test("no user file: /gate-on switches a built-in on", async ($, on) => {
+  const h = harness(on, { files: {} });
+  await $.session.start(begin());
+  const { text } = await $.command.run(run("gate-on", "git-write"));
+  expect(text).toContain("Switched on: git-write");
+  expect(h.gate()?.active).toEqual(["git-write"]);
 });

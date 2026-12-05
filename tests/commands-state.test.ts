@@ -90,6 +90,14 @@ describe("start: the first start", () => {
     expect(gate.active).not.toBe(withStart.startProfiles);
   });
 
+  it("switches the start profiles of a no-file load on", () => {
+    const config = notSetUpResult({
+      profiles: { "git-write": gitWrite },
+      startProfiles: ["git-write"],
+    });
+    expect(start(undefined, config, false).active).toStrictEqual(["git-write"]);
+  });
+
   it("switches the start profiles on for a lazily loaded gate", () => {
     const lazy = withConfig(undefined, okResult());
     expect(lazy.started).toBe(false);

@@ -705,6 +705,7 @@ export type LoadResult =
 
 interface ResultParts {
   issues: Issue[];
+  setUp: boolean;
   base: BaseMode;
   baseline: RuleSet;
   profiles: Record<string, Profile>;
@@ -762,23 +763,9 @@ const missingExplicit: Issue = {
   message: "MODE_GATE_CONFIG names a missing file: create the file or unset MODE_GATE_CONFIG.",
 };
 
-// No user file at the default path: nothing is configured, so nothing is allowed or started.
-function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResult {
-  return {
-    ok: true,
-    setUp: false,
-    base: "native",
-    config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
-    configPath,
-    logDir: resolveLogDir(cwd, "logs"),
-    startProfiles: [],
-    warnings,
-  };
-}
-
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
-  const { issues, base, baseline, profiles, proposals, redirectHints } = parts;
+  const { issues, setUp, base, baseline, profiles, proposals, redirectHints } = parts;
   const { configPath, userLogDir, cwd, startNames } = parts;
   const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
@@ -789,7 +776,7 @@ function buildResult(parts: ResultParts): LoadResult {
     const unknown = startNames.filter((name) => !Object.hasOwn(profiles, name));
     return {
       ok: true,
-      setUp: true,
+      setUp,
       base,
       config: { baseline, profiles, proposals, redirectHints },
       ...path,
@@ -900,6 +887,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   const resolved = resolveConfigPath(env);
   const configPath = "path" in resolved ? resolved.path : undefined;
   if ("issue" in resolved) issues.push(resolved.issue);
+  let noFile = false;
   let base: BaseMode = "mod";
   let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
@@ -909,8 +897,12 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
     const read = await readJson(readFile, configPath, "user");
     issues.push(...read.issues);
     const missing = read.value === undefined && read.issues.length === 0;
+    // No file at the default path runs native; an earlier error still fails the load.
     if (missing && env.MODE_GATE_CONFIG !== undefined) issues.push(missingExplicit);
-    else if (missing && !issues.some(isError)) return notSetUp(configPath, cwd, issues);
+    else if (missing) {
+      noFile = true;
+      base = "native";
+    }
     if (read.value !== undefined) {
       const user = checkFile(read.value, "user");
       issues.push(...user.issues);
@@ -931,6 +923,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   issues.push(...start.warnings);
   return buildResult({
     issues,
+    setUp: !noFile,
     base,
     baseline,
     profiles: { ...shipped.profiles, ...userProfiles },
