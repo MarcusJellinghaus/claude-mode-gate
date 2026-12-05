@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+`pr_info/steps/step_2.md:56` — low — The pseudocode for `readmeScripts` (`.map(m => m[1])`) and `tableCharacters` (line 60, `row.split(...)[1].trim()`) uses indexed lookups that the repo's `noUncheckedIndexedAccess` setting types as `string | undefined`. Against the declared `string[]` return types, `npm run typecheck` will fail on the first try. Have the plan say how to narrow them, for example `m[1] ?? ""` or a guard that throws.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md, around lines 56-60, narrow the indexed lookups in the `readmeScripts` (`m[1]`) and `tableCharacters` (`row.split(...)[1]`) pseudocode, which `noUncheckedIndexedAccess` types as `string | undefined`. Use `?? ""` or a guard that throws, so they match the declared `string[]` return types and `npm run typecheck` passes.
+
+**Changes**:
+
+applied
+applied
