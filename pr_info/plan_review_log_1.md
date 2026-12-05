@@ -51,3 +51,17 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-05
+
+**Findings**:
+
+`pr_info/steps/step_5.md:14` — medium — Step 5's WHERE list leaves out `plugin/tests/gate.test.ts`. That kit test pins the old not-set-up note from `/gate-explain` (`NOT_SET_UP_NOTE` at `plugin/tests/gate.test.ts:603`, used by the test at line 730). Step 5 replaces that note with the `NATIVE` note, so `npm run check` fails until step 5 also adapts that kit test.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
