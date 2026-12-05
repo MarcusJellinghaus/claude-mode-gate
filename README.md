@@ -26,7 +26,7 @@ Then run `/gate-setup` (see [Setup](#setup)).
 
 ## Setup
 
-Until you set it up, the mod gates almost nothing: every call keeps Claude Code's verdict, except the protected-path denies, the "cannot verify" path denies and an organisation `deny` ceiling. The band and the commands say `not set up — run /gate-setup`.
+Until you set it up, the mod gates almost nothing: every call keeps Claude Code's verdict, except the protected-path denies and the "cannot verify" path denies on the tools the [path guards](#path-guards) cover (not Bash), and an organisation `deny` ceiling. The band and the commands say `not set up — run /gate-setup`.
 
 `/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
 
@@ -221,7 +221,7 @@ notes:
 The notes come in a fixed order:
 
 1. The approximation: `approximation: explained as an unbound subagent; a real assignment could allow this call` for `--agent`, else `approximation: a headless run turned the mod's ask into this deny` for a headless-converted result.
-2. The source notes. A result from an active allow rule: `unless Claude Code denies, or asks from a setting, hook or plugin`. A result from the stand-in verdict (source `claude-code`): `unless Claude Code denies or asks`, then `Claude Code's own verdict was assumed to be allow`. Any other non-deny result: `unless Claude Code denies`. A ceiling result: `the organisation's ceiling decided this call; explain passes no ceiling`. A version result: the version note.
+2. The source notes. A result from an active allow rule: `unless Claude Code denies, or asks from a setting, hook or plugin`. A result from the stand-in verdict (source `claude-code`): `unless Claude Code denies or asks`, then `Claude Code's own verdict was assumed to be allow`. Any other non-deny result: `unless Claude Code denies`. A ceiling result: `the organisation's ceiling decided this call; explain passes no ceiling`. A version result: `unless Claude Code denies` when it is not a deny, then the version note.
 3. The version note while the version check has not passed: `the Claude Code version check did not pass: the mod's allow rules are off`.
 4. On every non-deny result: `an organisation's managed settings may still ask or deny`.
 5. While the config is invalid: `config invalid: /gate-check shows the errors`.
@@ -302,14 +302,14 @@ This example is not checked by a test; run it by hand to try it.
 - **Bash deny and ask rules** are boundary-checked substring matches, so wrapped or re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`, `git -C . push`) miss them and fall back to an ask (a deny in subagents and headless runs). A Bash deny rule is not a hard block.
 - **Other write routes** are not guarded: PowerShell (a documented gap), NotebookEdit, other servers' file tools, hard links, a relocated Documents folder, and `CLAUDE_CONFIG_DIR` or `CLAUDE_CODE_PLUGIN_CACHE_DIR` moving files out of the protected locations.
 - **Path spellings.** Symbolic links are resolved best effort, 8.3 short names are expanded and case aliases are normalised; hard links and volume spellings are not.
-- **An allowed Bash command is not path-guarded**: an allowed `git add *` is not checked for the file it names.
+- **An allowed Bash command is not path-guarded**: an allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and while the mod is not set up, a Bash command that Claude Code allows can still write the mod's config.
 - **Relative paths** of a tool rooted outside the project folders the guard knows (session root, working folder, `MCP_CODER_PROJECT_DIR`) are checked against the wrong folder.
 - **Directory containment** checks the fixed protected entries only: a nested `.claude` or `.npmrc` inside a deleted or moved folder is not found.
 - **The working tree is unprotected**: `plugin/hooks/`, `plugin/types/`, `plugin/tests/`, `plugin/.claude-plugin/`, `tests/` and the root `.claude-plugin/` can be edited, and the arguments of `npm run test -- *` are not restricted.
 - **Auto-memory** writes ask only through the covered tools.
-- **Subagents.** The subagent deny is Bash-only, and the permission mode is invisible to the tool hooks.
+- **Subagents.** The subagent deny is Bash-only: an unmatched non-Bash call keeps Claude Code's verdict, which is allow in a `bypassPermissions` agent. The permission mode is invisible to the tool hooks.
 - **`tool.call`** is registered for Bash only, and costs Bash its background move, live output and Code Mode wait.
-- **Git.** `--amend`, `--no-verify`, `git add -f`, `git checkout -b x -f`, `--pathspec-from-file=` and `-e` pass after an allowed prefix, and the example's `git_commit` allows `all=True`.
+- **Git.** `--amend`, `--no-verify`, `git add -f`, `git checkout -b x -f`, `--pathspec-from-file=` and `-e` pass after an allowed prefix, and the example's `git_commit` allows `all=True`. With `--pathspec-from-file=<path>`, git prints the named file's content into Claude's context (reasoned from git's behaviour, not run).
 - **`issues`** cannot restrict arguments: `reference_name` (a write to another repository) and `state: closed` pass.
 - **Claude Code asks** from a tool's own check stay overridable by a mod allow, and the `/gate-setup` ask gaps remain (see [Setup](#setup)).
 - **`/gate-explain`** decides with a stand-in `allow` for Claude Code; `--agent` and headless-converted results are approximations.
@@ -320,10 +320,10 @@ This example is not checked by a test; run it by hand to try it.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset.
 - **Permission modes.** The mod is built for the default permission modes; auto and bypass mode are out of scope.
 - **Conditional limitations** (from the assumptions in [docs/design.md](docs/design.md#assumptions)):
-  - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other (row 11).
+  - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other for the calls a rule set or guard matches (row 11); an unmatched non-Bash call keeps Claude Code's verdict, which is allow there (see Subagents above).
   - Assignment binding uses `agent.spawn`; its order is observed, not guaranteed, and a lost race costs a denial, never wider access (row 10).
   - A module that fails to load leaves everything ungated; `claude plugin validate` in CI catches parse errors and `import()` (row 18).
-  - The installed copy is protected only under `~/.claude/plugins/**`, which moves with `CLAUDE_CODE_PLUGIN_CACHE_DIR`; a mod loaded with `--plugin-dir` is not protected (row 9).
+  - The installed copy is protected only under `~/.claude/plugins/**`, which moves with `CLAUDE_CODE_PLUGIN_CACHE_DIR`; this is documented, not observed. A mod loaded with `--plugin-dir` loads in place, so its copy is not protected (row 9).
   - `/clear` and resume were not run interactively (row 20).
   - The environment values on macOS and Linux were not checked (row 22).
   - A file-tool server rooted elsewhere is a known gap (row 26).
