@@ -84,11 +84,14 @@ export function withConfig(gate: GateState | undefined, config: LoadResult): Loa
 }
 
 /**
- * Stores a freshly loaded config over the stored one, for /gate-setup after it wrote the file.
+ * Stores a fresh load after /gate-setup wrote the file; repo profiles, native-only, are switched
+ * off, since the reload always ends in mod mode or a failed load.
  * Always a new object, so transact writes and the band redraws.
  */
 export function replaceConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
-  return { ...(gate ?? initial()), config };
+  const { repoProfiles, ...base } = gate ?? initial();
+  const repo = Object.keys(repoProfiles ?? {});
+  return { ...base, config, active: base.active.filter((name) => !repo.includes(name)) };
 }
 
 /** The one reader of the loader's not-set-up signal. */

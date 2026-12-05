@@ -35,6 +35,8 @@ Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's 
 - `/gate-setup add [name]` merges this repo's profile and the new asks into an existing file. A profile of that name that exists is skipped, and the asks are still added. So numbered clones of one repo (`my-repo_1` … `my-repo_5`) share one profile: run `/gate-setup add my-repo` in each, then `/gate-on my-repo`.
 - `write` and `add` run only from the prompt, print exactly what they wrote and load the new config at once: the band redraws and the mod gates from the next tool call.
 - `add` rewrites the file as JSON with two-space indentation: its own formatting (indentation, CRLF, BOM) is not kept, and duplicate keys collapse to the last one.
+- Writing the file switches from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows asks. The preview and `write` say so. The reload switches off the repo profiles `/gate-on` took from `.mode-gate.json` and takes them from every subagent assignment.
+- A user file with `"base": "native"` has no baseline to merge into: the preview, `write` and `add` refuse and say how to switch (remove `"base": "native"`, then run `/gate-setup add`). `add` without a user file refuses with `No config yet (native mode): run /gate-setup write to create one.`
 
 Where the rules go:
 

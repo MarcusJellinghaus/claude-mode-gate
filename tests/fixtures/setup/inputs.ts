@@ -30,6 +30,14 @@ export function loaded(
   return loadConfig(fakeDeps(files, { env }));
 }
 
+// The text of a user file that asks for native mode.
+export const NATIVE_FILE = JSON.stringify({ base: "native" });
+
+// The real loader over a native user file at DEFAULT_CONFIG.
+export function nativeLoad(): Promise<LoadResult> {
+  return loaded({ [DEFAULT_CONFIG]: NATIVE_FILE });
+}
+
 // A settings source whose `permissions` key holds the given value.
 export function perms(permissions: unknown): SourceRead {
   return { value: { permissions } };

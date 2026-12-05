@@ -439,7 +439,10 @@ async function reloadAfterWrite(
 ): Promise<CommandRunResult> {
   try {
     const config = await loadConfig(await loadDeps($));
-    await transact($, (g) => ({ gate: replaceConfig(g, config), message: "" }));
+    await transact($, (g) => {
+      const after = replaceConfig(g, config);
+      return { gate: g === undefined ? after : revoke(after, switchedOff(g, after)), message: "" };
+    });
     return shown;
   } catch {
     return {

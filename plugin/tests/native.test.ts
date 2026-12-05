@@ -2,6 +2,7 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import { NOT_LOGGED } from "../hooks/log-format";
 import { HOME, USER_CONFIG, begin, clear, harness, run } from "./harness";
+import type { Harness } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
@@ -126,4 +127,59 @@ test("no user file: /gate-on switches a repo profile on and the band shows it", 
   expect(text).toContain("Switched on: repo-push");
   expect(h.gate()?.repoProfiles).toMatchObject({ "repo-push": { name: "repo-push" } });
   expect(await bandText($)).toBe("mode-gate: native + repo-push");
+});
+
+// /gate-setup reload: repo profiles are native-only, so the reload into mod mode switches them off.
+
+const PROJECT_FILE = {
+  "/repo/.mode-gate.json": JSON.stringify({
+    profiles: { "repo-push": { description: "d", allow: ["Bash(git push *)"] } },
+  }),
+};
+const BOTH = ["git-write", "repo-push"];
+const DELEGATED = {
+  assignments: { a1: { parent: "main", profiles: BOTH } },
+  pending: { t9: { requested: BOTH, caller: "main" } },
+};
+
+const switchBoth = async ($: Engine): Promise<void> => {
+  await $.command.run(run("gate-on", "git-write"));
+  await $.command.run(run("gate-on", "repo-push"));
+};
+
+const expectRepoProfileGone = async ($: Engine, h: Harness): Promise<void> => {
+  expect(await bandText($)).toBe("mode-gate: baseline + git-write");
+  expect(h.gate()?.active).toEqual(["git-write"]);
+  expect(h.gate()?.repoProfiles).toBeUndefined();
+  expect(h.gate()?.assignments).toEqual({ a1: { parent: "main", profiles: ["git-write"] } });
+  expect(h.gate()?.pending).toEqual({ t9: { requested: ["git-write"], caller: "main" } });
+};
+
+test("no user file: /gate-setup write switches repo profiles off and revokes them", async ($, on) => {
+  const h = harness(on, { files: PROJECT_FILE, seed: DELEGATED });
+  await $.session.start(begin());
+  await switchBoth($);
+  expect(await bandText($)).toBe("mode-gate: native + git-write, repo-push");
+  const { exitCode } = await $.command.run(run("gate-setup", "write"));
+  expect(exitCode).toBe(0);
+  await expectRepoProfileGone($, h);
+});
+
+// The read override stands in for the hand edit: the user file reads native until the edit.
+test("a native file switched to mod by hand: /gate-setup add revokes repo profiles", async ($, on) => {
+  let userText = JSON.stringify({ base: "native" });
+  const files = new Map(Object.entries({ ...PROJECT_FILE, [USER_CONFIG]: userText }));
+  const h = harness(on, {
+    files: Object.fromEntries(files),
+    seed: DELEGATED,
+    settings: { local: { permissions: { allow: ["Bash(npm run check)"] } } },
+    read: (path) =>
+      Promise.resolve(path === USER_CONFIG ? userText : (files.get(path) ?? `missing ${path}`)),
+  });
+  await $.session.start(begin());
+  await switchBoth($);
+  userText = "{}";
+  const { exitCode } = await $.command.run(run("gate-setup", "add"));
+  expect(exitCode).toBe(0);
+  await expectRepoProfileGone($, h);
 });

@@ -103,7 +103,12 @@ const PROMPT_ONLY =
 const LOAD_FAILED = "/gate-setup cannot run: the config failed to load.";
 const WORKAROUND =
   "To create it: unset MODE_GATE_CONFIG, run /gate-setup write (it writes the default path), then move the file to the MODE_GATE_CONFIG path.";
-const NOT_SET_UP = "No config yet: not set up — run /gate-setup write.";
+const NOT_SET_UP = "No config yet (native mode): run /gate-setup write to create one.";
+const SWITCH_TO_BASELINE =
+  "Writing this file switches mode-gate from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows will ask.";
+// A native file has no baseline to merge into, so add and its preview would write a mixed file.
+const nativeFile = (path: string): string =>
+  `${path} sets "base": "native", which has no baseline. To switch, remove "base": "native", then run /gate-setup add.`;
 const NOTHING_TO_ADD = "Nothing to add to the config.";
 const BUG = "/gate-setup bug: built config is invalid, nothing written.";
 const NO_FILE_TEXT =
@@ -583,6 +588,8 @@ function notes(
     ...issues,
     ...plan.notes,
     ...(ctx.mode === "add" ? [FORMATTING_NOTE] : []),
+    // Only a missing file gets here for write: a native file was refused.
+    ...(ctx.mode === "write" ? [SWITCH_TO_BASELINE] : []),
   ];
 }
 
@@ -634,6 +641,7 @@ export function runSetup(input: SetupInput): SetupResult {
   const values = readSources(input.settings);
   if (typeof values === "string") return refusal(values);
   const path = load.configPath;
+  if (load.setUp && load.base === "native") return refusal(nativeFile(path));
   if (args.mode === "write" && load.setUp)
     return refusal(`A config exists at ${path}: run /gate-setup add to merge into it.`);
   if (args.mode === "add" && !load.setUp) return refusal(NOT_SET_UP);

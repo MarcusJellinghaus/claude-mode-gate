@@ -11,7 +11,14 @@ import {
 } from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { BaseMode } from "../plugin/hooks/policy";
-import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import {
+  failedResult,
+  fullGate,
+  gitWrite,
+  nativeGate,
+  notSetUpResult,
+  okResult,
+} from "./commands-fixtures";
 
 const failed = failedResult({
   errors: [{ severity: "error", source: "user", path: "", message: "broken" }],
@@ -238,6 +245,14 @@ describe("replaceConfig", () => {
     const gate = replaceConfig(before, config);
     expect(gate).not.toBe(before);
     expect(gate).toStrictEqual(before);
+  });
+
+  it("drops the repo-profile snapshots and their active names, keeping other names", () => {
+    const before = nativeGate({ active: ["git-write", "repo-push"], headless: false });
+    const config = okResult();
+    const gate = replaceConfig(before, config);
+    expect(gate).toStrictEqual({ active: ["git-write"], started: true, headless: false, config });
+    expect("repoProfiles" in gate).toBe(false);
   });
 });
 

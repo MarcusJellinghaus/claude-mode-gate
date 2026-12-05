@@ -18,7 +18,7 @@ import {
   PROFILE,
   WRITE_CASES,
 } from "./fixtures/setup/cases";
-import { input, loaded, perms, settings } from "./fixtures/setup/inputs";
+import { NATIVE_FILE, input, loaded, nativeLoad, perms, settings } from "./fixtures/setup/inputs";
 import {
   ASK_GAPS,
   EXAMPLES_URL,
@@ -34,6 +34,9 @@ import { LEFT_OUT_ALLOWS, ROOT_NAMES, WARNED_ALLOWS } from "./fixtures/setup/tab
 
 const USAGE = "Usage: /gate-setup [write|add] [name]";
 const VALID = JSON.stringify({ baseline: { allow: ["Read"] } });
+const SWITCH_TO_BASELINE =
+  "Writing this file switches mode-gate from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows will ask.";
+const NATIVE_REFUSAL = `${DEFAULT_CONFIG} sets "base": "native", which has no baseline. To switch, remove "base": "native", then run /gate-setup add.`;
 const WORKAROUND =
   "unset MODE_GATE_CONFIG, run /gate-setup write (it writes the default path), then move the file to the MODE_GATE_CONFIG path";
 
@@ -96,8 +99,23 @@ describe("runSetup: refusals", () => {
     expectRefused(runSetup(input({ args: "write", load, fileText: VALID })), "exists");
   });
 
-  it("refuses add while not set up", () => {
-    expectRefused(runSetup(input({ args: "add" })), "not set up — run /gate-setup write");
+  it("refuses add while not set up, in native mode", () => {
+    expectRefused(
+      runSetup(input({ args: "add" })),
+      "No config yet (native mode): run /gate-setup write to create one.",
+    );
+  });
+
+  it("points write to add while a mod-mode config exists", async () => {
+    const load = await loaded({ [DEFAULT_CONFIG]: VALID });
+    const r = runSetup(input({ args: "write", load, fileText: VALID }));
+    expectRefused(r, `A config exists at ${DEFAULT_CONFIG}: run /gate-setup add to merge into it.`);
+  });
+
+  it.each(["", "write", "add"])("refuses %j on a native file with how to switch", async (args) => {
+    const r = runSetup(input({ args, load: await nativeLoad(), fileText: NATIVE_FILE }));
+    expectRefused(r, NATIVE_REFUSAL);
+    expect(r.text).not.toContain("merge into it");
   });
 
   it("shows the load errors of a config that failed to load", async () => {
@@ -163,6 +181,17 @@ describe("runSetup: the plan", () => {
     expect(r.exitCode).toBe(0);
     expect(r.write).toBeUndefined();
     expect(r.text).toContain(DEFAULT_CONFIG);
+  });
+
+  it.each(["", "write"])("says %j switches from native to baseline mode", (args) => {
+    expect(runSetup(input({ args })).text).toContain(SWITCH_TO_BASELINE);
+  });
+
+  it("does not say add switches modes", async () => {
+    const load = await loaded({ [DEFAULT_CONFIG]: VALID });
+    const r = runSetup(input({ load, fileText: VALID, settings: settings(LOCAL) }));
+    expect(r.text).toContain("Add to profiles.");
+    expect(r.text).not.toContain(SWITCH_TO_BASELINE);
   });
 
   it("refuses add when there is nothing to add", async () => {
