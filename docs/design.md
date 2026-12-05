@@ -6,7 +6,7 @@ Updated 29 November 2026. Owner: Marcus Jellinghaus.
 
 mode-gate is a Claude Code mod that limits what Claude may do. An always-on **baseline** is the user's own: `/gate-setup` builds it from their Claude Code permission rules, and until then the mod blocks nothing. Named **profiles** add more rules (allow, ask, deny). The user switches profiles on and off with one command. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
-The design is agreed. Nothing is built yet. The mods API has been checked against Claude Code 2.1.292 (see [mods-api-notes.md](mods-api-notes.md)); the verification spike (Draft 01) has recorded the status of every row in [Assumptions](#assumptions). The rows that need an interactive terminal stay open for the owner.
+The design is agreed. The mods API has been checked against Claude Code 2.1.292 (see [mods-api-notes.md](mods-api-notes.md)); the verification spike (Draft 01) has recorded the status of every row in [Assumptions](#assumptions). The rows that need an interactive terminal stay open for the owner.
 
 Repo description: A Claude Code mod with switchable permission profiles: a baseline you set up and named profiles you switch on and off. Bash that no active rule allows asks. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
@@ -326,7 +326,7 @@ The rule is that only the user changes profiles, and the mod never returns a ver
 
 The mod does not protect against anything a mod or program does outside Claude's tool calls.
 
-Known limits (for `SECURITY.md`, Draft 13):
+Known limits (also in [SECURITY.md](../SECURITY.md#known-limits)):
 
 - Any plugin can read `$.state`. Another plugin can hook `state.set` and rewrite `gate`, or hook `command.run` above ours and rewrite `args` (`origin` passes through unchanged).
 - The session id is not stored, so a reset that throws or overruns the shared 1.5 s `session.end` bound leaves profiles active after `/clear`.
@@ -421,7 +421,7 @@ Rows left `open` or `partly verified` and their fallbacks: row 4 (no list of reg
 
 ## Open items
 
-- The marketplace name.
+None.
 
 ## Prior art
 

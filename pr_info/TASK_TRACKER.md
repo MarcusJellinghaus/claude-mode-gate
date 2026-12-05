@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Close the marketplace-name item and add the changelog entry — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code): edit `docs/design.md`, `.claude/CLAUDE.md` and `CHANGELOG.md` as specified
-- [ ] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): edit `docs/design.md`, `.claude/CLAUDE.md` and `CHANGELOG.md` as specified
+- [x] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
