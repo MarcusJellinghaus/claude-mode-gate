@@ -7,7 +7,7 @@ import {
   type PathHit,
 } from "../plugin/hooks/guards";
 import { joinPath, resolveField, type Resolved, type StatFn } from "../plugin/hooks/paths";
-import type { Call, Decision, GuardResult } from "../plugin/hooks/policy";
+import type { BaseMode, Call, Decision, GuardResult } from "../plugin/hooks/policy";
 import { CTX, edit, HOME, PROJECT, ws } from "./guards-fixtures";
 
 const deny = (message: string): GuardResult => ({ kind: "deny", message });
@@ -31,18 +31,18 @@ interface Run {
   /** The resolved input of each path field; a path not listed resolves to nothing. */
   resolved?: Record<string, readonly Resolved[]>;
   ctx?: GuardContext;
-  setUp?: boolean;
+  mode?: BaseMode;
 }
 
 /** Runs a call through guardTargets and checkPaths with the given resolved paths. */
-function run(call: Call, { resolved = {}, ctx = CTX, setUp = true }: Run = {}) {
+function run(call: Call, { resolved = {}, ctx = CTX, mode = "mod" }: Run = {}) {
   const targets = guardTargets(call);
   if (targets === undefined) throw new Error("not a covered call");
   const pathTargets = targets.paths.map((path) => ({
     path,
     resolved: Object.entries(resolved).find(([p]) => p === path)?.[1] ?? [],
   }));
-  return checkPaths({ targets: pathTargets, asks: targets.asks, ctx, setUp });
+  return checkPaths({ targets: pathTargets, asks: targets.asks, ctx, mode });
 }
 
 const real = (realPath: string): Resolved[] => [{ realPath }];
@@ -180,9 +180,9 @@ describe("checkPaths: field asks", () => {
     expect(run(call)).toStrictEqual({ result: SETTINGS, path: ".claude/settings.json" });
   });
 
-  it.each([true, false])("returns the ordinary field ask, set up %s", (setUp) => {
+  it.each(["mod", "native"] as const)("returns the ordinary field ask, %s mode", (mode) => {
     const call: Call = { toolName: "mcp__other__edit_file", input: {} };
-    expect(run(call, { setUp })).toStrictEqual(fieldAsk("mcp__other__edit_file", "file_path"));
+    expect(run(call, { mode })).toStrictEqual(fieldAsk("mcp__other__edit_file", "file_path"));
   });
 
   it("returns the field ask next to a harmless string field", () => {
@@ -191,31 +191,28 @@ describe("checkPaths: field asks", () => {
   });
 });
 
-describe("checkPaths: not set up", () => {
+describe("checkPaths: cannot verify by mode", () => {
   const trailing = `${CONFIG_FILE}.`;
   const reason = "a trailing dot or space";
 
-  it("denies a cannot-verify path while not set up", () => {
-    expect(run(edit(trailing), { setUp: false })).toStrictEqual(cannot(trailing, reason, "deny"));
+  it("denies a cannot-verify path in native mode", () => {
+    expect(run(edit(trailing), { mode: "native" })).toStrictEqual(cannot(trailing, reason, "deny"));
   });
 
-  it("asks for the same path when set up", () => {
+  it("asks for the same path in mod mode", () => {
     expect(run(edit(trailing))).toStrictEqual(cannot(trailing, reason));
   });
 
   it("never converts an ordinary ask", () => {
-    expect(run(edit("package.json"), { setUp: false })).toStrictEqual({
-      result: PACKAGE,
-      path: "package.json",
-    });
+    expect(run(edit(".mode-gate.json"), { mode: "native" })?.result.kind).toBe("ask");
   });
 
   it.each([
-    [true, "ask"],
-    [false, "deny"],
-  ] as const)("ranks cannot verify above an ask on move_file, set up %s", (setUp, kind) => {
+    ["mod", "ask"],
+    ["native", "deny"],
+  ] as const)("ranks cannot verify above an ask on move_file, %s mode", (mode, kind) => {
     const call = ws("move_file", { source_path: "package.json", destination_path: trailing });
-    expect(run(call, { setUp })).toStrictEqual(cannot(trailing, reason, kind));
+    expect(run(call, { mode })).toStrictEqual(cannot(trailing, reason, kind));
   });
 });
 

@@ -1,6 +1,6 @@
 import { candidatesOf, isRooted, joinPath, normalisePath, PROJECT_FILE_NAME } from "./paths";
 import type { NormalPath, Resolved, Unverifiable } from "./paths";
-import type { Call, Decision, GuardResult } from "./policy";
+import type { BaseMode, Call, Decision, GuardResult } from "./policy";
 
 /** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
 export const LOG_FILE_NAME = "mode-gate.log.jsonl";
@@ -322,10 +322,16 @@ interface Scope {
   home: string | undefined;
   drive: string | undefined;
   bases: readonly BaseDir[];
+  mode: BaseMode;
 }
 
+// Native mode leaves risky files to Claude Code; only denies and the repo's profile file remain.
+// Filtered before ranking, so a risky ask cannot win a tie against the `.mode-gate.json` ask.
+const keptIn = (mode: BaseMode, result: GuardResult): boolean =>
+  mode === "mod" || result.kind === "deny" || result === PROJECT_FILE_ASK;
+
 function rankTarget({ path, resolved }: PathTarget, scope: Scope): Ranked[] {
-  const { ctx, home, drive, bases } = scope;
+  const { ctx, home, drive, bases, mode } = scope;
   const hasReal = resolved.some((r) => "realPath" in r);
   const spelled = candidatesOf(path, ctx.projectDirs, home);
   const forms = [
@@ -334,7 +340,9 @@ function rankTarget({ path, resolved }: PathTarget, scope: Scope): Ranked[] {
   ];
   const results = forms.flatMap((form): Ranked[] => {
     if (!isNormal(form)) return [cannotVerify(path, form.unverifiable)];
-    const hits = hitsOf(form, bases).map((result) => ranked(result, path));
+    const hits = hitsOf(form, bases)
+      .filter((result) => keptIn(mode, result))
+      .map((result) => ranked(result, path));
     return form.shortName && !hasReal ? [...hits, cannotVerify(path, SHORT_NAME)] : hits;
   });
   if (home === undefined && reachesOutside(path, resolved, ctx, drive)) {
@@ -354,15 +362,16 @@ export function checkPaths(input: {
   /** The ordinary asks for fields that are missing or not strings. */
   asks: readonly PathHit[];
   ctx: GuardContext;
-  setUp: boolean;
+  mode: BaseMode;
 }): PathHit | undefined {
-  const { ctx } = input;
+  const { ctx, mode } = input;
   const drive = driveOf(ctx.projectDirs[0]);
   const scope: Scope = {
     ctx,
     home: usableHome(ctx.homeDirs[0]),
     drive,
     bases: baseDirsOf(ctx, drive),
+    mode,
   };
   const all = [
     ...input.targets.flatMap((target) => rankTarget(target, scope)),
@@ -373,8 +382,8 @@ export function checkPaths(input: {
     undefined,
   );
   if (best === undefined) return undefined;
-  // Not set up, a path the guard cannot read is refused outright.
-  if (best.rank === 2 && !input.setUp) {
+  // In native mode, a path the guard cannot read is refused outright.
+  if (best.rank === 2 && mode === "native") {
     return { ...best.hit, result: { ...best.hit.result, kind: "deny" } };
   }
   return best.hit;
@@ -396,6 +405,7 @@ export function toastFor(
 }
 
 const WHY = "Bash runs only the commands an allow rule holds";
+const WHY_NATIVE = "an active profile's ask rule holds this Bash command";
 const FALLBACK = "use a typed tool instead of Bash";
 const READ_HINT = "use Read to read files";
 const GREP_HINT = "use Grep to search file contents";
@@ -424,6 +434,7 @@ const startsWithKey = (command: string, key: string): boolean =>
 export function redirectHint(
   command: string | undefined,
   userHints: Readonly<Record<string, string>> = {},
+  mode: BaseMode = "mod",
 ): string | undefined {
   const c = command?.trim();
   if (c === undefined || c === "") return undefined;
@@ -435,5 +446,5 @@ export function redirectHint(
       best = [key, text];
     }
   }
-  return `${WHY}. ${best?.[1] ?? FALLBACK}`;
+  return `${mode === "native" ? WHY_NATIVE : WHY}. ${best?.[1] ?? FALLBACK}`;
 }

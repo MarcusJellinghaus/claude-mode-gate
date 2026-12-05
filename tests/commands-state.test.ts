@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   failureText,
+  modeOf,
   notSetUp,
   replaceConfig,
   reset,
@@ -9,6 +10,7 @@ import {
   withLogFailing,
 } from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
+import type { BaseMode } from "../plugin/hooks/policy";
 import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
 
 const failed = failedResult({
@@ -279,6 +281,25 @@ describe("notSetUp", () => {
 
   it.each(rows)("reads %s as %s", (_name, result, expected) => {
     expect(notSetUp(result)).toBe(expected);
+  });
+});
+
+describe("modeOf", () => {
+  const nativeFile = { ...okResult(), base: "native" } as LoadResult;
+  // A config stored before the base key existed.
+  const stale = Object.fromEntries(
+    Object.entries(okResult()).filter(([key]) => key !== "base"),
+  ) as unknown as LoadResult;
+  const rows: [string, LoadResult, BaseMode][] = [
+    ["a native ok load", nativeFile, "native"],
+    ["a no-file load", notSetUpResult(), "native"],
+    ["a mod ok load", okResult(), "mod"],
+    ["a failed load", failed, "mod"],
+    ["an ok load stored without base", stale, "mod"],
+  ];
+
+  it.each(rows)("reads %s as %s", (_name, result, expected) => {
+    expect(modeOf(result)).toBe(expected);
   });
 });
 

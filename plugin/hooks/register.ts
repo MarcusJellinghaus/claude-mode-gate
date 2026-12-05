@@ -21,6 +21,7 @@ import {
   gateOn,
   heldBy,
   isAgentCall,
+  modeOf,
   notSetUp,
   promptOf,
   recordPending,
@@ -51,7 +52,7 @@ import type { GuardContext, PathHit } from "./guards";
 import { appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { Call, Decision, GuardResult, Verdict } from "./policy";
+import type { BaseMode, Call, Decision, GuardResult, Verdict } from "./policy";
 import { RELOAD_FAILED, runSetup } from "./setup";
 import type { SetupInput, SourceRead } from "./setup";
 
@@ -241,7 +242,7 @@ async function guardContext($: EngineInterface, config: LoadResult): Promise<Gua
 async function pathGuard(
   $: EngineInterface,
   call: Call,
-  setUp: boolean,
+  mode: BaseMode,
   config: LoadResult,
 ): Promise<PathHit | undefined> {
   const targets = guardTargets(call);
@@ -257,7 +258,7 @@ async function pathGuard(
       return { path, resolved: found };
     }),
   );
-  return checkPaths({ targets: resolved, asks: targets.asks, ctx, setUp });
+  return checkPaths({ targets: resolved, asks: targets.asks, ctx, mode });
 }
 
 function showToast($: EngineInterface, text: string): void {
@@ -275,7 +276,7 @@ function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
     effectiveSet: (call) => effectiveSet(effectiveInput(gate, call.agentId)),
     dropAllows,
     guards,
-    redirectHint: (command) => redirectHint(command, hints),
+    redirectHint: (command) => redirectHint(command, hints, modeOf(gate.config)),
     availableProfiles: (call) => availableProfiles(gate, call.agentId),
   };
 }
@@ -304,7 +305,7 @@ async function guardList(
   setUp: boolean,
   headless: boolean,
 ): Promise<{ hit: PathHit | undefined; requested: string[] | undefined; guards: GuardResult[] }> {
-  const hit = await pathGuard($, call, setUp, g.config);
+  const hit = await pathGuard($, call, modeOf(g.config), g.config);
   const requested =
     setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
   const guards = [

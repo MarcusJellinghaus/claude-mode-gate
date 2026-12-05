@@ -1,5 +1,5 @@
 import { checkPaths, guardTargets, type GuardContext, type PathHit } from "../plugin/hooks/guards";
-import type { Call } from "../plugin/hooks/policy";
+import type { BaseMode, Call } from "../plugin/hooks/policy";
 
 /** The home folder of the default context. */
 export const HOME = "C:\\Users\\x";
@@ -24,12 +24,16 @@ export function ws(tool: string, input: unknown): Call {
   return { toolName: `mcp__mcp-workspace__${tool}`, input };
 }
 
-/** Runs a covered call through guardTargets and checkPaths, set up, without resolved paths. */
-export function hitOf(call: Call, ctx: GuardContext = CTX): PathHit | undefined {
+/** Runs a covered call through guardTargets and checkPaths, mod mode by default, without resolved paths. */
+export function hitOf(
+  call: Call,
+  ctx: GuardContext = CTX,
+  mode: BaseMode = "mod",
+): PathHit | undefined {
   const targets = guardTargets(call);
   if (targets === undefined) return undefined;
   const pathTargets = targets.paths.map((path) => ({ path, resolved: [] }));
-  return checkPaths({ targets: pathTargets, asks: targets.asks, ctx, setUp: true });
+  return checkPaths({ targets: pathTargets, asks: targets.asks, ctx, mode });
 }
 
 /** The guard result for an Edit of one path. */

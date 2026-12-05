@@ -1,5 +1,5 @@
 import type { Issue, LoadResult } from "./config";
-import type { Profile, RuleSet } from "./policy";
+import type { BaseMode, Profile, RuleSet } from "./policy";
 
 // Pure: no `$`, no I/O.
 
@@ -86,6 +86,11 @@ export function replaceConfig(gate: GateState | undefined, config: LoadResult): 
 /** The one reader of the loader's not-set-up signal. */
 export function notSetUp(result: LoadResult): boolean {
   return result.ok && !result.setUp;
+}
+
+/** The base mode a stored or fresh load runs in; a failed or pre-native load is mod, the stricter side. */
+export function modeOf(result: LoadResult): BaseMode {
+  return result.ok && result.base === "native" ? "native" : "mod";
 }
 
 /** What a command returns: the state to write and the text to show. */
