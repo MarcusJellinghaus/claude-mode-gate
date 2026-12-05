@@ -16,7 +16,7 @@ Without a user file the loader returns the built-in profiles, the project propos
 
 ## WHAT
 
-- `config.ts`: delete the `notSetUp(...)` early return and function. A missing default file sets `noFile = true` and the load continues: cross-layer findings, proposals, start profiles. `ResultParts` gains `setUp: boolean` and `base: BaseMode`; `buildResult` uses them.
+- `config.ts`: delete the `notSetUp(...)` early return and function. A missing default file sets `noFile = true` and the load continues: cross-layer findings, proposals, start profiles. `ResultParts` gains `setUp: boolean` (it has `base` since step 3); `buildResult` uses it, and `loadConfig` passes `base: "native"` for no file.
 - `commands.ts`: delete `NOT_SET_UP` and the `if (notSetUp(result))` branch of `gateOn`.
 
 ## HOW

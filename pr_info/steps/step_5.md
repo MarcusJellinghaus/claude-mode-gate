@@ -73,6 +73,8 @@ Unchanged `Decision`. A native pass-through keeps source `claude-code`, so `regi
 - Ceiling `deny` → deny (`ceiling`) over a Claude Code allow.
 - An unknown Claude Code decision → `malformed` ask; headless → deny.
 - A risky path's guard result is absent (step 4), so Claude Code's verdict stands; a field ask → ask.
+- Interactive (`headless: false`): a `.mode-gate.json` write with the guard ask in `deps.guards` and an active profile allowing the tool → ask (`guard`).
+- A protected-path deny guard (e.g. `.claude/settings.json`) with Claude Code allowing → deny (`guard`).
 - The native redirect hint on a profile Bash ask.
 
 `tests/explain-text.test.ts`: native note; conversion note in native headless; `UNLESS_PROTECTED` native text.

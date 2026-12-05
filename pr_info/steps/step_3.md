@@ -68,7 +68,7 @@ export type LoadResult =
 - In `checkFile`: when `base === "native"` and `baseline !== undefined` → error at path `baseline`, message `a native config has no baseline: always-on rules come from a profile started with MODE_GATE_PROFILES`.
 - `PROJECT_IGNORED_KEYS` gains `"base"`.
 - `notSetUp(...)` returns `setUp: false, base: "native"` (content unchanged in this step).
-- `buildResult` sets `base` from the checked file (`"mod"` when absent).
+- `ResultParts` gains `base: BaseMode`; `loadConfig` passes the checked file's `base` (`"mod"` when absent), and `buildResult` sets `base` from it.
 
 ## HOW
 

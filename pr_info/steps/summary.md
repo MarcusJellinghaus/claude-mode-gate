@@ -73,9 +73,10 @@ No new production module. Architecture rules in `.claude/CLAUDE.md` hold: `BaseM
 5. `gate.ts` and wiring: decisions by mode; no file becomes native.
 6. Native texts: band, `/gate-status`, `/gate-check`, `/gate-off`, `/gate-why`.
 7. No-file load with built-ins and start profiles; `/gate-on` without the not-set-up refusal.
-8. Repo profiles: `/gate-on` snapshots, lookups, `/gate-off`, name clash.
-9. Start profiles after `/clear` in native mode.
-10. `/gate-setup` in native mode and the reload into mod mode.
-11. Design and security docs, descriptions.
+8. Repo-profile name clash warning and the `/gate-check` repo-profile line.
+9. Repo profiles: `/gate-on` snapshots, lookups, `/gate-off`.
+10. Start profiles after `/clear` in native mode.
+11. `/gate-setup` in native mode and the reload into mod mode.
+12. Design and security docs, descriptions.
 
 Every step: TDD (tests first), `npm run format`, `npm run check` green, one commit through `git_commit` with explicit `paths`. Behaviour changes update `README.md` and `CHANGELOG.md` in the same commit. If a decision of issue #83 cannot be implemented as written, write one line to `pr_info/.blocked.txt` and stop.

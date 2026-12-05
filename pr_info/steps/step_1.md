@@ -67,7 +67,7 @@ Native rows through `decide`:
 - Claude Code asks with each of `setting`, `hook`, `plugin` (native) → ask passed through.
 - Claude Code allows, a deny rule matches → deny; an ask rule → ask.
 - Malformed input (each of `MALFORMED_INPUTS`) and an unknown Claude Code decision → never allow (`malformed` ask, or a matching deny).
-- A Bash allow with a metacharacter in native mode does not allow.
+- Bash with a metacharacter (e.g. `git add x && rm -rf y`), Claude Code asks with none of `rule`, `setting`, `hook`, `plugin` set, and a profile allow (`git add`) matches the prefix: the metacharacter stops that allow from lifting the ask, so the result is Claude Code's ask (`claude-code`).
 
 Existing tables keep passing with `mode: "mod"`.
 
