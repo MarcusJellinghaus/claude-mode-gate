@@ -179,7 +179,7 @@ describe("whyText", () => {
       decision: {
         verdict: "allow",
         source: "rule",
-        rule: "Bash(git commit *)",
+        rule: "Bash(git commit -m *)",
         profile: "git-write",
       },
       now: T0 + 7000,

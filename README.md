@@ -17,7 +17,7 @@ Requires Claude Code 2.1.326 or newer.
 ```text
 Last 2 verdicts (this session):
 2026-10-09T10:15:00.000Z ask Bash source=bash-downgrade rule=- profile=- agent=main
-2026-10-09T10:15:07.000Z allow Bash source=rule rule=Bash(git commit *) profile=git-write agent=main
+2026-10-09T10:15:07.000Z allow Bash source=rule rule=Bash(git commit -m *) profile=git-write agent=main
 ```
 
 - `/gate-explain [--agent <id>] <tool> <input>` dry runs one call and shows what the gate would decide and why: verdict, source, rule, profile, message, the rule chain and notes. For Bash the input is the command as typed; for any other tool a JSON object. It runs the same guards and decision path as the live hooks, assuming Claude Code allows the call; the notes say what that assumption and the result leave open. It writes nothing: no log entry, toast or assignment. `/gate-explain Bash npm install`:

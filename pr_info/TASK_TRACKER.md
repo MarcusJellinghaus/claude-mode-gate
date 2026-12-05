@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Pin the `/gate-why` example to `Bash(git commit -m *)` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): change the rule in the `whyText` README test (fails first), then fix the fixture and the README `/gate-why` block
-- [ ] Quality checks (`npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): change the rule in the `whyText` README test (fails first), then fix the fixture and the README `/gate-why` block
+- [x] Quality checks (`npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `tests/readme-examples.test.ts` and the README parts it checks — [step_2.md](./steps/step_2.md)
 
