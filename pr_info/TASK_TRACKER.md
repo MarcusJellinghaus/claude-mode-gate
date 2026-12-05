@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `tests/readme-examples.test.ts` and the README parts it checks — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): write `tests/readme-examples.test.ts` (fails first), then add the command examples, What it can reach, What it allows, the script list and the metacharacter table to `README.md` in place
-- [ ] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): write `tests/readme-examples.test.ts` (fails first), then add the command examples, What it can reach, What it allows, the script list and the metacharacter table to `README.md` in place
+- [x] Quality checks (`npm run docs:lint`, `npm run format`, `npm run check`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Restructure the README around reach, allows and limits — [step_3.md](./steps/step_3.md)
 

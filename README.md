@@ -8,9 +8,30 @@ Requires Claude Code 2.1.326 or newer.
 
 ## Commands
 
-- `/gate-on <profile>...` switches profiles on, from the prompt only.
-- `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back.
-- `/gate-status` shows the baseline, the active profiles and the config state.
+- `/gate-on <profile>...` switches profiles on, from the prompt only. `/gate-on git-write`:
+
+```text
+Switched on: git-write
+git-write allows: Bash(git add *), Bash(git commit -m *), Bash(git checkout -b *), Bash(git push)
+Active: git-write
+```
+
+- `/gate-off <profile>... | all` switches profiles off, from the prompt only. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back. `/gate-off git-write`:
+
+```text
+Switched off: git-write
+Active: none
+```
+
+- `/gate-status` shows the baseline, the active profiles and the config state. `/gate-status`:
+
+```text
+Baseline: 3 allow, 1 ask, 1 deny rules
+Active profiles: git-write (Commit and push with git)
+Config: /home/me/.config/mode-gate/config.json (loaded)
+Warnings: none
+```
+
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
 - `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. A `-` marks an absent tool, rule or profile:
 
@@ -151,8 +172,84 @@ The guards check the paths that `Edit`, `Write` and the mcp-workspace write tool
 
 ## What it can reach
 
-_To be written._
+**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
+
+**The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under What it allows, git.
+
+**`examples/config.json`** is an example, not something the mod ships. Its baseline allows:
+
+- the mcp-workspace read tools, `github_issue_view` among them (its `body_file` writes a file, which the path guard covers);
+- all six mcp-workspace write tools: `edit_file`, `save_file`, `append_file`, `move_file`, `delete_this_file` and `delete_directory`. The server confines them to the project folder. Git restores tracked files, but deleting an untracked file cannot be undone;
+- the `npm run` scripts listed below;
+- Skill and Agent;
+- WebFetch and WebSearch, which can leak data and carry injected instructions.
+
+The scripts, in config order:
+
+<!-- readme-scripts -->
+
+- `npm run check`
+- `npm run typecheck`
+- `npm run types:lay`
+- `npm run lint:fast`
+- `npm run lint`
+- `npm run format`
+- `npm run format:check`
+- `npm run test`
+- `npm run test:coverage`
+- `npm run arch`
+- `npm run deadcode`
+- `npm run docs:lint`
+- `npm run check:manifests`
+- `npm run check:catch`
+- `npm run check:pins`
+- `npm run check:docs`
+- `npm run plugin:validate`
+- `npm run plugin:test`
+- `npm run audit`
+- `npm run test -- *`
+
+<!-- /readme-scripts -->
+
+The arguments of `npm run test -- *` are not restricted.
+
+The example's `issues` profile allows the mcp-workspace GitHub writes plus `github_label_list` and `github_subissue_list`. It hardcodes the server name `mcp-workspace`, so users of another server write their own. Its `git-write` replaces the built-in one and adds `git_branch`, `git_commit` and `git_push`.
 
 ## What it allows
 
-_To be written._
+A Claude Code deny passes through unchanged. Then deny beats ask beats allow across the active rule sets; within a class, guards come before rules.
+
+Only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). In a headless run only the mod's own asks become denies.
+
+The mod's allow rules override asks from Claude Code's `permissions.ask` rules, which is why `/gate-setup` imports them. They never override a Claude Code deny or a protected ask: one carrying `setting`, `hook` or `plugin`. An ask with `setting` comes from an option's own check, such as `permissions.blockReadsOutsideWorkingDirectories`, not from a settings-file ask rule. Use a deny rule for a hard stop on a non-Bash tool.
+
+`npm ci` and `npm install` ask. No rule allows them, because they run install scripts, and a Claude Code allow rule does not lift the Bash downgrade while the mod is active.
+
+**Rule syntax** is a subset of Claude Code's: exact rules and a trailing ` *` prefix rule. A trailing `:*` means exactly ` *` (`Bash(git push:*)` is `Bash(git push *)`, a word boundary); a `:` anywhere else is literal. These are rule errors: a mid-string `*` (`Bash(git push * --force)`), a `*` glued to a word (`Bash(git*)`), leading whitespace, an empty argument and an exact argument with trailing whitespace. Globs in deny and ask rules are a later item.
+
+**Bash matching.** These are the Bash metacharacters:
+
+<!-- readme-metacharacters -->
+
+| Character | Name                |
+| --------- | ------------------- |
+| `&`       | ampersand           |
+| `;`       | semicolon           |
+| `\|`      | pipe                |
+| `$`       | dollar sign         |
+| `(`       | opening parenthesis |
+| `)`       | closing parenthesis |
+| `` ` ``   | backtick            |
+| `<`       | less-than sign      |
+| `>`       | greater-than sign   |
+| newline   | line break          |
+
+<!-- /readme-metacharacters -->
+
+A command containing one never matches an allow rule, so it asks. A subagent's unmatched Bash call is denied, and a headless run turns the ask into a deny. For example, `git commit -m "a;b"` asks. Deny and ask rules match by a boundary-checked substring, so they fire with metacharacters present. The backslash is not a metacharacter.
+
+**Version check.** Until it passes, the mod's allow rules are off; its denies and asks and Claude Code's verdict still apply. An organisation `deny` ceiling denies, also when the mod is not set up. When the gate itself fails, it denies, or asks where someone can answer.
+
+**Git** (built-in `git-write`). Only the exact `git push` is allowed. Every other push asks, force forms (`--force-with-lease` included) and `git push -u origin HEAD` among them. An approved force push can overwrite remote history. The first push of a new branch needs `git config push.autoSetupRemote true`. `git commit -F <path>` and the heredoc form ask. A commit message with a metacharacter asks: use the `git_commit` tool for conventional `type(scope): description` messages (parentheses are metacharacters, so Bash `git commit -m "feat(x): y"` asks), and one-line messages without metacharacters for Bash.
+
+**Staging.** `.claude/CLAUDE.md`'s rule "`git_commit`: always pass `paths`, never `all=True`" is advice, not enforcement: `git-write` allows `git add *`, and the example's `git_commit` allows `all=True`.
