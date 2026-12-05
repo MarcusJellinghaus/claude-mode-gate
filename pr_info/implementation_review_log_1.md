@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+README.md:324 — medium — The "Bash deny and ask rules" known limit still says re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`) "fall back to an ask (a deny in subagents and headless runs)". In native mode, which is now the default without a user file, they fall back to Claude Code's verdict, and that can be allow. SECURITY.md:54 already says so, but this README limit does not, which goes against the issue's security trade-off.
+README.md:160 — low — The metacharacter paragraph says "A command containing one never matches an allow rule, so it asks. A subagent's unmatched Bash call is denied". Both are true only in mod mode. In native mode Claude Code's verdict stands, and there is no subagent Bash deny. The paragraph should say it applies to mod mode.
+
+**Decisions**:
+
+tasks
+
+- Update the 'Bash deny and ask rules' known limit in README.md (around line 324). Re-spelled forms (`bash -c "git push"`, `/usr/bin/git push`) fall back to an ask (a deny in subagents and headless runs) only in mod mode. In native mode, the default without a user file, they fall back to Claude Code's own verdict, which can be allow. Match SECURITY.md:54.
+- Qualify the metacharacter paragraph in README.md (around line 160). The rules that a command with a metacharacter never matches an allow rule and so asks, and that a subagent's unmatched Bash call is denied, apply in mod mode. In native mode Claude Code's verdict stands and there is no subagent Bash deny.
+
+**Changes**:
+
+applied
+applied
+applied
