@@ -11,7 +11,7 @@ Without a user file the loader returns the built-in profiles, the project propos
 ## WHERE
 
 - `plugin/hooks/config.ts`, `plugin/hooks/commands.ts`
-- Tests: `tests/config-not-set-up.test.ts` (rows now expect built-ins, proposals, start profiles and the unknown-profile warning), `tests/config-start-profiles.test.ts`, `tests/config-native.test.ts`, `tests/commands-gate-on.test.ts`, `tests/commands-state.test.ts`, `tests/commands-fixtures.ts` (`notSetUpResult` takes `profiles`, `proposals`, `startProfiles`); kit `plugin/tests/native.test.ts`.
+- Tests: `tests/config-not-set-up.test.ts` (rows now expect built-ins, proposals, start profiles and the unknown-profile warning), `tests/config-start-profiles.test.ts`, `tests/config-native.test.ts`, `tests/config-hints.test.ts` (no-file rows), `tests/commands-gate-on.test.ts`, `tests/commands-state.test.ts`, `tests/commands-fixtures.ts` (`notSetUpResult` takes `profiles`, `proposals`, `startProfiles`); kit `plugin/tests/native.test.ts`.
 - `README.md`, `CHANGELOG.md`.
 
 ## WHAT
@@ -42,6 +42,7 @@ No file, `MODE_GATE_PROFILES=git-write` → `{ ok: true, setUp: false, base: "na
 
 - No file → built-in profiles, proposals from `.mode-gate.json`, `startProfiles` from built-in names; a name of a repo profile or an unknown name → the existing unknown-profile warning, nothing started.
 - A repo-set `MODE_GATE_PROFILES` → ignored with the existing warning.
+- `tests/config-hints.test.ts`: its no-file rows expect the `buildResult` shape (`setUp: false`, `base: "native"`, built-in profiles, proposals, `redirectHints: {}`, `logDir` `<root>/logs`) instead of the old `notSetUp` result.
 - `/gate-on git-write` with no file → switched on; the effective set holds it (decide through `effectiveSet(effectiveInput(...))` allows `git add x` in native mode).
 - `start()` with a no-file result applies its start profiles.
 - Kit: no file, `MODE_GATE_PROFILES=git-write` → band `mode-gate: native + git-write`.

@@ -6,7 +6,7 @@ Read `pr_info/steps/summary.md` and this file, then implement step 8 only. Follo
 
 ## Goal
 
-In native mode, a repo profile in `.mode-gate.json` with the same name as a user-file or built-in profile is ignored, with a warning. `/gate-check` and `/gate-status` show the warning, because they print the load's warnings. In native mode, `/gate-check` lists the repo profiles that can be switched on, without the clashing ones. Mod mode emits no clash warning and keeps its `Proposals` line. Switching repo profiles on comes in step 9.
+In native mode, a repo profile in `.mode-gate.json` with the same name as a user-file or built-in profile is ignored, with a warning. `/gate-check` and `/gate-status` show the warning, because they print the load's warnings. In native mode, `/gate-check` lists the repo profiles that can be switched on, without the clashing ones. Mod mode emits no clash warning and keeps its `Proposals` line. Snapshot lookups come in step 9, switching repo profiles on in step 10.
 
 ## WHERE
 

@@ -72,6 +72,6 @@ if best.rank == 2 and mode == native: kind = deny
 
 ## Checks and commit
 
-`npm run format`, `npm run check` (95% coverage on `guards.ts` and `commands.ts`). No README/CHANGELOG change: only a native file, which nothing documents as working yet, behaves differently.
+`npm run format`, `npm run check` (95% coverage on `guards.ts` and `commands.ts`). No README/CHANGELOG change: only a `"base": "native"` file behaves differently (its risky-file asks drop while decisions still run in mod mode), and the `base` key stays undocumented until step 5 completes native mode.
 
 Commit: `feat(guards): check paths and hints by base mode`

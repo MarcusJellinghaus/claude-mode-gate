@@ -1,38 +1,70 @@
-# Step 12: design, security and metadata docs
+# Step 12: `/gate-setup` in native mode and the reload into mod mode
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md` and this file, then implement step 12 only. Docs only: no code. Run `npm run format` and `npm run check` (markdownlint, `check:docs`, `check:manifests`, `tests/readme-examples.test.ts`); commit once with `git_commit` and explicit `paths`.
+Read `pr_info/steps/summary.md` and this file, then implement step 12 only. Follow TDD: write the failing tests first, then the code. Run `npm run format` and `npm run check`; commit once with `git_commit` and explicit `paths`. Do not touch other steps.
 
 ## Goal
 
-The docs describe native mode as built in steps 1 to 11.
+- No file: preview and `write` unchanged, plus a line that writing switches from native to baseline mode in every repo.
+- Native file: preview and `add` refuse with how to switch (remove `"base": "native"`, then `/gate-setup add`); `write`'s "config exists" refusal says the same instead of pointing to `add` alone.
+- `NOT_SET_UP` (add without a file) gets a native text.
+- A `/gate-setup` reload switches active repo profiles off and revokes their subagent assignments and pending records.
 
-## WHERE and WHAT
+## WHERE
 
-- `docs/design.md`:
-  - Summary and its "Repo description"; Goals and non-goals (goal 4 holds in mod mode only).
-  - Concepts (base mode); Where profiles live: replace the "Not set up" paragraph with native mode, `base`, the native-file `baseline` error, repo profiles and snapshots, the name clash.
-  - Baseline (mod only); Decision order (`mode` input, native skips, `rule` asks protected in native, version, ceiling, headless).
-  - Matching (deny bypass forms fall back to Claude Code's verdict in native mode).
-  - Commands (`/gate-on` repo profiles, native texts).
-  - Subagents (no step 1 in native mode).
-  - Lifetimes and Headless runs (start profiles after `/clear` in native mode).
-  - Protected paths (`.mode-gate.json` ask; native drop of risky-file asks; cannot-verify by mode).
-  - Decision log and its band table (no file: no log; the log-file deny still guards the default path); Code structure and Events (`BaseMode`, `modeOf`, `repoProfiles`, `checkPaths` `mode`, `GateInput.mode`).
-  - Threat model, Security model (its known limit on cached proposals); Later ("Project profiles that become usable after per-repo approval" partly done).
-- `SECURITY.md`: the security trade-off list from issue #83.
-- `.claude/CLAUDE.md`, Testing strategy item 4: the reset test also covers start profiles returning in native mode.
-- `package.json` and `plugin/.claude-plugin/plugin.json` `description`: replace "Bash that no active rule allows asks" with a sentence that covers both modes, e.g. "Starts from Claude Code's own permissions or a baseline you set up; switchable profiles add allows, asks and denies." Keep both equal if `check:manifests` or a test compares them.
-- `README.md`: first paragraph, and any remaining "not set up" wording.
-- `CHANGELOG.md`: one line for the docs.
+- `plugin/hooks/setup.ts`, `plugin/hooks/commands.ts` (`replaceConfig`), `plugin/hooks/register.ts` (`reloadAfterWrite`)
+- Tests: `tests/setup.test.ts`, `tests/fixtures/setup/inputs.ts` (a native-file load), `tests/commands-state.test.ts`; kit `plugin/tests/gate.test.ts` setup rows or `plugin/tests/native.test.ts`.
+- `README.md`, `CHANGELOG.md`.
 
-## HOW / ALGORITHM / DATA
+## WHAT
 
-Not applicable (docs).
+```ts
+// setup.ts
+const SWITCH_TO_BASELINE =
+  "Writing this file switches mode-gate from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows will ask.";
+const nativeFile = (path: string): string =>
+  `${path} sets "base": "native", which has no baseline. To switch, remove "base": "native", then run /gate-setup add.`;
+const NOT_SET_UP = "No config yet (native mode): run /gate-setup write to create one.";
+
+// commands.ts
+/** Stores a fresh load after /gate-setup wrote the file; repo profiles, native-only, are switched off. */
+export function replaceConfig(gate: GateState | undefined, config: LoadResult): LoadedGate;
+```
+
+## HOW
+
+- `runSetup`, after the load-failed and read checks:
+  - `isNative = load.setUp && load.base === "native"`
+  - write with `load.setUp`: refusal `isNative ? nativeFile(path) : "A config exists at <path>: run /gate-setup add to merge into it."`
+  - preview or add with `isNative`: refusal `nativeFile(path)`
+- `notes()`: add `SWITCH_TO_BASELINE` when `ctx.mode === "write"` (no file; a native file never gets there).
+- `replaceConfig`: drop `repoProfiles` and remove their names from `active`. The reload always ends in mod mode or a failed load (write creates a file without `base`; add is refused on a native file), so no mode comparison is needed.
+- `register.ts` `reloadAfterWrite`: `transact($, (g) => { const after = replaceConfig(g, config); return { gate: g === undefined ? after : revoke(after, switchedOff(g, after)), message: "" }; })`.
+
+## ALGORITHM
+
+```text
+replaceConfig(gate, config):
+  base = gate ?? initial()
+  repo = keys(base.repoProfiles ?? {})
+  return { ...base without repoProfiles, config, active: base.active minus repo }
+```
+
+## DATA
+
+`setup.ts` uses `load.base` (type `BaseMode`, imported as a type from `./policy`; do not name anything `Mode` there besides the existing local type).
+
+## Tests (write first)
+
+- No file preview: contains `SWITCH_TO_BASELINE`.
+- Native file: preview and `add` refuse with `nativeFile`; `write` refuses with `nativeFile`, not the add-only text.
+- `add` without a file → new `NOT_SET_UP` text.
+- `replaceConfig` drops snapshots and their active names; other active names stay.
+- Kit: native session with an active repo profile assigned to a subagent; `/gate-setup write` (no file before) → band `mode-gate: baseline + …` without the repo profile, and the subagent's assignment no longer lists it. Same after `add` on a file switched to mod by hand.
 
 ## Checks and commit
 
-`npm run format`, `npm run check`.
+`npm run format`, `npm run check`. README and CHANGELOG: `/gate-setup` in native mode.
 
-Commit: `docs: describe native base mode`
+Commit: `feat(setup): handle native mode in /gate-setup`

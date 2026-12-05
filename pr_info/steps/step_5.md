@@ -90,6 +90,6 @@ Kit `plugin/tests/native.test.ts` (no user file, harness without `USER_CONFIG`):
 
 `npm run format`, `npm run check`.
 
-CHANGELOG: native mode entry, and for users with no user file: an unknown Claude Code decision becomes a `malformed` ask (a deny in headless runs), malformed input no longer inherits Claude Code's allow, field asks ask, an Agent marker naming an unknown profile is denied. README: the native mode section (what it skips, what still applies, that no file means native).
+CHANGELOG: native mode entry, and for users with no user file: an unknown Claude Code decision becomes a `malformed` ask (a deny in headless runs), malformed input no longer inherits Claude Code's allow, field asks ask, an Agent marker naming an unknown profile is denied. CHANGELOG also: "The user config takes `base`: `native` or `mod` (the default); any other value, or a `baseline` in a native config, is a config error." README: the native mode section (what it skips, what still applies, that no file means native), and the `base` key in the config section.
 
 Commit: `feat(gate): decide by base mode, native without a user file`

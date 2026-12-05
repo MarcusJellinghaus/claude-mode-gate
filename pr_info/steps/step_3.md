@@ -104,6 +104,6 @@ loadProposals: strip "base" with an "ignored in a project file" warning
 
 ## Checks and commit
 
-`npm run format`, `npm run check`. CHANGELOG: one line, "The user config takes `base`: `native` or `mod` (the default); any other value, or a `baseline` in a native config, is a config error." The native behaviour itself lands in step 5. README: document the `base` key in the config section.
+`npm run format`, `npm run check`. No README/CHANGELOG change: the `base` key is documented in step 5, where native decisions take effect.
 
 Commit: `feat(config): add the base key`

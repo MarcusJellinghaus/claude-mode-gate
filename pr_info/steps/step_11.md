@@ -1,4 +1,4 @@
-# Step 11: `/gate-setup` in native mode and the reload into mod mode
+# Step 11: start profiles again after `/clear` in native mode
 
 ## LLM prompt
 
@@ -6,65 +6,57 @@ Read `pr_info/steps/summary.md` and this file, then implement step 11 only. Foll
 
 ## Goal
 
-- No file: preview and `write` unchanged, plus a line that writing switches from native to baseline mode in every repo.
-- Native file: preview and `add` refuse with how to switch (remove `"base": "native"`, then `/gate-setup add`); `write`'s "config exists" refusal says the same instead of pointing to `add` alone.
-- `NOT_SET_UP` (add without a file) gets a native text.
-- A `/gate-setup` reload switches active repo profiles off and revokes their subagent assignments and pending records.
+In native mode the `MODE_GATE_PROFILES` start profiles are active again after `/clear`, from the first config load after the reset, also after several `/clear`s in a row. The mode of the config loaded after the reset governs. Mod mode is unchanged. No new state field.
+
+## Precondition
+
+A started gate without a stored config exists only after `reset()`: `start()` without a config leaves `started: false`, and every other writer starts from `initial()`. If a test or code path shows another way to reach `started: true` without `config`, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
-- `plugin/hooks/setup.ts`, `plugin/hooks/commands.ts` (`replaceConfig`), `plugin/hooks/register.ts` (`reloadAfterWrite`)
-- Tests: `tests/setup.test.ts`, `tests/fixtures/setup/inputs.ts` (a native-file load), `tests/commands-state.test.ts`; kit `plugin/tests/gate.test.ts` setup rows or `plugin/tests/native.test.ts`.
+- `plugin/hooks/commands.ts` (`withConfig`)
+- Tests: `tests/commands-state.test.ts` (or `tests/commands-native.test.ts`); kit reset rows in `plugin/tests/native.test.ts`.
 - `README.md`, `CHANGELOG.md`.
 
 ## WHAT
 
 ```ts
-// setup.ts
-const SWITCH_TO_BASELINE =
-  "Writing this file switches mode-gate from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows will ask.";
-const nativeFile = (path: string): string =>
-  `${path} sets "base": "native", which has no baseline. To switch, remove "base": "native", then run /gate-setup add.`;
-const NOT_SET_UP = "No config yet (native mode): run /gate-setup write to create one.";
-
-// commands.ts
-/** Stores a fresh load after /gate-setup wrote the file; repo profiles, native-only, are switched off. */
-export function replaceConfig(gate: GateState | undefined, config: LoadResult): LoadedGate;
+/**
+ * The lazy load: a stored config wins. A started gate without one has been reset (/clear), so a
+ * native config switches its start profiles on again.
+ */
+export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate;
 ```
 
 ## HOW
 
-- `runSetup`, after the load-failed and read checks:
-  - `isNative = load.setUp && load.base === "native"`
-  - write with `load.setUp`: refusal `isNative ? nativeFile(path) : "A config exists at <path>: run /gate-setup add to merge into it."`
-  - preview or add with `isNative`: refusal `nativeFile(path)`
-- `notes()`: add `SWITCH_TO_BASELINE` when `ctx.mode === "write"` (no file; a native file never gets there).
-- `replaceConfig`: drop `repoProfiles` and remove their names from `active`. The reload always ends in mod mode or a failed load (write creates a file without `base`; add is refused on a native file), so no mode comparison is needed.
-- `register.ts` `reloadAfterWrite`: `transact($, (g) => { const after = replaceConfig(g, config); return { gate: g === undefined ? after : revoke(after, switchedOff(g, after)), message: "" }; })`.
+`loadedGate`, `/gate-on`, `/gate-off` and `/gate-status` already store the first load through `withConfig`, so nothing in `register.ts` changes.
 
 ## ALGORITHM
 
 ```text
-replaceConfig(gate, config):
-  base = gate ?? initial()
-  repo = keys(base.repoProfiles ?? {})
-  return { ...base without repoProfiles, config, active: base.active minus repo }
+if gate has config: return gate (same object)
+base = gate ?? initial()
+if base.started and modeOf(config) == native:
+  active = base.active + config.startProfiles not already in it
+return { ...base, config, active }
 ```
 
 ## DATA
 
-`setup.ts` uses `load.base` (type `BaseMode`, imported as a type from `./policy`; do not name anything `Mode` there besides the existing local type).
+After `/clear` and a native load with `startProfiles: ["git-write"]`: `active: ["git-write"]`.
 
 ## Tests (write first)
 
-- No file preview: contains `SWITCH_TO_BASELINE`.
-- Native file: preview and `add` refuse with `nativeFile`; `write` refuses with `nativeFile`, not the add-only text.
-- `add` without a file → new `NOT_SET_UP` text.
-- `replaceConfig` drops snapshots and their active names; other active names stay.
-- Kit: native session with an active repo profile assigned to a subagent; `/gate-setup write` (no file before) → band `mode-gate: baseline + …` without the repo profile, and the subagent's assignment no longer lists it. Same after `add` on a file switched to mod by hand.
+- `withConfig(reset(g), nativeWithStart)` → start profiles active.
+- `reset(reset(g))` then load → active.
+- `withConfig(reset(g), modWithStart)` → `active: []` (file switched to mod before the reload; and mod mode generally).
+- `withConfig(initial-like unstarted gate, nativeWithStart)` → `active` unchanged (only `start()` applies them there).
+- A loaded gate comes back as the same object.
+- Kit: no file, `MODE_GATE_PROFILES=git-write`, `/clear` (`clear` input), then a tool call → band `mode-gate: native + git-write`; two `/clear`s with no call between → same.
 
 ## Checks and commit
 
-`npm run format`, `npm run check`. README and CHANGELOG: `/gate-setup` in native mode.
+`npm run format`, `npm run check`. README and CHANGELOG: start profiles return after `/clear` in native mode.
 
-Commit: `feat(setup): handle native mode in /gate-setup`
+Commit: `feat(commands): reapply start profiles after /clear in native mode`
