@@ -13,6 +13,7 @@ import {
   withConfig,
 } from "../plugin/hooks/commands";
 import type { LoadedGate } from "../plugin/hooks/commands";
+import { loadConfig } from "../plugin/hooks/config";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { Profile } from "../plugin/hooks/policy";
 import {
@@ -23,6 +24,7 @@ import {
   okResult,
   repoPush,
 } from "./commands-fixtures";
+import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const repoLint: Profile = { ...repoPush, name: "repo-lint", description: "Lint this repo" };
 
@@ -228,6 +230,35 @@ describe("gateOn: repo profiles in native mode", () => {
         "\n",
       ),
     );
+  });
+
+  it.each([
+    ["bad JSON", "{"],
+    ["a schema error", JSON.stringify({ profils: { "repo-push": { description: "d" } } })],
+  ])("shows the .mode-gate.json warnings with an unknown name (%s)", async (_label, project) => {
+    const fresh = await loadConfig(
+      fakeDeps({ [USER_CONFIG]: '{"base":"native"}', "/repo/.mode-gate.json": project }),
+    );
+    if (!fresh.ok) throw new Error("expected a loaded config");
+    const warnings = fresh.warnings.filter((w) => w.source === "project");
+    expect(warnings).not.toHaveLength(0);
+    const outcome = gateOn(plainNative(), "repo-push", "composer", fresh);
+    expect(outcome.gate.active).toStrictEqual([]);
+    expect(outcome.message).toContain("Unknown: repo-push");
+    for (const w of warnings) {
+      const where = w.path === "" ? w.source : `${w.source} ${w.path}`;
+      expect(outcome.message).toContain(`Warning: ${where}: ${w.message}`);
+    }
+  });
+
+  it("shows no warnings when every name is known", () => {
+    const fresh = okResult({
+      base: "native",
+      proposals: { "repo-push": repoPush },
+      warnings: [{ severity: "warning", source: "project", path: "x", message: "odd" }],
+    });
+    const outcome = gateOn(plainNative(), "repo-push", "composer", fresh);
+    expect(outcome.message).not.toContain("Warning");
   });
 
   it("names no repo profile as available in mod mode", () => {

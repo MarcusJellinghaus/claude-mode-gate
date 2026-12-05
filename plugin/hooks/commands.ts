@@ -389,8 +389,14 @@ function nativeLookup(gate: LoadedGate, config: LoadedConfig, fresh: LoadResult)
     stored,
     profiles: { ...Object.fromEntries(free), ...loaded(gate).profiles },
     available: [...Object.keys(stored), ...free.map(([name]) => `${name} (repo)`)],
-    note: () => undefined,
+    note: (unknown) => (unknown.length === 0 ? undefined : projectWarnings(fresh)),
   };
+}
+
+// A broken .mode-gate.json only warns, so its warnings explain why a repo profile is missing.
+function projectWarnings(fresh: LoadResult): string | undefined {
+  const found = fresh.warnings.filter((issue) => issue.source === "project");
+  return found.length === 0 ? undefined : lines(...found.map((i) => issueLine("Warning", i)));
 }
 
 function withSnapshots(gate: GateState, added: readonly Profile[]): GateState {
