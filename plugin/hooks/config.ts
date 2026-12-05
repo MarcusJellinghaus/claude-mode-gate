@@ -1,5 +1,5 @@
 import { builtinProfiles } from "./builtin-profiles";
-import { isAbsolutePath, joinPath } from "./paths";
+import { isAbsolutePath, joinPath, PROJECT_FILE_NAME } from "./paths";
 import { BASH_METACHARACTERS, decide } from "./policy";
 import type { Profile, Rule, RuleSet } from "./policy";
 
@@ -802,7 +802,6 @@ function buildResult(parts: ResultParts): LoadResult {
   };
 }
 
-const PROJECT_FILE = ".mode-gate.json";
 // Settings a cloned repo must not change: where the log goes, what the baseline allows and
 // the hints the user is shown.
 const PROJECT_IGNORED_KEYS: readonly string[] = ["logDir", "baseline", "redirectHints"];
@@ -828,7 +827,7 @@ async function loadProposals(
   readFile: LoadDeps["readFile"],
   cwd: string,
 ): Promise<{ proposals: Record<string, Profile>; warnings: Issue[] }> {
-  const read = await readJson(readFile, joinPath(cwd, PROJECT_FILE), "project");
+  const read = await readJson(readFile, joinPath(cwd, PROJECT_FILE_NAME), "project");
   if (read.value === undefined) return { proposals: {}, warnings: read.issues.map(toWarning) };
   const { input, ignored } = stripIgnoredKeys(read.value);
   const checked = checkFile(input, "project");

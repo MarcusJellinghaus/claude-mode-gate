@@ -60,6 +60,7 @@ test("probe: $.ui.toast is recorded", WITH_PROBE, async ($, on) => {
 const SETTINGS = "/repo/.claude/settings.json";
 const SETTINGS_DENY = ".claude/settings*.json is protected: Claude Code settings can run hooks";
 const PACKAGE_ASK = "package.json needs approval: npm runs its scripts";
+const PROJECT_FILE_ASK = ".mode-gate.json needs approval: it holds the repo's mode-gate profiles";
 const SAVE = "mcp__mcp-workspace__save_file";
 const edit = (filePath: string, approver?: "person") => ({
   tool: "Edit",
@@ -216,6 +217,18 @@ test("headless, an ask path is denied", async ($, on) => {
   const result = await $.tool.check(edit("/repo/package.json"));
   expect(result).toMatchObject({ decision: "deny" });
   expect(result.reason).toContain(PACKAGE_ASK);
+});
+
+test("a save_file of .mode-gate.json asks, and headless denies", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const asked = await $.tool.check(save(".mode-gate.json"));
+  expect(asked).toMatchObject({ decision: "ask" });
+  expect(asked.reason).toContain(PROJECT_FILE_ASK);
+  const headless = { tool: SAVE, input: { file_path: ".mode-gate.json", content: "x" } };
+  const denied = await $.tool.check(headless);
+  expect(denied).toMatchObject({ decision: "deny" });
+  expect(denied.reason).toContain(PROJECT_FILE_ASK);
 });
 
 test("the check writes no state", async ($, on) => {

@@ -1,4 +1,4 @@
-import { candidatesOf, isRooted, joinPath, normalisePath } from "./paths";
+import { candidatesOf, isRooted, joinPath, normalisePath, PROJECT_FILE_NAME } from "./paths";
 import type { NormalPath, Resolved, Unverifiable } from "./paths";
 import type { Call, Decision, GuardResult } from "./policy";
 
@@ -129,6 +129,7 @@ const TOOL_CONFIGS = [
 ];
 const MCP_LAUNCH = "it can launch programs";
 const CLAUDE_SETTINGS = protect(".claude/settings*.json", "Claude Code settings can run hooks");
+const PROJECT_FILE_ASK = approve(PROJECT_FILE_NAME, "it holds the repo's mode-gate profiles");
 
 const ENTRIES: readonly Entry[] = [
   // The top `.claude` of the project and home folder: fixed locations, so containment reaches them.
@@ -177,6 +178,7 @@ const ENTRIES: readonly Entry[] = [
     at: segmentsOf(name),
     result: approve(name, "the allowed npm scripts load it"),
   })),
+  { base: "project", at: [PROJECT_FILE_NAME], result: PROJECT_FILE_ASK },
   { base: "project", at: [".mcp.json"], result: approve(".mcp.json", MCP_LAUNCH) },
   {
     base: "project",

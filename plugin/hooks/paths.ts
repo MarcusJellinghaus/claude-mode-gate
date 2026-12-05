@@ -1,3 +1,6 @@
+/** File name of a project's proposal file, shared by the loader and the path guard. */
+export const PROJECT_FILE_NAME = ".mode-gate.json";
+
 // POSIX root, drive letter with a separator, UNC share.
 const ABSOLUTE_PATHS = [/^\//, /^[A-Za-z]:[\\/]/, /^\\\\/];
 

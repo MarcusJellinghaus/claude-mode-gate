@@ -259,7 +259,7 @@ The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the f
 The guards check the paths that native `Edit` and `Write`, the mcp-workspace write tools (`edit_file`, `save_file`, `append_file`, both fields of `move_file`, `delete_this_file`, `delete_directory`) and `github_issue_view` with a `body_file` name, also through symlinks and for files not there yet.
 
 - Denied: the mod's config and log files, `settings*.json` in any `.claude` folder, `~/.claude/plugins/**` and the shell profiles.
-- Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`.
+- Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`. The project's `.mode-gate.json` asks too: it holds the repo's mode-gate profiles.
 - A spelling the guard cannot check asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored.
 - In a headless run, such as mcp-coder's automation, these asks are denies.
 - Not set up, a "cannot verify" ask is a deny; the other asks leave the call to Claude Code.
