@@ -21,6 +21,7 @@ import {
   gateOn,
   heldBy,
   isAgentCall,
+  modeOf,
   notSetUp,
   promptOf,
   recordPending,
@@ -48,10 +49,10 @@ import {
 import type { GateDeps } from "./gate";
 import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { appendLogLine, bandText, logLine, whyText } from "./log-format";
+import { NOT_LOGGED, appendLogLine, bandText, logLine, whyText } from "./log-format";
 import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { Call, Decision, GuardResult, Verdict } from "./policy";
+import type { BaseMode, Call, Decision, GuardResult, Verdict } from "./policy";
 import { RELOAD_FAILED, runSetup } from "./setup";
 import type { SetupInput, SourceRead } from "./setup";
 
@@ -241,7 +242,7 @@ async function guardContext($: EngineInterface, config: LoadResult): Promise<Gua
 async function pathGuard(
   $: EngineInterface,
   call: Call,
-  setUp: boolean,
+  mode: BaseMode,
   config: LoadResult,
 ): Promise<PathHit | undefined> {
   const targets = guardTargets(call);
@@ -257,7 +258,7 @@ async function pathGuard(
       return { path, resolved: found };
     }),
   );
-  return checkPaths({ targets: resolved, asks: targets.asks, ctx, setUp });
+  return checkPaths({ targets: resolved, asks: targets.asks, ctx, mode });
 }
 
 function showToast($: EngineInterface, text: string): void {
@@ -275,7 +276,7 @@ function depsFor(gate: LoadedGate, guards: GuardResult[]): GateDeps {
     effectiveSet: (call) => effectiveSet(effectiveInput(gate, call.agentId)),
     dropAllows,
     guards,
-    redirectHint: (command) => redirectHint(command, hints),
+    redirectHint: (command) => redirectHint(command, hints, modeOf(gate.config)),
     availableProfiles: (call) => availableProfiles(gate, call.agentId),
   };
 }
@@ -301,12 +302,13 @@ async function guardList(
   $: EngineInterface,
   g: LoadedGate,
   call: Call,
-  setUp: boolean,
+  mode: BaseMode,
   headless: boolean,
 ): Promise<{ hit: PathHit | undefined; requested: string[] | undefined; guards: GuardResult[] }> {
-  const hit = await pathGuard($, call, setUp, g.config);
-  const requested =
-    setUp && isAgentCall(call.toolName) ? parseAssignmentMarker(promptOf(call.input)) : undefined;
+  const hit = await pathGuard($, call, mode, g.config);
+  const requested = isAgentCall(call.toolName)
+    ? parseAssignmentMarker(promptOf(call.input))
+    : undefined;
   const guards = [
     ...(hit === undefined ? [] : [hit.result]),
     ...(requested === undefined ? [] : assignmentGuard(g, call.agentId, requested, headless)),
@@ -375,39 +377,40 @@ function logDecision(
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
 function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
   const c = g?.config;
-  const config = c === undefined ? "unset" : notSetUp(c) ? "notSetUp" : c.ok ? "ok" : "failed";
+  const config =
+    c === undefined ? "unset" : !c.ok ? "failed" : modeOf(c) === "native" ? "native" : "ok";
   return { config, active: g?.active ?? [], versionOk: g?.versionOk };
 }
 
-// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. setUp and
+// Maps the stored gate to explainText's plain flags, as bandInput does for bandText. mode and
 // headless come from the caller, so the notes read the same values the decision used.
 function explainFlags(
   g: LoadedGate,
-  setUp: boolean,
+  mode: BaseMode,
   headless: boolean,
   agent: boolean,
 ): Parameters<typeof explainText>[1] {
-  return { setUp, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
+  return { mode, configOk: g.config.ok, headless, versionOk: g.versionOk, agent };
 }
 
 // The dry run of /gate-explain: tool.check's guards and decision with Claude Code's allow
 // assumed. An --agent call is judged unbound: assignments and pending records are stripped.
 async function explainCall($: EngineInterface, call: Call): Promise<string> {
   const lg = await loadedGate($);
-  const setUp = !notSetUp(lg.config);
+  const mode = modeOf(lg.config);
   const headless = lg.headless === true;
   const g = call.agentId === undefined ? lg : { ...lg, assignments: {}, pending: {} };
-  const { guards } = await guardList($, g, call, setUp, headless);
+  const { guards } = await guardList($, g, call, mode, headless);
   const d = gateDecision({
     call,
     claude: { decision: "allow" },
-    setUp,
+    mode,
     versionOk: lg.versionOk,
     headless,
     withChain: true,
     deps: depsFor(g, guards),
   });
-  return explainText(d, explainFlags(lg, setUp, headless, call.agentId !== undefined));
+  return explainText(d, explainFlags(lg, mode, headless, call.agentId !== undefined));
 }
 
 // Never rejects: runSetup decides what a failed read means for each source.
@@ -436,7 +439,10 @@ async function reloadAfterWrite(
 ): Promise<CommandRunResult> {
   try {
     const config = await loadConfig(await loadDeps($));
-    await transact($, (g) => ({ gate: replaceConfig(g, config), message: "" }));
+    await transact($, (g) => {
+      const after = replaceConfig(g, config);
+      return { gate: g === undefined ? after : revoke(after, switchedOff(g, after)), message: "" };
+    });
     return shown;
   } catch {
     return {
@@ -487,15 +493,15 @@ export const register: Register = (on) => {
     }
     const g = await loadedGate($);
     const call = callFromToolCheck(e);
-    const setUp = !notSetUp(g.config);
+    const mode = modeOf(g.config);
     const headless = e.approver === undefined;
     // Before gateDecision, so the headless profile probe sees the guards.
-    const { hit, requested, guards } = await guardList($, g, call, setUp, headless);
+    const { hit, requested, guards } = await guardList($, g, call, mode, headless);
     const d = gateDecision({
       call,
       claude,
       ceiling: e.ceiling,
-      setUp,
+      mode,
       versionOk: g.versionOk,
       headless,
       deps: depsFor(g, guards),
@@ -528,7 +534,7 @@ export const register: Register = (on) => {
     const d = gateDecision({
       call,
       claude: { decision: "allow" },
-      setUp: !notSetUp(g.config),
+      mode: modeOf(g.config),
       versionOk: g.versionOk,
       headless: false,
       deps: depsFor(g, []),
@@ -544,7 +550,9 @@ export const register: Register = (on) => {
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => gateOn(withConfig(g, config), e.args, e.origin.kind));
+    const text = await transact($, (g) =>
+      gateOn(withConfig(g, config), e.args, e.origin.kind, config),
+    );
     return { text };
   }).catch(() => ({ text: failureText("gate-on") }));
 
@@ -580,9 +588,10 @@ export const register: Register = (on) => {
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
 
-  // Reads the log whether or not the mod is set up; an unknown session id shows all sessions.
+  // Without a user file nothing writes the log, so none is read; an unknown session id shows all sessions.
   on("command.run", { command: "gate-why" }, async ($, e) => {
     const g = await loadedGate($);
+    if (notSetUp(g.config)) return { text: NOT_LOGGED };
     const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
     const session = await $.session.id().catch(() => undefined);
     return { text: whyText(text, e.args, session) };

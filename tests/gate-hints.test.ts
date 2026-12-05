@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { availableProfiles, withConfig } from "../plugin/hooks/commands";
 import { parseRule } from "../plugin/hooks/config";
 import { gateDecision } from "../plugin/hooks/gate";
 import type { GateDeps, GateInput } from "../plugin/hooks/gate";
 import type { Call, GuardResult, Profile, Rule, RuleSet } from "../plugin/hooks/policy";
+import { nativeGate, nativeResult } from "./commands-fixtures";
 
 const VERSION_TEXT = "Claude Code version check did not pass; the mod's allow rules are off";
 const SUBAGENT_TEXT = "mode-gate: a subagent may run only the Bash commands an allow rule holds";
@@ -49,7 +51,7 @@ function input(overrides: Overrides = {}): GateInput {
   return {
     call: bash("git commit -m x"),
     claude: { decision: "allow" },
-    setUp: true,
+    mode: "mod",
     versionOk: true,
     headless: false,
     ...rest,
@@ -236,6 +238,25 @@ describe("subagent profile hint", () => {
     const d = gateDecision(input({ call: push, ...overrides, deps: { availableProfiles } }));
     expect(d.message).toBe(message);
     expect(availableProfiles).not.toHaveBeenCalled();
+  });
+
+  it("names a repo-profile snapshot the parent holds", () => {
+    const g = nativeGate({ assignments: { a1: { parent: "main", profiles: [] } } });
+    const deps = { availableProfiles: (c: Call) => availableProfiles(g, c.agentId) };
+    expect(gateDecision(input({ call: push, sets: [commitSet], deps })).message).toBe(
+      `mode-gate: H. profiles your parent could assign: repo-push; ${PARENT}`,
+    );
+  });
+
+  it("never names a repo profile in the main session's headless text", () => {
+    const main = { call: bash("git push origin"), headless: true };
+    const proposed = withConfig({ active: [], started: true }, nativeResult());
+    for (const g of [nativeGate(), proposed]) {
+      const deps = { availableProfiles: (c: Call) => availableProfiles(g, c.agentId) };
+      expect(gateDecision(input({ ...main, deps })).message).toBe(
+        `mode-gate: no active rule allows this Bash command. H. ${NO_PROFILE}`,
+      );
+    }
   });
 
   it("keeps the main session's headless text", () => {

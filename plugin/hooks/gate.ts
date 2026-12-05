@@ -1,6 +1,7 @@
 // The shared decision path for the tool hooks. Pure: no `$`, no state, no I/O.
 import { commandOf, decide, fromClaude, isVerdict } from "./policy";
 import type {
+  BaseMode,
   Call,
   ClaudeVerdict,
   Decision,
@@ -28,7 +29,7 @@ export interface GateInput {
   claude: ClaudeVerdict & { ceiling?: unknown };
   // The question's ceiling (e.ceiling); tool.call passes none.
   ceiling?: unknown;
-  setUp: boolean;
+  mode: BaseMode;
   versionOk: boolean | undefined;
   headless: boolean;
   withChain?: boolean;
@@ -116,11 +117,10 @@ function toCall(e: ToolCallLike, input: unknown): Call {
  */
 export function gateDecision(input: GateInput): Decision {
   const { call, claude } = input;
-  const base = baseStep(input);
+  const base = versionRule(input);
   const d = ceilingStep(base.d, effectiveCeiling(input.ceiling, claude.ceiling), claude);
   if (d.source === "claude-code") return d;
-  const ceiled: Step = { d, note: d === base.d ? base.note : undefined };
-  const step = input.setUp ? headlessStep(ceiled, input) : ceiled;
+  const step = headlessStep({ d, note: d === base.d ? base.note : undefined }, input);
   const text = reasonOf(step.d, step.asked ?? step.d.verdict, call, input.deps.redirectHint);
   return withReason(step.d, text, step.note);
 }
@@ -146,7 +146,8 @@ function profileProbe(input: GateInput): Profile[] {
   const { call, claude, deps } = input;
   const sets = deps.effectiveSet(call);
   const allows = (p: Profile): boolean =>
-    decide({ call, sets: [...sets, p], guards: deps.guards, claude }).verdict === "allow";
+    decide({ call, sets: [...sets, p], guards: deps.guards, claude, mode: input.mode }).verdict ===
+    "allow";
   return deps.availableProfiles(call).filter(allows);
 }
 
@@ -165,11 +166,6 @@ function subagentHint(input: GateInput): string {
   return parts.length === 0 ? SUBAGENT_REPORT : parts.join("; otherwise ");
 }
 
-function baseStep(input: GateInput): Step {
-  if (!input.setUp) return { d: notSetUpDecision(input.deps.guards, input.claude) };
-  return versionRule(input);
-}
-
 // Until the version check passes, the mod's allow rules are off; its deny and ask rules and
 // the guards still apply. A full run alongside tells which allow did not apply.
 function versionRule(input: GateInput): Step {
@@ -177,7 +173,7 @@ function versionRule(input: GateInput): Step {
   const sets = deps.effectiveSet(call);
   const chain = input.withChain === undefined ? {} : { withChain: input.withChain };
   const run = (s: RuleSet[]): Decision =>
-    decide({ call, sets: s, guards: deps.guards, claude, ...chain });
+    decide({ call, sets: s, guards: deps.guards, claude, mode: input.mode, ...chain });
   const full = run(sets);
   if (input.versionOk === true) {
     return { d: full, note: full.source === "subagent-bash" ? subagentHint(input) : undefined };
@@ -204,13 +200,6 @@ function versionAsk(full: Decision, reduced: Decision): Decision {
 
 function isBashSubagent(call: Call): boolean {
   return call.agentId !== undefined && call.toolName === "Bash";
-}
-
-// Without a config the mod has no rules: only a deny guard speaks, else Claude Code decides.
-function notSetUpDecision(guards: GuardResult[], claude: ClaudeVerdict): Decision {
-  const guard = guards.find((g) => g.kind === "deny");
-  if (guard !== undefined) return { verdict: "deny", source: "guard", message: guard.message };
-  return fromClaude(claude, claudeVerdictOr(claude, "ask"));
 }
 
 // A deny ceiling denies whatever the mod decided. Under an ask ceiling no mod allow may

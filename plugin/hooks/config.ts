@@ -1,7 +1,7 @@
 import { builtinProfiles } from "./builtin-profiles";
-import { isAbsolutePath, joinPath } from "./paths";
+import { isAbsolutePath, joinPath, PROJECT_FILE_NAME } from "./paths";
 import { BASH_METACHARACTERS, decide } from "./policy";
-import type { Profile, Rule, RuleSet } from "./policy";
+import type { BaseMode, Profile, Rule, RuleSet } from "./policy";
 
 /** Rejection text for a rule other than Bash that carries an argument. */
 export const ARG_ON_NON_BASH =
@@ -84,6 +84,7 @@ type RuleLists = Pick<RuleSet, ListName>;
 
 interface CheckedFile {
   issues: Issue[];
+  base?: BaseMode;
   logDir?: string;
   baseline?: RuleSet;
   profiles: Record<string, Profile>;
@@ -93,6 +94,7 @@ interface CheckedFile {
 /** The keys a config file may have at its top; any other is an error. */
 export const TOP_LEVEL_KEYS = [
   "$schema",
+  "base",
   "logDir",
   "baseline",
   "profiles",
@@ -353,6 +355,7 @@ export function covers(p: Rule, q: Rule): boolean {
     sets: [{ name: "covers", allow: [], ask: [], deny: [p] }],
     guards: [],
     claude: { decision: "allow" },
+    mode: "mod",
   });
   return decision.verdict === "deny";
 }
@@ -423,6 +426,15 @@ function checkRuleLists(
   const setOk = checkSetFindings(lists, prefix, issue);
   return keysOk && setOk ? lists : undefined;
 }
+
+function checkBase(raw: unknown, issue: IssueSink): BaseMode | undefined {
+  if (raw === "native" || raw === "mod") return raw;
+  issue("error", "base", 'expected "native" or "mod"');
+  return undefined;
+}
+
+const NATIVE_BASELINE =
+  "a native config has no baseline: always-on rules come from a profile started with MODE_GATE_PROFILES";
 
 function checkLogDir(raw: unknown, issue: IssueSink): string | undefined {
   if (typeof raw !== "string" || raw === "") {
@@ -499,8 +511,14 @@ function checkFile(input: unknown, source: Source): CheckedFile {
     return { issues, profiles: {} };
   }
   checkKeys(input, "", TOP_LEVEL_KEYS, issue);
-  const { logDir, baseline, profiles, redirectHints } = input;
+  const { base, logDir, baseline, profiles, redirectHints } = input;
   const result: CheckedFile = { issues, profiles: {} };
+  if (base !== undefined) {
+    const checked = checkBase(base, issue);
+    if (checked !== undefined) result.base = checked;
+  }
+  if (result.base === "native" && baseline !== undefined)
+    issue("error", "baseline", NATIVE_BASELINE);
   if (logDir !== undefined) {
     const checked = checkLogDir(logDir, issue);
     if (checked !== undefined) result.logDir = checked;
@@ -656,13 +674,14 @@ export interface LoadDeps {
 }
 
 /**
- * A loaded, not-set-up or failed config. Plain JSON throughout: the result is stored in
- * `$.state`.
+ * A loaded or failed config; `setUp` says whether a user file exists, `base` which mode it asks
+ * for. Plain JSON throughout: the result is stored in `$.state`.
  */
 export type LoadResult =
   | {
       ok: true;
-      setUp: true;
+      setUp: boolean;
+      base: BaseMode;
       config: {
         baseline: RuleSet;
         profiles: Record<string, Profile>;
@@ -672,20 +691,6 @@ export type LoadResult =
       configPath?: string;
       logDir: string;
       startProfiles: string[];
-      warnings: Issue[];
-    }
-  | {
-      ok: true;
-      setUp: false;
-      config: {
-        baseline: RuleSet;
-        profiles: Record<string, Profile>;
-        proposals: Record<string, Profile>;
-        redirectHints: Record<string, string>;
-      };
-      configPath: string;
-      logDir: string;
-      startProfiles: [];
       warnings: Issue[];
     }
   | {
@@ -700,6 +705,8 @@ export type LoadResult =
 
 interface ResultParts {
   issues: Issue[];
+  setUp: boolean;
+  base: BaseMode;
   baseline: RuleSet;
   profiles: Record<string, Profile>;
   proposals: Record<string, Profile>;
@@ -756,22 +763,24 @@ const missingExplicit: Issue = {
   message: "MODE_GATE_CONFIG names a missing file: create the file or unset MODE_GATE_CONFIG.",
 };
 
-// No user file at the default path: nothing is configured, so nothing is allowed or started.
-function notSetUp(configPath: string, cwd: string, warnings: Issue[]): LoadResult {
-  return {
-    ok: true,
-    setUp: false,
-    config: { baseline: emptyBaseline(), profiles: {}, proposals: {}, redirectHints: {} },
-    configPath,
-    logDir: resolveLogDir(cwd, "logs"),
-    startProfiles: [],
-    warnings,
-  };
+const nameClash = (name: string): Issue => ({
+  severity: "warning",
+  source: "project",
+  path: `profiles.${name}`,
+  message: "ignored: a user or built-in profile has this name",
+});
+
+// Native mode can switch repo profiles on, so a repo profile shadowed by a stored one is
+// worth a warning; in mod mode proposals are never switched on.
+function nameClashes(parts: ResultParts): Issue[] {
+  if (parts.base !== "native") return [];
+  const clashing = Object.keys(parts.proposals).filter((n) => Object.hasOwn(parts.profiles, n));
+  return clashing.map(nameClash);
 }
 
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
-  const { issues, baseline, profiles, proposals, redirectHints } = parts;
+  const { issues, setUp, base, baseline, profiles, proposals, redirectHints } = parts;
   const { configPath, userLogDir, cwd, startNames } = parts;
   const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
@@ -782,12 +791,13 @@ function buildResult(parts: ResultParts): LoadResult {
     const unknown = startNames.filter((name) => !Object.hasOwn(profiles, name));
     return {
       ok: true,
-      setUp: true,
+      setUp,
+      base,
       config: { baseline, profiles, proposals, redirectHints },
       ...path,
       logDir,
       startProfiles,
-      warnings: [...warnings, ...unknown.map(unknownProfile)],
+      warnings: [...warnings, ...nameClashes(parts), ...unknown.map(unknownProfile)],
     };
   }
   return {
@@ -801,10 +811,9 @@ function buildResult(parts: ResultParts): LoadResult {
   };
 }
 
-const PROJECT_FILE = ".mode-gate.json";
-// Settings a cloned repo must not change: where the log goes, what the baseline allows and
-// the hints the user is shown.
-const PROJECT_IGNORED_KEYS: readonly string[] = ["logDir", "baseline", "redirectHints"];
+// Settings a cloned repo must not change: the mode, where the log goes, what the baseline
+// allows and the hints the user is shown.
+const PROJECT_IGNORED_KEYS: readonly string[] = ["base", "logDir", "baseline", "redirectHints"];
 
 const toWarning = (i: Issue): Issue => ({ ...i, severity: "warning" });
 
@@ -827,7 +836,7 @@ async function loadProposals(
   readFile: LoadDeps["readFile"],
   cwd: string,
 ): Promise<{ proposals: Record<string, Profile>; warnings: Issue[] }> {
-  const read = await readJson(readFile, joinPath(cwd, PROJECT_FILE), "project");
+  const read = await readJson(readFile, joinPath(cwd, PROJECT_FILE_NAME), "project");
   if (read.value === undefined) return { proposals: {}, warnings: read.issues.map(toWarning) };
   const { input, ignored } = stripIgnoredKeys(read.value);
   const checked = checkFile(input, "project");
@@ -893,6 +902,8 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   const resolved = resolveConfigPath(env);
   const configPath = "path" in resolved ? resolved.path : undefined;
   if ("issue" in resolved) issues.push(resolved.issue);
+  let noFile = false;
+  let base: BaseMode = "mod";
   let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
   let userLogDir: string | undefined;
@@ -901,11 +912,16 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
     const read = await readJson(readFile, configPath, "user");
     issues.push(...read.issues);
     const missing = read.value === undefined && read.issues.length === 0;
+    // No file at the default path runs native; an earlier error still fails the load.
     if (missing && env.MODE_GATE_CONFIG !== undefined) issues.push(missingExplicit);
-    else if (missing && !issues.some(isError)) return notSetUp(configPath, cwd, issues);
+    else if (missing) {
+      noFile = true;
+      base = "native";
+    }
     if (read.value !== undefined) {
       const user = checkFile(read.value, "user");
       issues.push(...user.issues);
+      base = user.base ?? "mod";
       baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
       // An invalid user file is not trusted with the log folder or the hints either.
@@ -922,6 +938,8 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   issues.push(...start.warnings);
   return buildResult({
     issues,
+    setUp: !noFile,
+    base,
     baseline,
     profiles: { ...shipped.profiles, ...userProfiles },
     proposals: project.proposals,

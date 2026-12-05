@@ -2,13 +2,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { statusText, withConfig } from "../plugin/hooks/commands";
 import type { GateState } from "../plugin/hooks/commands";
+import { loadConfig } from "../plugin/hooks/config";
 import type { Issue, LoadResult } from "../plugin/hooks/config";
 import { failedResult, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PATH = "/home/me/.config/mode-gate/config.json";
 const BASELINE = "Baseline: 3 allow, 1 ask, 1 deny rules";
 const LOADED = `Config: ${PATH} (loaded)`;
 const NO_WARNINGS = "Warnings: none";
+const NATIVE_BASE = "Base: native (Claude Code's own permissions; no baseline)";
+const EMPTY = { name: "baseline", allow: [], ask: [], deny: [] };
 
 const config = okResult({
   profiles: {
@@ -16,6 +20,8 @@ const config = okResult({
     review: { ...gitWrite, name: "review", description: "Review only" },
   },
 });
+
+const nativeFile = okResult({ base: "native", baseline: EMPTY });
 
 const status = (
   active: string[] = [],
@@ -89,15 +95,30 @@ describe("statusText: config state", () => {
     );
   });
 
-  it("shows a config that is not set up", () => {
+  it("shows native mode without a user file", () => {
     expect(status([], notSetUpResult())).toBe(
       text(
-        "Baseline: none (not set up — run /gate-setup)",
+        NATIVE_BASE,
         "Active profiles: none",
-        `Config: ${PATH} (not set up — run /gate-setup)`,
+        `Config: ${PATH} (no file, native mode)`,
         NO_WARNINGS,
       ),
     );
+  });
+
+  it("shows native mode for a native user file", () => {
+    expect(status(["git-write"], nativeFile)).toBe(
+      text(
+        NATIVE_BASE,
+        "Active profiles: git-write (Commit and push with git)",
+        `Config: ${PATH} (loaded, native mode)`,
+        NO_WARNINGS,
+      ),
+    );
+  });
+
+  it("keeps the baseline line for a mod user file", () => {
+    expect(status([], config)).toBe(text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS));
   });
 });
 
@@ -128,6 +149,17 @@ describe("statusText: warnings", () => {
   it.each(rows)("renders %s", (_name, issue, expected) => {
     expect(status([], okResult({ warnings: [issue] }))).toBe(
       text(BASELINE, "Active profiles: none", LOADED, expected),
+    );
+  });
+
+  it("shows the repo profile name clash of a stored native load", async () => {
+    const project = JSON.stringify({ profiles: { "git-write": { description: "d" } } });
+    const user = JSON.stringify({ base: "native" });
+    const result = await loadConfig(
+      fakeDeps({ [USER_CONFIG]: user, "/repo/.mode-gate.json": project }),
+    );
+    expect(status([], result).split("\n")).toContain(
+      "Warning: project profiles.git-write: ignored: a user or built-in profile has this name",
     );
   });
 

@@ -60,6 +60,7 @@ test("probe: $.ui.toast is recorded", WITH_PROBE, async ($, on) => {
 const SETTINGS = "/repo/.claude/settings.json";
 const SETTINGS_DENY = ".claude/settings*.json is protected: Claude Code settings can run hooks";
 const PACKAGE_ASK = "package.json needs approval: npm runs its scripts";
+const PROJECT_FILE_ASK = ".mode-gate.json needs approval: it holds the repo's mode-gate profiles";
 const SAVE = "mcp__mcp-workspace__save_file";
 const edit = (filePath: string, approver?: "person") => ({
   tool: "Edit",
@@ -197,14 +198,14 @@ test("an NFD spelling of a protected path is denied", async ($, on) => {
   expect(result.reason).toContain(SETTINGS_DENY);
 });
 
-test("not set up: a deny path is denied, an ask path keeps Claude Code's verdict", async ($, on) => {
+test("no user file: a deny path is denied, a risky path keeps Claude Code's verdict", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
   expect(await $.tool.check(edit(SETTINGS, "person"))).toMatchObject({ decision: "deny" });
   expect(await $.tool.check(edit("/repo/package.json", "person"))).toEqual({ decision: "allow" });
 });
 
-test("not set up: a write to the user config file is denied", async ($, on) => {
+test("no user file: a write to the user config file is denied", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
   expect(await $.tool.check(edit(USER_CONFIG, "person"))).toMatchObject({ decision: "deny" });
@@ -216,6 +217,18 @@ test("headless, an ask path is denied", async ($, on) => {
   const result = await $.tool.check(edit("/repo/package.json"));
   expect(result).toMatchObject({ decision: "deny" });
   expect(result.reason).toContain(PACKAGE_ASK);
+});
+
+test("a save_file of .mode-gate.json asks, and headless denies", async ($, on) => {
+  harness(on);
+  await $.session.start(begin());
+  const asked = await $.tool.check(save(".mode-gate.json"));
+  expect(asked).toMatchObject({ decision: "ask" });
+  expect(asked.reason).toContain(PROJECT_FILE_ASK);
+  const headless = { tool: SAVE, input: { file_path: ".mode-gate.json", content: "x" } };
+  const denied = await $.tool.check(headless);
+  expect(denied).toMatchObject({ decision: "deny" });
+  expect(denied.reason).toContain(PROJECT_FILE_ASK);
 });
 
 test("the check writes no state", async ($, on) => {
@@ -247,7 +260,7 @@ test("a path-guard deny raises one toast naming the tool, the path and the reaso
   expect(h.toasts).toEqual([SETTINGS_TOAST]);
 });
 
-test("not set up: a cannot-verify deny raises one toast", async ($, on) => {
+test("no user file: a cannot-verify deny raises one toast", async ($, on) => {
   const h = harness(on, { files: {} });
   await $.session.start(begin());
   const path = "/repo/a.txt.";

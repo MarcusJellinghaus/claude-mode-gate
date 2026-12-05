@@ -2,9 +2,11 @@
 
 import type { Call, Decision, Verdict } from "./policy";
 
+type BandConfig = "unset" | "native" | "failed" | "ok";
+
 /** The band line above the prompt: the rule sets in force, so a forgotten profile stays visible. */
 export function bandText(input: {
-  config: "unset" | "notSetUp" | "failed" | "ok";
+  config: BandConfig;
   active: readonly string[];
   versionOk: boolean | undefined;
 }): string {
@@ -12,23 +14,24 @@ export function bandText(input: {
   return input.versionOk === true ? base : `${base} (version check failed)`;
 }
 
-function bandBase(
-  config: "unset" | "notSetUp" | "failed" | "ok",
-  active: readonly string[],
-): string {
+const withActive = (base: string, active: readonly string[]): string =>
+  active.length === 0 ? `mode-gate: ${base}` : `mode-gate: ${base} + ${active.join(", ")}`;
+
+function bandBase(config: BandConfig, active: readonly string[]): string {
   switch (config) {
     case "unset":
       return "mode-gate: config not loaded yet";
-    case "notSetUp":
-      return "mode-gate: not set up — run /gate-setup";
     case "failed":
       return "mode-gate: baseline (config invalid)";
+    case "native":
+      return withActive("native", active);
     case "ok":
-      return active.length === 0
-        ? "mode-gate: baseline"
-        : `mode-gate: baseline + ${active.join(", ")}`;
+      return withActive("baseline", active);
   }
 }
+
+/** The /gate-why answer when no user file exists, since nothing writes the log then. */
+export const NOT_LOGGED = "Nothing is logged without a user file: /gate-setup write creates one.";
 
 /** One decision-log line as JSON: the verdict and what fired it, never the call's input or Claude Code's rule. */
 export function logLine(facts: {

@@ -98,7 +98,13 @@ const locked = ruled("locked", {
 const ruledProfiles: Record<string, Profile> = { lister, writer, locked };
 
 function judge(sets: RuleSet[], toolName: string, input: unknown = {}): Decision {
-  return decide({ call: { toolName, input }, sets, guards: [], claude: { decision: "ask" } });
+  return decide({
+    call: { toolName, input },
+    sets,
+    guards: [],
+    claude: { decision: "ask" },
+    mode: "mod",
+  });
 }
 
 const bash = (sets: RuleSet[], command: string): Decision => judge(sets, "Bash", { command });

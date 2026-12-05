@@ -139,6 +139,7 @@ const WORKFLOWS = ask(".github/workflows/** needs approval: CI runs it");
 const GIT = ask(".git/** needs approval: git runs hooks from it");
 const CLAUDE_JSON = ask("~/.claude.json needs approval: it can launch programs");
 const NPMRC = ask(".npmrc needs approval: npm reads its settings from it");
+const PROJECT_FILE = ask(".mode-gate.json needs approval: it holds the repo's mode-gate profiles");
 
 const SHELL_PROFILES = [
   ".bashrc",
@@ -240,8 +241,29 @@ describe("checkPaths: ask", () => {
     ["src/sub/.npmrc", NPMRC],
     [`${HOME}\\.npmrc`, NPMRC],
     ["D:\\other\\.npmrc", NPMRC],
+    [".mode-gate.json", PROJECT_FILE],
+    [`${PROJECT}\\.MODE-GATE.json`, PROJECT_FILE],
   ])("Edit of %s", (path, expected) => {
     expect(resultOf(path)).toStrictEqual(expected);
+  });
+
+  it.each([
+    { toolName: "Write", input: { file_path: ".mode-gate.json" } },
+    ws("edit_file", { file_path: ".mode-gate.json" }),
+    ws("save_file", { file_path: ".mode-gate.json" }),
+    ws("move_file", { source_path: "a.json", destination_path: ".mode-gate.json" }),
+  ])("%j asks for the project's .mode-gate.json", (call) => {
+    expect(hitOf(call)).toStrictEqual({ result: PROJECT_FILE, path: ".mode-gate.json" });
+  });
+
+  it("asks for .mode-gate.json under cwd and MCP_CODER_PROJECT_DIR", () => {
+    const ctx = ctxWith({ projectDirs: [PROJECT, `${PROJECT}\\sub`, "D:\\mcp"] });
+    expect(resultOf(`${PROJECT}\\sub\\.mode-gate.json`, ctx)).toStrictEqual(PROJECT_FILE);
+    expect(resultOf("D:\\mcp\\.mode-gate.json", ctx)).toStrictEqual(PROJECT_FILE);
+  });
+
+  it("does not ask for a .mode-gate.json below the project folder", () => {
+    expect(resultOf("src/.mode-gate.json")).toBeUndefined();
   });
 
   it("asks for package.json in a second project folder", () => {
@@ -385,12 +407,20 @@ describe("checkPaths through decide", () => {
     const call = edit(path);
     const guards = [hitOf(call)?.result].filter((g) => g !== undefined);
     expect(guards).toHaveLength(1);
-    return decide({ call, sets: [set], guards, claude: { decision: "allow" } });
+    return decide({ call, sets: [set], guards, claude: { decision: "allow" }, mode: "mod" });
   };
 
   it("lets a guard deny beat a profile allow", () => {
     const d = decideWith(".claude/settings.json", ALLOW_EDIT);
     expect(d).toMatchObject({ verdict: "deny", source: "guard", message: SETTINGS.message });
+  });
+
+  it("keeps the .mode-gate.json ask against a profile allow", () => {
+    expect(decideWith(".mode-gate.json", ALLOW_EDIT)).toMatchObject({
+      verdict: "ask",
+      source: "guard",
+      message: PROJECT_FILE.message,
+    });
   });
 
   it("lets a profile deny * beat a guard ask", () => {

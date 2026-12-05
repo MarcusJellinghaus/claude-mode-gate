@@ -44,10 +44,26 @@ test("the band lists two profiles in switch-on order", async ($, on) => {
   expect(await bandOf(ui)).toBe("mode-gate: baseline + b, a");
 });
 
-test("the band says not set up without a user file", async ($, on) => {
+test("the band says native without a user file", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
-  expect(await bandOf(await mountBand($))).toBe("mode-gate: not set up — run /gate-setup");
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: native");
+});
+
+test("the band says native for a native user file", async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: JSON.stringify({ base: "native" }) } });
+  await $.session.start(begin());
+  const ui = await mountBand($);
+  expect(await bandOf(ui)).toBe("mode-gate: native");
+  await $.command.run(run("gate-on", "git-write"));
+  expect(await bandOf(ui)).toBe("mode-gate: native + git-write");
+});
+
+test("the band says config invalid for a broken native user file", async ($, on) => {
+  const broken = JSON.stringify({ base: "native", baseline: { allow: ["Read"] } });
+  harness(on, { files: { [USER_CONFIG]: broken } });
+  await $.session.start(begin());
+  expect(await bandOf(await mountBand($))).toBe("mode-gate: baseline (config invalid)");
 });
 
 test("the band says config invalid for a broken user file", async ($, on) => {
@@ -72,7 +88,7 @@ test("the band is neutral after session.end and reads a failed lazy load", async
   expect(neutral).toMatch(/^mode-gate: /);
   expect(neutral).not.toContain("baseline");
   expect(neutral).not.toContain("(config invalid)");
-  expect(neutral).not.toContain("not set up");
+  expect(neutral).not.toContain("native");
   content = "{";
   await $.command.run(run("gate-status"));
   expect(await bandOf(ui)).toContain("(config invalid)");
@@ -600,7 +616,7 @@ const ALLOW_NOTE = "unless Claude Code denies, or asks from a setting, hook or p
 const MANAGED_NOTE = "an organisation's managed settings may still ask or deny";
 const APPROX_AGENT = "approximation: explained as an unbound subagent";
 const APPROX_HEADLESS = "approximation: a headless run turned the mod's ask into this deny";
-const NOT_SET_UP_NOTE = "not set up: only the path guard's denies apply";
+const NATIVE_NOTE = "native: Claude Code's own permissions are the base";
 const SETTINGS_EDIT = 'Edit {"file_path": "/repo/.claude/settings.json"}';
 const marked = (name: string): string =>
   `Agent ${JSON.stringify({ prompt: `mode-gate-profiles: ${name}\nlist the files` })}`;
@@ -727,17 +743,17 @@ test("/gate-explain reads an unset headless as false", async ($, on) => {
   expect(headless).toContain(APPROX_HEADLESS);
 });
 
-test("/gate-explain while not set up shows the guard deny and Claude Code's verdict", async ($, on) => {
+test("/gate-explain without a user file shows the guard deny and Claude Code's verdict", async ($, on) => {
   harness(on, { files: {} });
   await $.session.start(begin());
   const guarded = await textOf($, SETTINGS_EDIT);
   expect(guarded).toContain("verdict: deny");
   expect(guarded).toContain("source: guard");
-  expect(guarded).toContain(NOT_SET_UP_NOTE);
-  const passed = await textOf($, 'Edit {"file_path": "src/x.ts"}');
+  expect(guarded).toContain(NATIVE_NOTE);
+  const passed = await textOf($, "Bash npm install");
   expect(passed).toContain("verdict: allow");
   expect(passed).toContain("source: claude-code");
-  expect(passed).toContain(NOT_SET_UP_NOTE);
+  expect(passed).toContain(NATIVE_NOTE);
 });
 
 test("/gate-explain with a failed config says so", async ($, on) => {
@@ -763,7 +779,7 @@ test("/gate-setup write from the composer writes, reloads and redraws", async ($
   const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
   await $.session.start(begin());
   const ui = await mountBand($);
-  expect(await bandOf(ui)).toBe("mode-gate: not set up — run /gate-setup");
+  expect(await bandOf(ui)).toBe("mode-gate: native");
   const result = await $.command.run(setup("write"));
   const written = h.file(USER_CONFIG);
   expect(written).toBeDefined();

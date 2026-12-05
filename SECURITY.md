@@ -9,7 +9,7 @@ See the "Security model" section of [docs/design.md](docs/design.md#security-mod
 The mod guards against mistakes (a model that wanders off or picks the wrong command) and prompt injection (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it: Claude can write a test file under `tests/` and run it with the allowed `npm run test`, and the arguments of `npm run test -- *` are not restricted.
 
 - Only the user switches profiles, and the mod registers no tool for it.
-- A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`, and a project `.mode-gate.json` holds proposals only, never active profiles.
+- A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`. A project `.mode-gate.json` profile is never active by itself: in mod mode it is a proposal, and in native mode only the user's explicit `/gate-on <name>` switches it on, as a snapshot.
 - The mod does not defend against other mods. Install only trusted mods.
 - The mod does not protect against anything done outside Claude's tool calls.
 
@@ -29,34 +29,47 @@ Ask:
 - the rest of any `.claude/` folder (skills, agents, `CLAUDE.md`) in the project and the home folder;
 - in the project: `package.json`, `scripts/**`, the tool configs `eslint.config.js`, `vitest.config.ts`, `.dependency-cruiser.cjs`, `knip.json`, `tsconfig.json`, `.markdownlint-cli2.jsonc`, `.prettierrc.json`, `.oxlintrc.json` and `audit-allowlist.json`, `.mcp.json` and `.mcp.*.json`, `.github/workflows/**` and everything under `.git/`;
 - any file named `.npmrc`, at any directory level;
-- `~/.claude.json`.
+- `~/.claude.json`;
+- the project's `.mode-gate.json`, in every mode.
 
-A spelling the guard cannot read asks "cannot verify". While the mod is not set up, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design.md, Protected paths](docs/design.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
+A spelling the guard cannot read asks "cannot verify". In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design.md, Protected paths](docs/design.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
+
+## Native mode trade-off
+
+[Native mode](README.md#native-mode) (no user file, or `"base": "native"`) gives up the design goal that Bash needs manual approval unless a rule allows the call. While it is on:
+
+- A repo can allow itself Bash through its own settings, as in plain Claude Code, and can offer profiles that one explicit `/gate-on` switches on. Claude cannot change such a profile through the covered write tools without an ask, and a switched-on profile is a snapshot. A Bash command can still write `.mode-gate.json`, the known Bash gap of every guarded file.
+- The risky-file asks do not apply (`.git/**`, the rest of `.claude/`, `package.json`, `scripts/**`, `.npmrc` and the others above). A user who moves from a mod file to a native file loses them; the protected-path denies stay.
+- A profile deny's known bypass forms (`/usr/bin/git push`, `bash -c "…"`) fall back to Claude Code's verdict, which can be allow, instead of degrading to an ask (see "Bash deny and ask rules" below).
+- Redirect hints and headless profile hints attach only to the mod's own asks, so Claude Code's Bash asks get none.
+- `bypassPermissions` agents and engine forks (compaction, memory) get Claude Code's Bash verdict.
+
+The mod is never looser than plain Claude Code plus the path guards plus the profiles the user switched on.
 
 ## Known limits
 
 These are limits of the design, not vulnerabilities. The README lists them in one line each under [Known limits](README.md#known-limits).
 
 - **Sandbox.** `decide` ignores Bash input fields other than `command`, so an allow rule also covers a call with `dangerouslyDisableSandbox`, as in Claude Code. No prompt shows while such a rule is active.
-- **Bash deny and ask rules** match by boundary-checked substring. `bash -c "git push"`, `sh -c '...'`, `/usr/bin/git push`, `\git push`, a double space, `git -C . push`, and `rm -rf /*` against a rule `rm -rf /` do not match. They fall back to an ask, which is a deny in subagents and headless runs. A deny rule is not a hard block for Bash.
+- **Bash deny and ask rules** match by boundary-checked substring. `bash -c "git push"`, `sh -c '...'`, `/usr/bin/git push`, `\git push`, a double space, `git -C . push`, and `rm -rf /*` against a rule `rm -rf /` do not match. They fall back to an ask, which is a deny in subagents and headless runs; in native mode they fall back to Claude Code's verdict, which can be allow. A deny rule is not a hard block for Bash.
 - **Other write routes.** PowerShell is a documented gap: version 1 gates Bash only, and a Claude Code `PowerShell` deny rule in `settings.json` is an untested user option. The native NotebookEdit, other servers' file tools and hard links are not guarded. Neither is a relocated Documents folder: after a Known Folder Move the profile sits at `OneDrive\Documents\PowerShell\...profile.ps1`, and the PowerShell profile entries are protected only at the default location. `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR` move Claude Code's files or the installed copy out of the protected `~/.claude/**` locations.
 - **Path spellings.** Symbolic links are resolved on the covered tools, best effort. 8.3 short names are expanded by `realPath`, so the deny applies; only a `~digit` segment that does not resolve asks "cannot verify". Case aliases are normalised. Hard links and volume spellings keep their own spelling.
-- **A Bash command that a profile rule allows is not path-guarded.** An allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and while the mod is not set up it does not stop a Bash command that Claude Code allows from writing its config.
+- **A Bash command that a profile rule allows is not path-guarded.** An allowed `git add *` is not checked for the file it names. "No profile unlocks a protected path" holds for the covered tools only, and in native mode it does not stop a Bash command that Claude Code allows from writing its config or `.mode-gate.json`.
 - **Relative paths** of a tool rooted outside the project folders the guard knows (the session root, the working folder and `MCP_CODER_PROJECT_DIR`) are checked against the wrong folder.
 - **Directory containment.** Deleting or moving a folder is checked against the fixed protected entries only. A protected file nested in an arbitrary subfolder, such as `src/x/.claude/settings.json` or a nested `.npmrc`, is not found.
 - **Unprotected working tree.** `plugin/hooks/`, `plugin/types/`, `plugin/tests/`, `plugin/.claude-plugin/`, `tests/` and the root `.claude-plugin/` are not protected, so the mod can be developed with itself active, although `npm run test` and `npm run check` execute them. The arguments of `npm run test -- *` are not restricted.
 - **Auto-memory.** A memory write through the covered tools asks, since it matches `~/.claude/**`; this is by design. It holds only for the covered tools: the `memory_write` tool that `config.ts` names is not a covered tool.
-- **Subagents.** The subagent deny is Bash-only. An unmatched non-Bash call keeps Claude Code's verdict, which is allow in a `bypassPermissions` agent. The mod cannot see the permission mode in the tool hooks.
+- **Subagents.** The subagent deny is Bash-only, and native mode has none. An unmatched non-Bash call keeps Claude Code's verdict, which is allow in a `bypassPermissions` agent. The mod cannot see the permission mode in the tool hooks.
 - **`tool.call`** is registered for Bash only. A `tool.call` hook costs Bash its background move, live output and Code Mode wait (see `tool.run` in the engine's type declarations).
 - **Git.** Only the exact `git push` is allowed and every other push asks; an approved force push can overwrite remote history. `git commit -m x --amend` and `--no-verify` are allowed, since flags after the prefix pass. `git add -f` stages ignored files. `git checkout -b x -f <start>` discards uncommitted changes. `git add --pathspec-from-file=<path>` and `git commit -m x --pathspec-from-file=<path>` print the file's content into Claude's context (reasoned from git's behaviour, not run), and no version 1 ask rule catches the `=` form. `git commit -m x -e` opens an editor, which is not a security issue. The example config's `git_commit` rule allows `all=True`.
 - **`issues`** cannot restrict arguments: `reference_name` (a write to another repository) and `state: closed` pass.
-- **Claude Code asks** that come from a tool's own check carry no `setting`, `hook` or `plugin` and stay overridable by a mod allow. `/gate-setup` leaves ask gaps: asks added after setup, `flag` asks and plugin-layer rules are not imported, and another mod can rewrite what `settings.read` returns.
+- **Claude Code asks** that come from a tool's own check carry no `setting`, `hook` or `plugin` and stay overridable by a mod allow. In mod mode so does an ask from a settings `ask` rule, which carries `rule`; native mode passes it through. `/gate-setup` leaves ask gaps: asks added after setup, `flag` asks and plugin-layer rules are not imported, and another mod can rewrite what `settings.read` returns.
 - **`/gate-explain`** is exact only up to its stand-in Claude Code verdict of `allow`. Its `--agent` and headless-converted results are approximations.
 - **Other plugins** can read `$.state`. Another plugin can rewrite `gate` through `state.set`, or rewrite a command's `args`.
 - **`/clear` reset.** A reset that throws or overruns the `session.end` bound leaves profiles active after `/clear`.
 - **A refused `claude -p "/gate-on x"`** exits 0, so a script cannot see the refusal.
 - **`session.start` `.catch`.** If its own write fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
-- **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset.
+- **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset. `/gate-on` reads repo profiles fresh from the current root, and an active repo profile stays the snapshot it took.
 - **Permission modes.** The mod is built for the default permission modes. Auto and bypass mode are out of scope.
 
 ## Conditional limitations

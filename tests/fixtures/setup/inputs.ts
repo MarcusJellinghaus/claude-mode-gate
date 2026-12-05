@@ -9,6 +9,7 @@ const EMPTY_SOURCE: SourceRead = { value: {} };
 const NOT_SET_UP: LoadResult = {
   ok: true,
   setUp: false,
+  base: "native",
   config: {
     baseline: { name: "baseline", allow: [], ask: [], deny: [] },
     profiles: {},
@@ -27,6 +28,14 @@ export function loaded(
   env: LoadDeps["env"] = HOME,
 ): Promise<LoadResult> {
   return loadConfig(fakeDeps(files, { env }));
+}
+
+// The text of a user file that asks for native mode.
+export const NATIVE_FILE = JSON.stringify({ base: "native" });
+
+// The real loader over a native user file at DEFAULT_CONFIG.
+export function nativeLoad(): Promise<LoadResult> {
+  return loaded({ [DEFAULT_CONFIG]: NATIVE_FILE });
 }
 
 // A settings source whose `permissions` key holds the given value.

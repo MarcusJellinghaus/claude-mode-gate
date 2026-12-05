@@ -58,7 +58,7 @@ function input(overrides: Overrides = {}): GateInput {
   return {
     call: bash("git commit -m x"),
     claude: { decision: "allow" },
-    setUp: true,
+    mode: "mod",
     versionOk: true,
     headless: false,
     ...rest,
@@ -238,74 +238,6 @@ describe("gateDecision uses its injected parts", () => {
       verdict: "allow",
       source: "claude-code",
     });
-  });
-});
-
-describe("gateDecision when the mod is not set up", () => {
-  const notSetUp = (overrides: Overrides = {}): GateInput =>
-    input({ setUp: false, sets: [commitSet], ...overrides });
-
-  it.each([
-    ["main session", {}],
-    ["headless", { headless: true }],
-    ["subagent", { call: bash("git commit -m x", "a1") }],
-  ])("passes Claude Code's allow through (%s)", (_name, overrides: Overrides) => {
-    expect(gateDecision(notSetUp(overrides))).toStrictEqual({
-      verdict: "allow",
-      source: "claude-code",
-    });
-  });
-
-  it("denies on a deny guard", () => {
-    const guards: GuardResult[] = [
-      { kind: "ask", message: "asked" },
-      { kind: "deny", message: "blocked" },
-    ];
-    expect(gateDecision(notSetUp({ guards }))).toStrictEqual({
-      verdict: "deny",
-      source: "guard",
-      message: "mode-gate: blocked",
-    });
-  });
-
-  it("ignores an ask guard", () => {
-    const guards: GuardResult[] = [{ kind: "ask", message: "asked" }];
-    expect(gateDecision(notSetUp({ guards })).source).toBe("claude-code");
-  });
-
-  it("denies under a deny ceiling", () => {
-    expect(gateDecision(notSetUp({ ceiling: "deny" }))).toStrictEqual({
-      verdict: "deny",
-      source: "ceiling",
-      message: CEILING_DENY,
-    });
-  });
-
-  it("passes through under an ask ceiling", () => {
-    expect(gateDecision(notSetUp({ ceiling: "ask" }))).toStrictEqual({
-      verdict: "allow",
-      source: "claude-code",
-    });
-  });
-
-  it("asks on an unknown Claude Code decision", () => {
-    expect(gateDecision(notSetUp({ claude: { decision: "maybe" } }))).toStrictEqual({
-      verdict: "ask",
-      source: "claude-code",
-    });
-  });
-
-  it("keeps Claude Code's deny with its reason", () => {
-    expect(
-      gateDecision(notSetUp({ claude: { decision: "deny", reason: "no", rule: "Bash" } })),
-    ).toStrictEqual({ verdict: "deny", source: "claude-code", message: "no", rule: "Bash" });
-  });
-
-  it("never adds a chain", () => {
-    expect(gateDecision(notSetUp({ withChain: true }))).not.toHaveProperty("chain");
-    expect(gateDecision(notSetUp({ withChain: true, ceiling: "deny" }))).not.toHaveProperty(
-      "chain",
-    );
   });
 });
 
@@ -575,7 +507,7 @@ describe.each([false, undefined])("gateDecision with versionOk %s", (versionOk) 
     const shape: GateInput = {
       call: subagent,
       claude: { decision: "allow" },
-      setUp: true,
+      mode: "mod",
       versionOk,
       headless: false,
       deps: input({ sets: [commitSet] }).deps,
@@ -600,8 +532,8 @@ describe.each([false, undefined])("gateDecision with versionOk %s", (versionOk) 
     ]);
   });
 
-  it("still passes through when the mod is not set up", () => {
-    expect(gateDecision(off({ setUp: false, sets: [commitSet] }))).toStrictEqual({
+  it("passes Claude Code's allow through in native mode", () => {
+    expect(gateDecision(off({ mode: "native", sets: [commitSet] }))).toStrictEqual({
       verdict: "allow",
       source: "claude-code",
     });
@@ -714,9 +646,9 @@ describe("gateDecision headless", () => {
     expect(gateDecision(input()).verdict).toBe("ask");
   });
 
-  it("passes Claude Code's ask through when the mod is not set up", () => {
+  it("passes Claude Code's ask through in native mode", () => {
     expect(
-      gateDecision(headless({ setUp: false, call: read, claude: { decision: "ask" } })),
+      gateDecision(headless({ mode: "native", call: read, claude: { decision: "ask" } })),
     ).toStrictEqual({ verdict: "ask", source: "claude-code" });
   });
 

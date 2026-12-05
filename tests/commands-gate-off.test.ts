@@ -12,7 +12,7 @@ import {
 
 const USAGE = "Usage: /gate-off <profile>... | all";
 const NOTHING = "Nothing switched off.";
-const NOT_SET_UP = "Nothing is active (not set up — run /gate-setup)";
+const NOT_SET_UP = "Nothing is active (native mode, no user file).";
 
 const config = okResult({
   profiles: {
@@ -152,12 +152,15 @@ describe("gateOff: errors change nothing", () => {
     expect(off("").message).toBe(text(USAGE, "Active: none"));
   });
 
-  it.each(["", "git-write", "all"])("says nothing is active when not set up, for %j", (args) => {
-    const before = gate([], notSetUpResult());
-    const outcome = gateOff(before, args, "composer");
-    expect(outcome.gate).toBe(before);
-    expect(outcome.message).toBe(NOT_SET_UP);
-  });
+  it.each(["", "git-write", "all"])(
+    "says nothing is active without a user file, for %j",
+    (args) => {
+      const before = gate([], notSetUpResult());
+      const outcome = gateOff(before, args, "composer");
+      expect(outcome.gate).toBe(before);
+      expect(outcome.message).toBe(NOT_SET_UP);
+    },
+  );
 });
 
 describe("gateOff: the origin check", () => {

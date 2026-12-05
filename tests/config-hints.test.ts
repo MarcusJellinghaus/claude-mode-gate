@@ -93,10 +93,19 @@ describe("loadConfig: redirectHints", () => {
     ]);
   });
 
-  it("gives {} when not set up", async () => {
-    const result = await loadConfig(fakeDeps({}, { env: { HOME: "/home/u" } }));
-    if (!result.ok || result.setUp) throw new Error("expected a not-set-up load");
-    expect(result.configPath).toBe(DEFAULT_CONFIG);
+  it("gives {} without a user file, next to built-ins and proposals", async () => {
+    const project = { redirectHints: { cat: "x" }, profiles: { p: { description: "d" } } };
+    const files = { [PROJECT]: JSON.stringify(project) };
+    const result = await loadConfig(fakeDeps(files, { env: { HOME: "/home/u" } }));
+    if (!result.ok) throw new Error("expected a loaded config");
+    expect(result).toMatchObject({
+      setUp: false,
+      base: "native",
+      configPath: DEFAULT_CONFIG,
+      logDir: "/repo/logs",
+    });
     expect(result.config.redirectHints).toStrictEqual({});
+    expect(Object.keys(result.config.profiles)).toStrictEqual(["git-write"]);
+    expect(Object.keys(result.config.proposals)).toStrictEqual(["p"]);
   });
 });

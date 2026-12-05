@@ -257,14 +257,6 @@ test("an active profile's deny rule still denies a subagent call", async ($, on)
   });
 });
 
-test("without a config file neither hook refuses the call", async ($, on) => {
-  const h = harness(on, { files: {} });
-  await $.session.start(begin());
-  expect(await $.tool.call({ ...LS, agentId: "a1" })).toEqual(RAN);
-  const tools = h.log.filter((c) => c.startsWith("tool."));
-  expect(tools).toEqual(["tool.check Bash", "tool.run Bash"]);
-});
-
 // root null makes the lazy load throw: no session.start has stored a config.
 test("tool.call fails closed with a deny", async ($, on) => {
   harness(on, { root: null });
@@ -364,13 +356,6 @@ test("a Task call is checked like an Agent call", async ($, on) => {
     decision: "deny",
     reason: "mode-gate: unknown profiles: nope",
   });
-});
-
-test("without a config file a marked Agent call passes and records nothing", async ($, on) => {
-  const h = harness(on, { files: {} });
-  await $.session.start(begin());
-  expect(await $.tool.check(agentCheck("t1", MARKED))).toEqual({ decision: "allow" });
-  expect(h.gate()?.pending).toBeUndefined();
 });
 
 test("with a failed config every marked name is unknown", async ($, on) => {
@@ -645,15 +630,6 @@ for (const { name, options, gateOn, check, entry } of verdictRows)
     await $.tool.check(check);
     expect(entries(h)).toEqual([entry]);
   });
-
-test("while the mod is not set up no entry is written", async ($, on) => {
-  const h = harness(on, { files: {} });
-  await $.session.start(begin());
-  const edit = { tool: "Edit", input: { file_path: "/repo/.claude/settings.json" } };
-  expect(await $.tool.check({ ...edit, approver: "person" })).toMatchObject({ decision: "deny" });
-  expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
-  expect(h.log.filter((l) => l.startsWith("fs.write"))).toEqual([]);
-});
 
 const logDirRows: [string, Record<string, string>, string][] = [
   ["a relative logDir", { [USER_CONFIG]: '{"logDir":"out"}' }, "/repo/out/mode-gate.log.jsonl"],

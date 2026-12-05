@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   failureText,
+  modeOf,
   notSetUp,
   replaceConfig,
   reset,
@@ -9,7 +10,15 @@ import {
   withLogFailing,
 } from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
-import { failedResult, fullGate, gitWrite, notSetUpResult, okResult } from "./commands-fixtures";
+import type { BaseMode } from "../plugin/hooks/policy";
+import {
+  failedResult,
+  fullGate,
+  gitWrite,
+  nativeGate,
+  notSetUpResult,
+  okResult,
+} from "./commands-fixtures";
 
 const failed = failedResult({
   errors: [{ severity: "error", source: "user", path: "", message: "broken" }],
@@ -86,6 +95,14 @@ describe("start: the first start", () => {
       headless: false,
     });
     expect(gate.active).not.toBe(withStart.startProfiles);
+  });
+
+  it("switches the start profiles of a no-file load on", () => {
+    const config = notSetUpResult({
+      profiles: { "git-write": gitWrite },
+      startProfiles: ["git-write"],
+    });
+    expect(start(undefined, config, false).active).toStrictEqual(["git-write"]);
   });
 
   it("switches the start profiles on for a lazily loaded gate", () => {
@@ -229,6 +246,14 @@ describe("replaceConfig", () => {
     expect(gate).not.toBe(before);
     expect(gate).toStrictEqual(before);
   });
+
+  it("drops the repo-profile snapshots and their active names, keeping other names", () => {
+    const before = nativeGate({ active: ["git-write", "repo-push"], headless: false });
+    const config = okResult();
+    const gate = replaceConfig(before, config);
+    expect(gate).toStrictEqual({ active: ["git-write"], started: true, headless: false, config });
+    expect("repoProfiles" in gate).toBe(false);
+  });
 });
 
 describe("withLogFailing", () => {
@@ -279,6 +304,25 @@ describe("notSetUp", () => {
 
   it.each(rows)("reads %s as %s", (_name, result, expected) => {
     expect(notSetUp(result)).toBe(expected);
+  });
+});
+
+describe("modeOf", () => {
+  const nativeFile = { ...okResult(), base: "native" } as LoadResult;
+  // A config stored before the base key existed.
+  const stale = Object.fromEntries(
+    Object.entries(okResult()).filter(([key]) => key !== "base"),
+  ) as unknown as LoadResult;
+  const rows: [string, LoadResult, BaseMode][] = [
+    ["a native ok load", nativeFile, "native"],
+    ["a no-file load", notSetUpResult(), "native"],
+    ["a mod ok load", okResult(), "mod"],
+    ["a failed load", failed, "mod"],
+    ["an ok load stored without base", stale, "mod"],
+  ];
+
+  it.each(rows)("reads %s as %s", (_name, result, expected) => {
+    expect(modeOf(result)).toBe(expected);
   });
 });
 

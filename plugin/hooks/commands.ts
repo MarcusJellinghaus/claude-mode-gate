@@ -1,5 +1,5 @@
 import type { Issue, LoadResult } from "./config";
-import type { Profile, RuleSet } from "./policy";
+import type { BaseMode, Profile, RuleSet } from "./policy";
 
 // Pure: no `$`, no I/O.
 
@@ -14,6 +14,9 @@ export interface GateState {
   pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
   versionOk?: boolean;
+  // Repo profiles /gate-on switched on in native mode, as they were then: later file edits
+  // cannot widen them.
+  repoProfiles?: Record<string, Profile>;
 }
 
 /** A gate whose config is stored, as every hook sees it after the lazy load. */
@@ -69,23 +72,36 @@ const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.conf
 /**
  * The lazy load: a stored config wins, so config edits apply only after a reset.
  * A loaded gate comes back as the same object, so the writer can tell nothing changed.
+ * A started gate without a config has been reset (/clear), so a native config switches its
+ * start profiles on again.
  */
 export function withConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
   if (isLoaded(gate)) return gate;
-  return { ...(gate ?? initial()), config };
+  const base = gate ?? initial();
+  if (!base.started || modeOf(config) !== "native") return { ...base, config };
+  const added = config.startProfiles.filter((name) => !base.active.includes(name));
+  return { ...base, config, active: [...base.active, ...added] };
 }
 
 /**
- * Stores a freshly loaded config over the stored one, for /gate-setup after it wrote the file.
+ * Stores a fresh load after /gate-setup wrote the file; repo profiles, native-only, are switched
+ * off, since the reload always ends in mod mode or a failed load.
  * Always a new object, so transact writes and the band redraws.
  */
 export function replaceConfig(gate: GateState | undefined, config: LoadResult): LoadedGate {
-  return { ...(gate ?? initial()), config };
+  const { repoProfiles, ...base } = gate ?? initial();
+  const repo = Object.keys(repoProfiles ?? {});
+  return { ...base, config, active: base.active.filter((name) => !repo.includes(name)) };
 }
 
 /** The one reader of the loader's not-set-up signal. */
 export function notSetUp(result: LoadResult): boolean {
   return result.ok && !result.setUp;
+}
+
+/** The base mode a stored or fresh load runs in; a failed or pre-native load is mod, the stricter side. */
+export function modeOf(result: LoadResult): BaseMode {
+  return result.ok && result.base === "native" ? "native" : "mod";
 }
 
 /** What a command returns: the state to write and the text to show. */
@@ -101,7 +117,6 @@ export function failureText(command: string): string {
 
 // `all` is /gate-off's keyword and `baseline` a top-level key; neither can name a profile.
 const RESERVED: readonly string[] = ["all", "baseline"];
-const NOT_SET_UP = "Not set up: run /gate-setup";
 
 /** Splits command arguments on whitespace into distinct profile names, in order. */
 export function parseNames(args: string): string[] {
@@ -127,9 +142,18 @@ function findProfile(profiles: Record<string, Profile>, name: string): Profile |
   return Object.hasOwn(profiles, name) ? profiles[name] : undefined;
 }
 
-// A failed load has a baseline but no profiles.
-function loaded(result: LoadResult): { baseline: RuleSet; profiles: Record<string, Profile> } {
-  return result.ok ? result.config : { baseline: result.baseline, profiles: {} };
+// A failed load has a baseline but no profiles. Stored profiles win over the snapshots.
+function loaded(gate: LoadedGate): { baseline: RuleSet; profiles: Record<string, Profile> } {
+  const result = gate.config;
+  const base = result.ok ? result.config : { baseline: result.baseline, profiles: {} };
+  return { baseline: base.baseline, profiles: { ...gate.repoProfiles, ...base.profiles } };
+}
+
+// The snapshots minus the switched-off names; the key goes when none is left.
+function withoutSnapshots(gate: LoadedGate, names: readonly string[]): LoadedGate {
+  const { repoProfiles, ...rest } = gate;
+  const kept = Object.entries(repoProfiles ?? {}).filter(([name]) => !names.includes(name));
+  return kept.length === 0 ? rest : { ...rest, repoProfiles: Object.fromEntries(kept) };
 }
 
 /** The mod's allow rules removed; deny and ask lists kept. */
@@ -162,7 +186,7 @@ export function effectiveInput(
   active: string[];
   assigned?: string[];
 } {
-  const { baseline, profiles } = loaded(gate.config);
+  const { baseline, profiles } = loaded(gate);
   const base = { baseline, profiles, active: gate.active };
   return agentId === undefined ? base : { ...base, assigned: heldBy(gate, agentId) };
 }
@@ -172,7 +196,7 @@ export function effectiveInput(
  * for a bound subagent the ones its parent holds and it lacks, plus the non-delegable ones.
  */
 export function availableProfiles(gate: LoadedGate, agentId: string | undefined): Profile[] {
-  const all = Object.values(loaded(gate.config).profiles);
+  const all = Object.values(loaded(gate).profiles);
   if (agentId === undefined) return all.filter((p) => !gate.active.includes(p.name));
   const bound = new Map(Object.entries(gate.assignments ?? {}));
   const entry = bound.get(agentId);
@@ -333,25 +357,68 @@ function proposalNote(names: readonly string[]): string | undefined {
   return `${names.join(", ")}: project profiles in .mode-gate.json are proposals; copy them into your user config to use them.`;
 }
 
-function gateOnText(
-  gate: GateState,
-  args: string,
-  config: Extract<LoadResult, { ok: true }>["config"],
-): Outcome {
+type LoadedConfig = Extract<LoadResult, { ok: true }>["config"];
+
+// What /gate-on can switch on. A found profile outside `stored` comes from the fresh load and
+// is stored as a snapshot.
+interface Lookup {
+  stored: Record<string, Profile>;
+  profiles: Record<string, Profile>;
+  available: string[];
+  note: (unknown: readonly string[]) => string | undefined;
+}
+
+const NOTHING_ON = "Nothing switched on.";
+
+function modLookup(config: LoadedConfig): Lookup {
   const { profiles, proposals } = config;
-  const available = `Available: ${namesOrNone(Object.keys(profiles))}`;
+  return {
+    stored: profiles,
+    profiles,
+    available: Object.keys(profiles),
+    note: (unknown) => proposalNote(unknown.filter((name) => Object.hasOwn(proposals, name))),
+  };
+}
+
+// Stored profiles, then active snapshots, then the fresh repo profiles no stored name shadows.
+function nativeLookup(gate: LoadedGate, config: LoadedConfig, fresh: LoadResult): Lookup {
+  const stored = config.profiles;
+  const proposals = fresh.ok ? Object.entries(fresh.config.proposals) : [];
+  const free = proposals.filter(([name]) => !Object.hasOwn(stored, name));
+  return {
+    stored,
+    profiles: { ...Object.fromEntries(free), ...loaded(gate).profiles },
+    available: [...Object.keys(stored), ...free.map(([name]) => `${name} (repo)`)],
+    note: (unknown) => (unknown.length === 0 ? undefined : projectWarnings(fresh)),
+  };
+}
+
+// A broken .mode-gate.json only warns, so its warnings explain why a repo profile is missing.
+function projectWarnings(fresh: LoadResult): string | undefined {
+  const found = fresh.warnings.filter((issue) => issue.source === "project");
+  return found.length === 0 ? undefined : lines(...found.map((i) => issueLine("Warning", i)));
+}
+
+function withSnapshots(gate: GateState, added: readonly Profile[]): GateState {
+  if (added.length === 0) return gate;
+  const kept = Object.entries(gate.repoProfiles ?? {});
+  const repoProfiles = Object.fromEntries([...kept, ...added.map((p) => [p.name, p] as const)]);
+  return { ...gate, repoProfiles };
+}
+
+function gateOnText(gate: GateState, args: string, lookup: Lookup): Outcome {
+  const available = `Available: ${namesOrNone(lookup.available)}`;
   const names = parseNames(args);
   if (names.length === 0)
     return { gate, message: lines("Usage: /gate-on <profile>...", available) };
-  const { found, unknown, reserved } = classify(names, profiles);
+  const { found, unknown, reserved } = classify(names, lookup.profiles);
   if (unknown.length > 0 || reserved.length > 0) {
-    const proposed = unknown.filter((name) => Object.hasOwn(proposals, name));
     const message = lines(
       line("Unknown", unknown),
       line("Reserved", reserved),
       available,
-      proposalNote(proposed),
-      "Nothing switched on.",
+      lookup.note(unknown),
+      NOTHING_ON,
     );
     return { gate, message };
   }
@@ -367,18 +434,36 @@ function gateOnText(
     line("Already active", already),
     line("Active", active),
   );
-  return { gate: { ...gate, active }, message };
+  const snapshots = added.filter((p) => !Object.hasOwn(lookup.stored, p.name));
+  return { gate: withSnapshots({ ...gate, active }, snapshots), message };
 }
 
-/** Handles /gate-on. All-or-nothing: any bad name leaves `active` as it was. */
-export function gateOn(gate: LoadedGate, args: string, kind: string): Outcome {
+// A failed fresh load refuses every name it would have had to supply.
+function freshFailure(gate: LoadedGate, args: string, fresh: LoadResult): string | undefined {
+  if (fresh.ok) return undefined;
+  const { profiles } = loaded(gate);
+  const missing = parseNames(args).filter(
+    (name) => !RESERVED.includes(name) && !findProfile(profiles, name),
+  );
+  if (missing.length === 0) return undefined;
+  const first = fresh.errors.slice(0, 1).map((issue) => issueLine("Error", issue));
+  return lines(...first, NOTHING_ON);
+}
+
+/**
+ * Handles /gate-on. All-or-nothing: any bad name leaves `active` as it was. `fresh` is a load from
+ * the current session root: in native mode it supplies the repo profiles.
+ */
+export function gateOn(gate: LoadedGate, args: string, kind: string, fresh: LoadResult): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-on", kind, gate.headless) };
   const result = gate.config;
-  if (notSetUp(result)) return { gate, message: NOT_SET_UP };
   if (!result.ok)
     return { gate, message: "Config failed to load, nothing switched on. Run /gate-check." };
-  return gateOnText(gate, args, result.config);
+  if (modeOf(result) === "mod") return gateOnText(gate, args, modLookup(result.config));
+  const failure = freshFailure(gate, args, fresh);
+  if (failure !== undefined) return { gate, message: failure };
+  return gateOnText(gate, args, nativeLookup(gate, result.config, fresh));
 }
 
 const OFF_USAGE = "Usage: /gate-off <profile>... | all";
@@ -387,13 +472,14 @@ const activeLine = (active: readonly string[]): string => `Active: ${namesOrNone
 
 function allOff(gate: LoadedGate): Outcome {
   const was = line("Switched off", gate.active) ?? "Nothing was active";
-  return { gate: { ...gate, active: [] }, message: lines(was, activeLine([])) };
+  const off = withoutSnapshots(gate, gate.active);
+  return { gate: { ...off, active: [] }, message: lines(was, activeLine([])) };
 }
 
 // A name in `active` is always known, so a profile dropped from the config can still be switched off.
 function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
-  const { active, config } = gate;
-  const profiles = config.ok ? config.config.profiles : {};
+  const { active } = gate;
+  const { profiles } = loaded(gate);
   const unknown = names.filter((n) => !active.includes(n) && !findProfile(profiles, n));
   if (unknown.length > 0) {
     const message = lines(line("Unknown", unknown), activeLine(active), "Nothing switched off.");
@@ -409,15 +495,18 @@ function gateOffText(gate: LoadedGate, names: readonly string[]): Outcome {
     ),
     activeLine(rest),
   );
-  return { gate: { ...gate, active: rest }, message };
+  return { gate: { ...withoutSnapshots(gate, off), active: rest }, message };
 }
 
-/** Handles /gate-off. All-or-nothing like gateOn; it changes only `active`. */
+/**
+ * Handles /gate-off. All-or-nothing like gateOn; it changes `active` and drops the repo-profile
+ * snapshots it switches off.
+ */
 export function gateOff(gate: LoadedGate, args: string, kind: string): Outcome {
   if (!mayToggle(kind, gate.headless))
     return { gate, message: refusal("gate-off", kind, gate.headless) };
   if (notSetUp(gate.config) && gate.active.length === 0)
-    return { gate, message: "Nothing is active (not set up — run /gate-setup)" };
+    return { gate, message: "Nothing is active (native mode, no user file)." };
   const names = parseNames(args);
   const usage = { gate, message: lines(OFF_USAGE, activeLine(gate.active)) };
   if (names.length === 0) return usage;
@@ -436,22 +525,28 @@ function issueLine(label: "Error" | "Warning", issue: Issue): string {
 }
 
 function baselineLine(result: LoadResult): string {
-  if (notSetUp(result)) return "Baseline: none (not set up — run /gate-setup)";
+  if (modeOf(result) === "native")
+    return "Base: native (Claude Code's own permissions; no baseline)";
   if (!result.ok) return "Baseline: empty (config failed)";
   const { allow, ask, deny } = result.config.baseline;
   return `Baseline: ${String(allow.length)} allow, ${String(ask.length)} ask, ${String(deny.length)} deny rules`;
 }
 
 function activeProfiles(gate: LoadedGate): string {
-  const profiles = gate.config.ok ? gate.config.config.profiles : {};
+  const { profiles } = loaded(gate);
   const describe = (name: string): string =>
     `${name} (${findProfile(profiles, name)?.description ?? "not defined"})`;
   return `Active profiles: ${namesOrNone(gate.active.map(describe))}`;
 }
 
+// The state word of a usable load: what /gate-status says for "loaded", /gate-check for "valid".
+function okState(result: LoadResult, word: string): string {
+  if (notSetUp(result)) return "no file, native mode";
+  return modeOf(result) === "native" ? `${word}, native mode` : word;
+}
+
 function configState(result: LoadResult): string {
-  if (notSetUp(result)) return "not set up — run /gate-setup";
-  return result.ok ? "loaded" : "failed";
+  return result.ok ? okState(result, "loaded") : "failed";
 }
 
 /** The /gate-status text, the same for every origin; it never shows per-profile source files. */
@@ -478,19 +573,24 @@ interface Report {
 export function checkReport(result: LoadResult): Report {
   const path = result.configPath ?? "unknown path";
   const warnings = result.warnings.map((i) => issueLine("Warning", i));
-  if (notSetUp(result))
-    return {
-      text: lines(`Config: ${path} (not set up — run /gate-setup)`, ...warnings),
-      exitCode: 0,
-    };
   if (!result.ok) {
     const errors = result.errors.map((i) => issueLine("Error", i));
     return { text: lines(`Config: ${path} (failed)`, ...errors, ...warnings), exitCode: 1 };
   }
   const text = lines(
-    `Config: ${path} (valid)`,
+    `Config: ${path} (${okState(result, "valid")})`,
     ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
-    line("Proposals", Object.keys(result.config.proposals)),
+    repoProfilesLine(result),
   );
   return { text, exitCode: 0 };
+}
+
+// Native mode can switch repo profiles on, minus those a stored profile shadows; mod mode
+// only proposes them.
+function repoProfilesLine(result: Extract<LoadResult, { ok: true }>): string | undefined {
+  const { profiles, proposals } = result.config;
+  const names = Object.keys(proposals);
+  if (modeOf(result) === "mod") return line("Proposals", names);
+  const free = names.filter((n) => !Object.hasOwn(profiles, n));
+  return line("Repo profiles (switch on with /gate-on)", free);
 }
