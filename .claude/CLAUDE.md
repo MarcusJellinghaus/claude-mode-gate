@@ -87,6 +87,15 @@ Ask questions as plain text in the chat, never with a question tool. Say at once
 - **Doc comments.** Exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why; `npm run lint` enforces it.
 - **Concise writing.** Chat, commit messages, PR text, docs and comments are short and readable. Lead with the outcome, say it once, and use complete sentences.
 
+**Chat answers: short and plain.** Aim for one screen.
+
+- First line answers the question asked, in plain words.
+- Explain _what it does_ and _why it matters_, not where it lives. File paths, line numbers, function names and contract IDs only when I need them to act.
+- One recommendation, not a menu. Options only when the choice is really mine — at most three, one line each.
+- A three-line example beats a table or a paragraph.
+- Detail goes into the issue, plan or file, not the chat.
+- Before sending: would someone who hasn't seen the code follow it? If not, cut and simplify.
+
 ## Commands
 
 Run everything with `npm run check`. It runs each gate below in order (`scripts/check.mjs`) and stops at the first failure. It prints one line per gate and only the failing gate's last 60 lines, so read its output as it is, without `tail` or `grep`. Individual gates:
