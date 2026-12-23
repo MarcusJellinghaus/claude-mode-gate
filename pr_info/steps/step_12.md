@@ -11,8 +11,8 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
   `QueuedLine` gains `clear?: true`; `readSource` and `readSettings` move here from `register.ts`
   (`/gate-setup` imports them back).
 - `plugin/hooks/register.ts`: calls `logSession` from `session.start`, `/gate-on`, `/gate-off`,
-  `session.end` and the `classic.ConfigChange` registration, each with the `deps` it already hands
-  to `enqueue` (step 10). `session.end` queues a line only when `e.reason === "clear"` (exit,
+  `session.end` and the `classic.ConfigChange` registration, each with the `transact`, `logDirOf`
+  and `deps` from `wiringOf($)` (step 11) of that hook's own `$`. `session.end` queues a line only when `e.reason === "clear"` (exit,
   `resume`, `other`, `unload` write nothing: under `unload` `$` stops answering once the hook
   returns).
 - `plugin/tests/log-hooks.test.ts`, `plugin/tests/harness.ts` (answers `session.machine`,
@@ -42,8 +42,8 @@ async function sessionFacts(
 ): Promise<SessionFacts>;
 ```
 
-`deps` is the `SessionDeps` that `register.ts` builds in step 10, so `log-hooks.ts` never imports
-`register.ts`.
+`transact`, `logDirOf` and `deps` come from `wiringOf($)` (step 11), called in the hook with its own
+`$`, so `log-hooks.ts` never imports `register.ts`.
 
 ## HOW
 
@@ -63,9 +63,11 @@ async function sessionFacts(
 - Then `sessionFields(facts)` and `machineName(…)` from step 5.
 - The line is queued after the state write of its trigger, so it shows the new state (for example the
   profiles `/gate-on` just switched on).
-- `classic.ConfigChange`'s `logged` builder returns `undefined`, so no line of its own is written;
-  the hook queues only the session line (trigger `config-change`), so the rules an "always allow"
-  click just added become visible.
+- `classic.ConfigChange` gets a hand-written pass-through body, not `logged` (a `logged` builder has
+  no `$`): `r = await next(e)`, then in a try `{ transact, logDirOf, deps } = wiringOf($)` and
+  `logSession($, transact, logDirOf, deps, "config-change")`, then `return r` (the exact object). No line of its
+  own is written; only the session line, so the rules an "always allow" click just added become
+  visible. Its `.catch(($, e, next) => next(e))` from step 1 stays.
 - **The `/clear` line carries the new session id and `session.end`'s own `deps`.** `/clear` raises
   `session.end` with reason `clear` and no `session.start` follows; until the hook returns
   `$.session.id()` still gives the ending id, and the new id is not known yet. So `session.end`
@@ -85,7 +87,8 @@ async function sessionFacts(
 logSession: enqueue($, transact, logDirOf, deps, { kind: "session", stamp: stampOf($),
             fields: async (g) => sessionFields(await sessionFacts($, g, deps, trigger)) })
 sessionFacts: run each read in a try -> value or null; machine = machineName({ env…, configMachine, etcHostname })
-session.end (reason clear): transact(reset); enqueue(…, deps, { kind: "session", clear: true, stamp: stampOf($),
+session.end (reason clear): { transact, logDirOf, deps } = wiringOf($); transact(reset);
+            enqueue($, transact, logDirOf, deps, { kind: "session", clear: true, stamp: stampOf($),
             fields: async (g) => sessionFields(await sessionFacts($, g, deps, "clear")) }); return next(e)
 drain, per line l after its session s resolved:
   if l.clear: held = { line: l, oldSession: s }; continue

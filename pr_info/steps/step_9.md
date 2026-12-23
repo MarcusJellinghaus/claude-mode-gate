@@ -12,7 +12,7 @@ TDD: change the commands tests first, then the code. This step makes exactly one
 - `plugin/hooks/register.ts`: the old writer passes a reason; `/gate-status` passes the log path.
 - `tests/commands-state.test.ts`, `tests/commands-status.test.ts`, `tests/commands-fixtures.ts`,
   `tests/commands-types.test.ts`, `tests/fixtures/readme-gate-status.txt`, `plugin/tests/gate.test.ts`
-  (the reset seed).
+  (the reset seed), `plugin/tests/tool-hooks.test.ts` (the `logFailing` asserts, rewritten).
 - `README.md` (the `/gate-status` example), `CHANGELOG.md`, `docs/design.md` (state keys).
 
 ## WHAT
@@ -59,4 +59,9 @@ prototype key: build the record with spread of an own-key object, as `assignment
   `withSkill` order, cap at 5, per loop; `reset` keeps `logFailing`, drops `skills`.
 - `tests/commands-status.test.ts`: the three `Log:` forms; the README fixture follows.
 - `tests/commands-types.test.ts`: the copy matches.
-- Integration: kit tests in `plugin/tests/` (`gate.test.ts` reset, `tool-hooks.test.ts` log failing).
+- `plugin/tests/tool-hooks.test.ts` (rewrite, lines 676–828): every `logFailing` assert changes
+  from `toBe(true)` to a defined reason string (`toEqual(expect.any(String))`) and from
+  `toBe(false)` to `toBeUndefined()`; `toContain("log: failing")` becomes
+  `toContain("Log: failing (")`. This keeps `npm run check` green after step 9; step 10 moves these
+  tests to `log-hooks.test.ts`.
+- Integration: kit tests in `plugin/tests/` (`gate.test.ts` reset seed now a reason string).

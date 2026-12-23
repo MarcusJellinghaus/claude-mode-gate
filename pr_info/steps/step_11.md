@@ -16,19 +16,27 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 ## WHAT
 
 ```ts
+/** The queue's callbacks bound to one hook's `$`, built by register.ts as in step 10. */
+export interface LogWiring {
+  transact: Transact; // wraps update($, GATE_REF, …)
+  logDirOf: LogDirOf; // the stored config's logDir, else the hook's own lazy load
+  deps: SessionDeps; // trustedEnv((await loadDeps($)).env, …untrusted).env
+}
 /**
  * A pass-through logging hook: starts the clock, awaits next(e), queues the line `build` returns
- * (none for undefined) and returns next(e)'s own object.
+ * (none for undefined) and returns next(e)'s own object. `wiringOf` is called inside the returned
+ * hook with that hook's `$`, since `logged` itself runs at registration, where there is no `$`.
  */
 export function logged<E, R>(
-  transact: Transact,
-  logDirOf: LogDirOf,
-  deps: SessionDeps,
+  wiringOf: ($: EngineInterface) => LogWiring,
   kind: string,
   build: (e: E, r: R) => QueuedFields | undefined,
 ): ($: EngineInterface, e: E, next: Next<E, R>) => Promise<R>;
 // QueuedFields = { fields: Fields; after?: QueuedLine["after"] }
 ```
+
+`register.ts` defines one `wiringOf($)` and uses it both for `logged` and for its own `enqueue` calls
+(step 10), so every hook builds `transact`, `logDirOf` and `deps` from its own `$`.
 
 Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` from step 1):
 
@@ -54,11 +62,11 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## HOW
 
 - `logged` returns the exact object from `next(e)`; it never spreads or rebuilds it.
-- `register.ts` hands each `logged` call the same `deps` it gives `enqueue` (step 10), so every
-  queued line carries the trusted env.
-- The folder comes from the `logDirOf` callback that `register.ts` hands in (step 10), called inside
-  the queue, so the hook awaits nothing for logging; lines from hooks that fire before
-  `session.start` still land.
+- `register.ts` hands each `logged` call the same `wiringOf` whose `deps` it gives `enqueue`
+  (step 10), so every queued line carries the trusted env of its own hook.
+- The folder comes from the `logDirOf` that `wiringOf($)` builds (step 10), called inside the
+  queue, so the hook awaits nothing for logging; lines from hooks that fire before `session.start`
+  still land.
 - Known gap, next to "Whether a typed /skill raises command.run": every `command.run` that is not
   `gate-*` (for example `/clear`, `/model` or another plugin's command) goes into the main loop's
   skill history, not only skills.
@@ -68,9 +76,11 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## ALGORITHM
 
 ```text
-logged(transact, logDirOf, deps, kind, build) = async ($, e, next) =>
+logged(wiringOf, kind, build) = async ($, e, next) =>
   stamp = stampOf($); r = await next(e)
-  try { q = build(e, r); if q: enqueue($, transact, logDirOf, deps, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
+  try { q = build(e, r)
+        if q: { transact, logDirOf, deps } = wiringOf($)
+              enqueue($, transact, logDirOf, deps, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
   return r
 ```
 
