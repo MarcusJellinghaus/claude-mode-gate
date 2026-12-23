@@ -30,9 +30,10 @@ export interface LogWiring {
 export function logged<E, R>(
   wiringOf: ($: EngineInterface) => LogWiring,
   kind: string,
-  build: (e: E, r: R) => QueuedFields | undefined,
+  build: (e: E, r: R, origin: OriginLike | undefined) => QueuedFields | undefined,
 ): ($: EngineInterface, e: E, next: Next<E, R>) => Promise<R>;
 // QueuedFields = { fields: Fields; after?: QueuedLine["after"] }
+// origin = next.origin, read through a guarded access (undefined when missing at the floor)
 ```
 
 `register.ts` defines one `wiringOf($)` and uses it both for `logged` and for its own `enqueue` calls
@@ -40,19 +41,19 @@ export function logged<E, R>(
 
 Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` from step 1):
 
-| Event                                                | Line        | Builder (step 4)                                                                  |
-| ---------------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
-| `tool.list`                                          | `tools`     | `toolsFields(r.value)`, only when `r.value` and `next.origin.plugin === "engine"` |
-| `tool.describe`                                      | `described` | `describedFields(e, r.isDeferred ?? e.isDeferred === true)`                       |
-| `tool.offer` `{ for: "list" }`                       | `offered`   | `offeredFields(e, r.isOffered)`                                                   |
-| `classic.UserPromptSubmit`                           | `prompt`    | `promptFields(e)`                                                                 |
-| `skill.prompt`                                       | `skill`     | `skillFields(e)`                                                                  |
-| `command.run` (catch-all)                            | `command`   | `commandFields(e)`; `after: withSkill("main", e.command)` unless `gate-*`         |
-| `classic.SubagentStart`                              | `agent`     | `agentFields({ agentId, agentType })`                                             |
-| `tool.judge`                                         | `judge`     | `judgeFields(…, r)`                                                               |
-| `classic.PermissionRequest`                          | `prompted`  | `promptedFields(e)`                                                               |
-| `classic.PermissionDenied`                           | `denied`    | `deniedFields(e)`                                                                 |
-| `classic.PostToolUse` / `classic.PostToolUseFailure` | `done`      | `doneFields(e, false)` / `doneFields(e, true)`                                    |
+| Event                                                | Line        | Builder (step 4)                                                              |
+| ---------------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `tool.list`                                          | `tools`     | `toolsFields(r.value)`, only when `r.value` and `origin?.plugin === "engine"` |
+| `tool.describe`                                      | `described` | `describedFields(e, r.isDeferred ?? e.isDeferred === true)`                   |
+| `tool.offer` `{ for: "list" }`                       | `offered`   | `offeredFields(e, r.isOffered)`                                               |
+| `classic.UserPromptSubmit`                           | `prompt`    | `promptFields(e)`                                                             |
+| `skill.prompt`                                       | `skill`     | `skillFields(e)`                                                              |
+| `command.run` (catch-all)                            | `command`   | `commandFields(e)`; `after: withSkill("main", e.command)` unless `gate-*`     |
+| `classic.SubagentStart`                              | `agent`     | `agentFields({ agentId, agentType })`                                         |
+| `tool.judge`                                         | `judge`     | `judgeFields(…, r)`                                                           |
+| `classic.PermissionRequest`                          | `prompted`  | `promptedFields(e)`                                                           |
+| `classic.PermissionDenied`                           | `denied`    | `deniedFields(e)`                                                             |
+| `classic.PostToolUse` / `classic.PostToolUseFailure` | `done`      | `doneFields(e, false)` / `doneFields(e, true)`                                |
 
 - `agent.spawn` (existing hook): after the bind, enqueue an `agent` line from the spawn input and
   result (`agentFields`, `profiles` from the bound assignment). No second registration.
@@ -62,6 +63,9 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## HOW
 
 - `logged` returns the exact object from `next(e)`; it never spreads or rebuilds it.
+- `logged` hands `build` the hook's `next.origin` (the `OriginLike` from step 4, now exported from
+  `log-lines.ts`), read in a try, so the `tool.list` builder can keep engine raises only; the other
+  builders ignore it.
 - `register.ts` hands each `logged` call the same `wiringOf` whose `deps` it gives `enqueue`
   (step 10), so every queued line carries the trusted env of its own hook.
 - The folder comes from the `logDirOf` that `wiringOf($)` builds (step 10), called inside the
@@ -78,7 +82,8 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ```text
 logged(wiringOf, kind, build) = async ($, e, next) =>
   stamp = stampOf($); r = await next(e)
-  try { q = build(e, r)
+  try { origin = try next.origin catch undefined
+        q = build(e, r, origin)
         if q: { transact, logDirOf, deps } = wiringOf($)
               enqueue($, transact, logDirOf, deps, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
   return r
