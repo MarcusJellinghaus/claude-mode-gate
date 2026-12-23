@@ -72,3 +72,24 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-23
+
+**Findings**:
+
+pr_info/steps/step_12.md:94 — high — The drain cannot build the `/clear` session line as planned. It has to call `sessionFacts($, g, deps, …)`, but in step 10 the drain only holds the `$`, `transact` and `logDirOf` of its last enqueue (step_10.md:97), and `enqueue`/`QueuedLine` (step_10.md:50-62) carry no `SessionDeps`. The line that triggers it is usually a `tool.check`, which has no deps. As written, the trusted env names (`MODE_GATE_MACHINE` and the rest) are out of reach there. Suggested fix: have `session.end` enqueue a pending `session` line whose `fields` closure captures `deps`, and have the drain hold it and stamp it with the first line from a different session. Or add `deps` to the queue context in step 10 and to `logged` in step 11.
+pr_info/steps/step_10.md:153 — high — This TESTS item says the `gate.test.ts` `/gate-why` tests "only follow the new file location", which does not match the step. (1) "/gate-why without a session id shows all sessions" (gate.test.ts:349) has to become `Log: failing (no session id)`, per step_10.md:98. (2) Those tests run `/gate-why` straight after `await $.tool.check(...)`. Once the hook stops awaiting the write, they also need to await `drained()` first, but line 131 only requires that for assertions on a log file or on `logFailing`. Name these rewrites in WHERE and TESTS, or `npm run check` stays red.
+pr_info/steps/step_11.md:36 — medium — The `tool.list` row filters on `next.origin.plugin === "engine"`, but the `build(e, r)` signature (step_11.md:27, ALGORITHM line 70) gets no `next`. So the engine-only filter and its negative test (line 82) cannot be built as specified. Pass `next.origin` (guarded) into `build`.
+
+**Decisions**:
+
+tasks
+
+- Make the `/clear` session line buildable with the trusted env. In step_10.md (lines 50-62 and 97), add `deps: SessionDeps` to the queue context and to `QueuedLine`, so the drain can call `sessionFacts($, g, deps, …)`. Pass `deps` through `logged` in step_11.md. Have step_12.md's `session.end` hand its `deps` to the queued `/clear` session line, so the line no longer depends on the next `tool.check` having deps. Update step 12's signatures and its `/clear` test (around line 94).
+- In step_10.md (around line 153), name the `gate.test.ts` `/gate-why` rewrites in WHERE and TESTS. (1) The 'without a session id shows all sessions' test (gate.test.ts:349) becomes a test that expects `Log: failing (no session id)`. (2) Every `/gate-why` test that runs right after `await $.tool.check(...)` must await `drained()` first. Widen the rule at step_10.md:131 so it covers `/gate-why` output as well as log-file and `logFailing` assertions.
+
+**Changes**:
+
+applied
+applied
+applied
