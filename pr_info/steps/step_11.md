@@ -76,7 +76,9 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
   line that has both `agent` and `agentType`. `agentTypeOf` reads it inside `fields`, so also in the
   drain. An unknown agent, and the main loop, log `null`.
 - A field missing at the floor (`isDeferred`, `mcpServer`, `provider`, `next.origin`) is read through
-  a guarded access and logged as absent.
+  a guarded access and logged as absent. After the push, read the four `(floor)` jobs by name, as in
+  step 1, and apply "Operations and fields at the floor" in `summary.md`. Without `next.origin` no `tools`
+  line can be told from another mod's call: stop and report.
 - Known gaps (add to the design's list):
   - a hot reload empties the agent type map, so an agent started before it logs `agentType: null`;
   - every `command.run` that is not `gate-*` (for example `/clear`, `/model` or another plugin's command)

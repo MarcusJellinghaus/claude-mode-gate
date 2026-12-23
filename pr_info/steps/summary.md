@@ -19,7 +19,7 @@ keeps every requirement.
    so no field can be missed. Cutting (1000 characters for a Bash command, 200 per MCP argument)
    stays in the input builder, which masks each value before it cuts, since a cut can hide a secret's
    closing quote from the pattern. So the patterns see the whole command and must run in linear time;
-   step 2 holds the probed ones, which also cover escaped quotes.
+   step 2 holds the probed ones, which also cover escaped quotes and credentials in URLs.
 4. **Common fields in one place:** the queue adds `kind`, `time` and `session` to every line. The
    builders return only their own fields.
 5. **`check` lines keep today's field names** (`verdict`, `source`, `rule`, `profile`, `agent`,
@@ -84,6 +84,21 @@ keeps every requirement.
     `insideRoot` fact.
   - `register.ts` stays the only runtime importer of `claude-code`, keeps every `on(...)` call, and
     gets smaller: the old log writer and `readSettings` leave it.
+
+## Operations and fields at the floor
+
+Step 1 checks the new events. Steps 10 to 12 use new `$` operations and event fields, which may also be
+missing at the floor (2.1.326). A runtime guard alone does not make the floor `typecheck` pass, and
+`floor-checks` is not a required check. So each of these steps reads the `(floor)` jobs by name after its
+push. When an operation or field is unknown there:
+
+1. Keep the runtime guard, so the value is logged as null or skipped.
+2. Type it through a small local type with the item optional, so `typecheck` and `lint` pass at the floor and
+   at the pin. This is a separate fix commit, as in step 1.
+3. Only when that is not possible, or the missing item makes a required line impossible: write one line to
+   `pr_info/.blocked.txt` (`<item> missing at the floor (issue #89)`), and stop.
+
+Never raise the floor.
 
 ## Folders, modules and files
 

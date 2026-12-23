@@ -25,7 +25,7 @@ export const MAX_ARG = 200;
 /** The server of an `mcp__<server>__<tool>` name: the part up to the first "__" after the prefix. */
 export function mcpServerOf(tool: string): string | undefined;
 /** What a `check` line records about one permission decision; no file contents, no tool output. */
-export interface CheckFacts {
+interface CheckFacts {
   call: Call; // from policy.ts
   decision: Pick<Decision, "verdict" | "source" | "rule" | "profile">;
   ceiling?: Verdict; // effective ceiling, as today
@@ -38,12 +38,12 @@ export interface CheckFacts {
     ceiling?: string;
   };
   active: readonly string[];
-  approver?: string;
+  approver?: string; // "person", "host" or "none"; absent only on a tool.call deny, which is asked of nobody
   readOnly?: boolean;
   skills: readonly string[]; // newest first, this loop
   agentType?: string; // logged as null when unknown
   promptId?: string;
-  root: string; // session root, for insideRoot
+  root: string | undefined; // session root, for insideRoot; undefined when it could not be read
 }
 /** The fields of a `check` line; the write queue adds kind, time and session. */
 export function checkFields(f: CheckFacts): Record<string, unknown>;
@@ -64,6 +64,12 @@ export function driveOf(projectDir: string | undefined): string | undefined;
 - **Mask before cutting.** A cut can remove a closing quote, so each value is masked first: `maskText`
   for a string, `maskDeep` before `JSON.stringify` for any other value. The logged full length is that
   of the masked text. The queue's own masking stays as the last net.
+- `CheckFacts` is not exported: callers pass an object literal, and knip rejects unused exports.
+- **`insideRoot`.** A path that starts with `~` is never joined to the root: that would log a home file as
+  inside the project. The builder does not know the home folder, so it logs `null` (unknown), as it does
+  without a root. Any other path that is not rooted is joined to the root.
+- `approver` is logged as given. The engine leaves it out when nobody can be asked; step 10 passes that
+  as `"none"`.
 - Field names `tool`, `toolCallId`, `agent`, `verdict`, `source`, `rule`, `profile` match today's
   `logLine`, so `/gate-why` keeps its row format.
 - `rule` and `profile` are the mod's rule and profile only (sources `rule` and `version`), as today;
@@ -75,7 +81,8 @@ export function driveOf(projectDir: string | undefined): string | undefined;
 base = { tool, toolCallId?, agent: call.agentId ?? "main", verdict (ask under an ask ceiling), source, rule, profile,
          active, claude?, ceiling?, approver?, readOnly?, skills: skills.slice(0, 5),
          agentType: agentType ?? null, promptId?, ...inputFields(tool, input),
-         insideRoot: only with a path: isUnder(absolute path, root, driveOf(root)) }
+         insideRoot: only with a path: root undefined or path starts with "~" -> null,
+                     else isUnder(isRooted(path) ? path : joinPath(root, path), root, driveOf(root)) }
 inputFields: input without content keys (content, old_string, new_string, new_source), then
 Bash  -> command: cutText(maskText(command), MAX_COMMAND),
          metachars: BASH_METACHARACTERS.some(m => command.includes(m)) (on the unmasked command)
@@ -97,7 +104,9 @@ rule matched (as today).
   - Bash: command kept, cut above 1000 with its length, each metacharacter (`&&`, `;`, `|`, `$()`,
     backticks, newline) sets `metachars`, a plain command does not;
   - Write and Edit: path logged, `content`, `old_string` and `new_string` never present (negative
-    test); `insideRoot` true, false, relative, and `..` escaping the root;
+    test); `insideRoot` true, false, relative, and `..` escaping the root; `~/x` and `~` give `null`, never
+    `true` (negative test), and so does a missing root;
+  - `approver`: `person`, `host` and `none` logged as given, no field when absent;
   - MCP: server parsed, a name without `__` after the server, arguments cut at 200, non-string
     argument stringified before cutting;
   - secrets across a cut (negative tests, the raw secret is absent): a Bash command whose

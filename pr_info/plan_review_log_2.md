@@ -59,3 +59,23 @@ Findings of log 1 without a recorded decision: the early return on an empty `log
 **Changes**: `summary.md` and steps 2, 10, 11 and 12. The new patterns gave the expected text on all 37 masking cases and left 7 texts without a secret unchanged; the slowest hostile input of 100,000 characters took 1.5 ms. Three smaller masking gaps are listed in step 2.
 
 **Status**: committed
+
+## Round 3 — 2026-12-23
+
+**Findings**: branch up to date with `main`; all 13 line kinds are built and wired; no design questions.
+
+1. (medium) Credentials in a URL (git remote, `git clone`) are logged unmasked.
+2. (low) The floor check covers the new events only, not the new `$` operations and fields.
+3. Small points the reviewer marked "no plan change needed".
+
+**Decisions**:
+
+- 1: accepted. The pattern had to be probed first; it runs after the two existing ones.
+- 2: accepted with a change. A missing operation or field keeps its runtime guard and gets a small local type; work stops only when a required line becomes impossible. The issue asks to stop for events only.
+- 3: the points that could lead to wrong log data went in as short clarifications (`insideRoot` for `~/` paths, the source of the root, the mode on `denied` lines, a missing approver, the settings read type), and the extra existing tests are named.
+
+**User decisions**: none needed.
+
+**Changes**: `summary.md`, steps 2 to 5 and 7 to 12. All 23 URL cases passed; 100,000 hostile characters took at most 1.3 ms for all three patterns. New known gap: for a remote such as `https://x-access-token:…@host/repo`, the host and repo are masked too.
+
+**Status**: committed

@@ -13,6 +13,9 @@ TDD: change the commands tests first, then the code. This step makes exactly one
 - `tests/commands-state.test.ts`, `tests/commands-status.test.ts`, `tests/commands-fixtures.ts`,
   `tests/commands-types.test.ts`, `tests/fixtures/readme-gate-status.txt`, `plugin/tests/gate.test.ts`
   (the reset seed), `plugin/tests/tool-hooks.test.ts` (the `logFailing` asserts, rewritten).
+- `tests/commands-gate-on.test.ts` (127) and `tests/commands-gate-off.test.ts` (89): `logFailing: true`
+  becomes a reason string. `tests/commands-check.test.ts` (168) and `tests/commands-native.test.ts` (109):
+  `statusText` gets its new `log` argument.
 - `README.md` (the `/gate-status` example), `CHANGELOG.md`, `docs/design.md` (state keys).
 
 ## WHAT

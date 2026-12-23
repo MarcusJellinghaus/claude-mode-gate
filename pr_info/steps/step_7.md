@@ -17,6 +17,8 @@ TDD: change the config tests first, then the code. This step makes exactly one c
 - `plugin/tests/tool-hooks.test.ts` (`LOG`, line 548) and `plugin/tests/native.test.ts` (`LOG`, line 9):
   the default folder is now `/home/u/.claude/mode-gate/logs`. The "five names" test titles
   (`gate.test.ts` 463, 475) follow.
+- `tests/config-paths.test.ts`: the `trustedEnv` block; its `full` env and "keeps only the five names"
+  (131) become the eight names.
 - `README.md` (config keys, footprint paragraph, untrusted env names), `CHANGELOG.md`,
   `docs/design.md` (config keys, untrusted env names).
 
@@ -94,7 +96,7 @@ nor a home folder.
   folder and an otherwise unchanged config, profiles and baseline included (negative tests); `"logs"`,
   `"out/x"` and an absolute folder elsewhere are kept without a warning.
 - `tests/config-schema.test.ts`: the schema lists `machine`.
-- `tests/config-start-profiles.test.ts` or the `trustedEnv` tests: the three new names are dropped
+- `tests/config-paths.test.ts` (the `trustedEnv` tests): the three new names are dropped
   when untrusted.
 - `tests/commands-types.test.ts`: the type copy matches.
 - Integration: kit tests in `plugin/tests/` (`gate.test.ts` env name list, the `LOG` paths above, and no

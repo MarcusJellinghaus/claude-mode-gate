@@ -23,7 +23,7 @@ export function machineName(s: {
 }): string | null;
 
 /** Everything the session line records, gathered by the wiring (step 12). */
-export interface SessionFacts {
+interface SessionFacts {
   // new-session: the first line under a session id not seen yet, for example after /clear.
   trigger: "start" | "gate-on" | "gate-off" | "new-session" | "config-change";
   machine: string | null;
@@ -46,7 +46,7 @@ export interface SessionFacts {
   };
   settings: Record<
     "user" | "project" | "local" | "flag" | "policy",
-    { value: Record<string, unknown> } | { error: string }
+    { value: unknown } | { error: string } // the shape of SourceRead in setup.ts, which readSettings returns
   >;
 }
 /** The fields of a session line: the environment and every permission setting, per layer, in full. */
@@ -58,13 +58,18 @@ export function sessionFields(f: SessionFacts): Record<string, unknown>;
 - `sessionFields` reduces each settings layer to its permission parts: `allow`, `ask`, `deny`,
   `defaultMode`, `additionalDirectories` (from `permissions`) and the names in `enabledPlugins`. A
   failed read logs `{ error }`. No fingerprint: written in full every time.
+- The layer type is spelled out, not imported: `log-lines.ts` may not import `setup.ts`. A `value` that is
+  not an object gives a layer without permission parts.
+- `SessionFacts` stays unexported until step 12 imports it, since knip rejects unused exports.
+- `repo` is logged as given. Its `remote` can hold credentials (`https://user:token@…`); the queue masks
+  them with step 2's `maskDeep`.
 - No tool list and no server list on this line.
 
 ## ALGORITHM
 
 ```text
 machineName: first of [envMachine, configMachine, computerName, hostName, etcHostname] that is non-empty after trim, else null
-permissionsOf(settings): p = settings.permissions if object; pick allow/ask/deny/defaultMode/additionalDirectories
+permissionsOf(settings): not an object -> {}; p = settings.permissions if object; pick allow/ask/deny/defaultMode/additionalDirectories
                          plugins = Object.keys(settings.enabledPlugins ?? {})
 sessionFields: { trigger, machine, platform, hosted, os, container, interactive, versions, pluginRoot,
                  cwd, root, repo, mod, permissions: per layer permissionsOf or { error } }
@@ -78,6 +83,8 @@ A plain JSON object; rules are left as written (the queue masks them).
 
 - `tests/log-lines-session.test.ts`: the machine-name order (each source wins over the later ones,
   blanks skipped, all missing → null); permission parts per layer, a layer without `permissions`, a
-  failed layer, `enabledPlugins` names; non-permission settings (for example `env`) are not copied
-  (negative test).
+  failed layer, a `value` that is not an object, `enabledPlugins` names; non-permission settings (for
+  example `env`) are not copied (negative test); `maskDeep(sessionFields(…))` with a `repo.remote` of
+  `https://user:abc@github.com/o/r.git` holds `https://***@github.com/o/r.git` and never `abc` (negative
+  test).
 - Integration: none.

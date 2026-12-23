@@ -22,7 +22,7 @@ TDD: write `tests/log-lines-mask.test.ts` first, then the code. This step makes 
 ```ts
 /** The text that stands in for a masked secret. */
 export const MASK = "***";
-/** Masks obvious secrets in one string: Authorization headers and *_TOKEN=, *_KEY=, *SECRET*=, *PASSWORD*= values. */
+/** Masks obvious secrets in one string: Authorization headers, *_TOKEN=, *_KEY=, *SECRET*=, *PASSWORD*= values and URL credentials. */
 export function maskText(text: string): string;
 /** Masks every string inside a JSON value, and the whole value under a secret-named key (keys kept), so no logged field can be missed. */
 export function maskDeep(value: unknown): unknown;
@@ -35,25 +35,30 @@ export function cutText(text: string, max: number): string | { cut: string; leng
 - Pure: no `$`, no I/O, no imports needed in this step.
 - Masking is our own function, never `$.session.redact`.
 - Step 3 masks a whole command before cutting it, and a slow regex would block the mod's hooks, so the
-  regexes must stay linear on any input. The two patterns below were probed on every `maskText` case
+  regexes must stay linear on any input. The three patterns below were probed on every `maskText` case
   under TESTS and pass `npm run lint`; take them as they are. The `security` lint
   rule does not catch a quadratic pattern, the run-time test does.
 - Known gaps (add to the design's list):
   - a quote ends an `Authorization` value, so the later parts of a `Digest` header stay readable;
   - text glued to a quoted secret (`API_KEY="abc"def`) stays readable after the mask;
-  - a value that itself starts with `***` counts as masked already.
+  - a value that itself starts with `***` counts as masked already;
+  - URL credentials with an unescaped `/`, `?`, `#`, quote or space in them stay readable;
+  - a URL user name with a secret word (`https://x-access-token:abc@host/r`) is masked to the end of the
+    URL, so the host is lost too (the strict side).
 
 ## ALGORITHM
 
 ```text
 SECRET_NAME = /(token|key|secret|password|passwd|authorization)/i   (tested against a key name)
-maskText: replace AUTHORIZATION with "$1***", then SECRET_VALUE with "$1***"
+maskText: replace AUTHORIZATION with "$1***", then SECRET_VALUE with "$1***",
+          then URL_CREDENTIALS with "$1***@"
 ```
 
 ```ts
 const AUTHORIZATION = /(authorization\\?["']?\s*[:=]\s*\\?["']?)(?:[^\r\n"'\\]|\\(?!["']))+/gi;
 const SECRET_VALUE =
   /(?<![\w.-])(?=[\w.-]*(?:token|key|secret|password|passwd))([\w.-]+\\?["']?\s*[:=]\s*)(?:\*{3}|\\"(?:[^"\\]|\\\\\\"|\\(?!"))*(?:\\")?|\\'(?:[^'\\]|\\(?!'))*(?:\\')?|"(?:[^"\\]|\\[\s\S])*\\?"?|'[^']*'?|[^\s"',}]+)/gi;
+const URL_CREDENTIALS = /(:\/\/)[^\s/?#"']+@/g;
 ```
 
 - The lookbehind starts a match only at the start of a name, and the lookahead looks for the secret word
@@ -62,6 +67,9 @@ const SECRET_VALUE =
   string (`\"…\"`, `\'…\'`, as in JSON inside a shell argument), a double-quoted string with escapes, a
   single-quoted string (a shell knows no escape in it), a bare word.
 - A quote that never closes masks to the end of the text.
+- `URL_CREDENTIALS` masks everything between `://` and the last `@` before the path, query or fragment.
+  It runs last: run first, it would turn `tcp://h;Password=p@ss` into `tcp://***@ss` and leave the end of
+  the password readable.
 
 ```text
 maskDeep: string -> maskText; array -> map maskDeep;
@@ -103,6 +111,27 @@ cutText:  text.length <= max -> text; else { cut: text.slice(0, max), length: te
     | `{\"Authorization\":\"Bearer x\",\"a\":1}`        | `{\"Authorization\":\"***\",\"a\":1}`        |
     | `bash -c "curl -H \"Authorization: Bearer x\" u"` | `bash -c "curl -H \"Authorization: ***\" u"` |
 
+  - URL credentials, as raw text, with the exact result (negative tests):
+
+    | Text                                                | Result                                             |
+    | --------------------------------------------------- | -------------------------------------------------- |
+    | `https://user:abc@github.com/o/r.git`               | `https://***@github.com/o/r.git`                   |
+    | `https://abc@github.com/o/r.git`                    | `https://***@github.com/o/r.git`                   |
+    | `https://u:p@ss@h/x`                                | `https://***@h/x`                                  |
+    | `ssh://git@github.com/o/r.git`                      | `ssh://***@github.com/o/r.git`                     |
+    | `git clone https://user:abc@h/o/r.git dir && ls`    | `git clone https://***@h/o/r.git dir && ls`        |
+    | `a https://u:p@h/x b https://h/y c http://t@k/z`    | `a https://***@h/x b https://h/y c http://***@k/z` |
+    | `{"remote":"https://u:p@h/r","m":"a@b"}`            | `{"remote":"https://***@h/r","m":"a@b"}`           |
+    | `API_KEY=abc git clone https://u:p@h/r`             | `API_KEY=*** git clone https://***@h/r`            |
+    | `REPO_TOKEN=https://u:p@h/r ls`                     | `REPO_TOKEN=*** ls`                                |
+    | `https://x-access-token:abc@github.com/o/r.git`     | `https://x-access-token:***`                       |
+    | `https://api_key:a,b@h/r`                           | `https://***@h/r`                                  |
+    | `tcp://h;Password=p@ss`                             | `tcp://h;Password=***`                             |
+    | `curl -H "Authorization: Bearer x" https://u:p@h/r` | `curl -H "Authorization: ***" https://***@h/r`     |
+
+  - no URL credentials, each must stay unchanged: `https://github.com/o/r.git`, `https://h:8080/x`,
+    `https://h/@scope/pkg@1.2.3`, `https://h/x?mail=a@b.c`, `https://h?mail=a@b.c`, `https://h#a@b`,
+    `git@github.com:o/r.git`;
   - the text after a secret stays: `API_KEY=x npm test && ls` -> `API_KEY=*** npm test && ls`,
     `API_KEY="x"; ls` -> `API_KEY=***; ls`, `A_TOKEN=x B_KEY='y z' run` -> `A_TOKEN=*** B_KEY=*** run`,
     `Authorization: Bearer x` with `ls -la` on the next line keeps that line;
@@ -110,7 +139,8 @@ cutText:  text.length <= max -> text; else { cut: text.slice(0, max), length: te
     queue masks again);
   - run time: each hostile input, filled to 100,000 characters, is masked in under 1 second. The inputs
     are repeated `key-`, `a.`, `"`, `\`, spaces and `authorization `, `key` and then spaces, and `key="`,
-    `key=\"` and `authorization:` each followed by backslashes. The probe took at most 2 ms per input,
+    `key=\"` and `authorization:` each followed by backslashes, repeated `://`, `://a` and `://a@`, and
+    `://` followed by one long run of `a`, of `:` or of `key:`. The probe took at most 2 ms per input,
     so the limit leaves a slow CI runner ample room; a pattern that splits the name at every `key` took
     1.7 s on 4,000 characters. Compare no timings with each other, since that is flaky;
   - the field names the line builders use (`kind`, `time`, `session`, `tool`, `toolCallId`, `agent`,

@@ -86,7 +86,15 @@ export function sessionLogTexts(
   `fields: async (_$, g) => checkFields({ …, promptId: await promptId, skills: g.skills?.[agent] ?? [] })`.
   On Claude Code's deny the hook no longer loads the gate: `active` comes from the drain's `g`. On the
   mod's own path `active` is what the decision used.
-- `tool.call`'s Bash deny enqueues its `check` line the same way.
+- `tool.check` passes `approver: e.approver ?? "none"`: the engine leaves it out when nobody can be asked.
+- `tool.call`'s Bash deny enqueues its `check` line the same way, without an `approver`.
+- `CheckFacts.root` is read inside `fields`: `$.session.root()` with the drain's `$`, through
+  `Promise.resolve().then(…)` with a `.catch` to undefined. A rejection then only makes `insideRoot`
+  `null`; unguarded, it would make `fields` throw and lose the line.
+- **Floor.** After the push, read the four `(floor)` jobs by name, as in step 1, and apply "Operations and
+  fields at the floor" in `summary.md`. New here: `$.fs.list`, `$.session.waitUntil` and
+  `$.session.info().promptId`. Without `$.fs.list` the current part and `/gate-why` cannot work: stop and
+  report.
 - `stampOf` and `promptIdOf` start their `$` calls through `Promise.resolve().then(…)` with a `.catch` to
   undefined, so a missing `$` op or a rejection only blanks its value.
 - `$.session.waitUntil(chain, { label: "mode-gate log" })` on each enqueue, in a try (a missing `$` op
@@ -178,9 +186,14 @@ Here and in later steps, every kit assertion on a log file or on `logFailing` aw
 - a refused `fs.list` on an existing log folder: `/gate-status` still shows the baseline and the
   profiles, with `Log: failing (…)` and the folder (negative test: not the "failed, nothing changed"
   text);
+- a rejected `$.session.root()` (`root: null`) with a seeded gate that holds a config: the `check` line of an
+  Edit that Claude Code denies is still written, with `insideRoot: null`, and `logFailing` stays unset
+  (negative test). It must be Claude Code's deny: on the mod's own path the guard needs the root and fails
+  closed first;
+- a `tool.check` without an `approver` logs `approver: "none"`; a `tool.call` deny has no `approver`;
 - a rejected session id skips the line and shows `Log: failing (no session id)`;
 - no home folder: nothing written, `Log: failing (no home folder)`;
-- a gate that cannot be loaded (`root: null`): nothing written, no state write, the verdict unchanged;
+- a gate that cannot be loaded (`root: null`, no seed): nothing written, no state write, the verdict unchanged;
 - a hook that fires before `session.start` still gets its line written;
 - lines queued before a `/clear` (held `fs.write`) and drained after it, with the session id and
   `promptId` changed by then, land in the old session's file with the old ids;
@@ -208,7 +221,8 @@ file; "/gate-why says nothing is logged" (58) becomes "/gate-why shows the empty
 **Changed, `plugin/tests/gate.test.ts`:** the `/gate-why` tests follow the new file name and keep "only
 this session"; "without a session id shows all sessions" (345) expects `Log: failing (no session id)`;
 the rejected read (334) seeds today's part file; "/gate-explain … logs nothing" (659) awaits `drained()`
-and checks that no `fs.write` happened.
+and checks that there is no new `check` line. It does not check for "no `fs.write`": step 11 writes a
+`command` line for every command.
 
 **vitest:** `tests/repo-structure.test.ts`: `log-hooks.ts` has no `$.state.set` and no `$.store`.
 `tests/log-format.test.ts` as in WHERE.

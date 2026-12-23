@@ -11,7 +11,8 @@ TDD: change the guard tests first, then the code. This step makes exactly one co
   folder deny.
 - `plugin/hooks/register.ts`: `guardContext` passes `logDirs: await withRealPaths([config.logDir], stat)`.
 - `tests/guards*.test.ts`, `tests/guards-fixtures.ts`, `plugin/tests/guard-hooks.test.ts`,
-  `plugin/tests/native.test.ts`: tests that pin the old file name follow.
+  `plugin/tests/native.test.ts`: tests that pin the old file name follow (`guards.test.ts` 179–200 and
+  392, `guards-native.test.ts` 17, `guards-verify.test.ts` 157–160 and 234, `guards-fixtures.ts` 14).
 - `docs/design.md` (Protected paths: "the file, not the folder" goes), `SECURITY.md` (same text),
   `README.md` (protected paths), `CHANGELOG.md`.
 

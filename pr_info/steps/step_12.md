@@ -10,6 +10,7 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 - `plugin/hooks/log-hooks.ts`: `logSession`, `sessionFacts`, the set of seen session ids; `LogWiring`
   gains `env`; `readSource` and `readSettings` move here from `register.ts` (`/gate-setup` imports
   `readSettings` back).
+- `plugin/hooks/log-lines.ts`: `SessionFacts` (step 5) is exported.
 - `plugin/hooks/register.ts`: `wiringOf($)` supplies `env`; `logSession` is called from `session.start`,
   `/gate-on`, `/gate-off` and the `classic.ConfigChange` registration. `session.end` does not change: it
   resets the state and queues nothing.
@@ -61,6 +62,9 @@ async function sessionFacts(
   - the mod state from `g`;
   - `readSettings($)` for the five layers;
   - interactive from `g.headless`.
+- **Floor.** After the push, read the four `(floor)` jobs by name, as in step 1, and apply "Operations and
+  fields at the floor" in `summary.md`. New here: `$.session.machine` and the other `$` calls and `info()`
+  fields in the list above that the mod did not use before; each is logged as null when missing.
 - Then `sessionFields(facts)` and `machineName(…)` from step 5.
 - `wiringOf($)` builds `env` as
   `async () => { const d = await loadDeps($); return trustedEnv(d.env, d.untrustedEnv).env; }`.
@@ -129,7 +133,7 @@ The session fields from step 5, plus `kind`, `time`, `session`.
   - the machine name order: `MODE_GATE_MACHINE` beats the config key, and a `MODE_GATE_MACHINE` set by
     project settings is ignored (negative test);
   - a rejected `$.session.machine()` nulls only the OS fields;
-  - a secret in a settings rule is masked (negative test);
+  - a secret in a settings rule and the credentials in `repo.remote` are masked (negative tests);
   - the mod version reads `plugin.json`, null when it has no `version`.
 - `plugin/tests/gate.test.ts` and `plugin/tests/native.test.ts`: every `session.start` now queues a
   session line, which reads files, settings and env names in the background.
