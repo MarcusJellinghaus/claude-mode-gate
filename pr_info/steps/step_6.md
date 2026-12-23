@@ -12,7 +12,7 @@ TDD: write `tests/log-files.test.ts` and the `whyText` tests first, then the cod
 - `tests/log-files.test.ts` (new).
 - `plugin/hooks/log-format.ts`: `whyText` reworked to read several file texts; the old `logLine`
   gains `kind: "check"`.
-- `plugin/hooks/register.ts`: `/gate-why` calls `whyText([text], e.args)` on the old file.
+- `plugin/hooks/register.ts`: `/gate-why` calls `whyText([text], e.args, session)` on the old file.
 - `tests/log-format.test.ts`: the `whyText` tests; `tests/fixtures/readme-gate-why.txt` if its
   header changes.
 - `docs/design.md` "Code structure": the `log-format.ts` entry names the file functions.
@@ -40,12 +40,17 @@ export function packLines(
   maxBytes: number,
 ): { text: string; rest: string[] };
 /** The /gate-why text: the last n check lines of this session, from its files in order. */
-export function whyText(texts: readonly string[], args: string): string;
+export function whyText(
+  texts: readonly string[],
+  args: string,
+  session: string | undefined,
+): string;
 ```
 
-`whyText` replaces `whyText(logText, args, session)`: it reads the texts in order, keeps only lines
-with `kind: "check"`, and no longer filters by session (step 10's files are per session). Until
-step 10, `/gate-why` on the old shared file shows the check lines of every session.
+`whyText` replaces `whyText(logText, args, session)`: it reads the texts in order and keeps only
+lines with `kind: "check"`. The session filter stays as today (harmless with per-session files),
+so `/gate-why` on the old shared file still shows only this session's check lines between this
+step and step 10.
 
 ## HOW
 
@@ -83,7 +88,8 @@ new file text, ending in `\n`.
   - `packLines`: all fit, overflow into `rest`, the 1 MiB boundary in bytes with multi-byte
     characters, an oversized single line into an empty part.
 - `tests/log-format.test.ts`: `whyText` over several texts in order, the kind filter (a line of
-  another kind is not shown), malformed lines skipped, the usage line, empty texts; `logLine`
-  carries `kind: "check"`; the README fixture still matches.
-- Integration: kit tests in `plugin/tests/` (`gate.test.ts` `/gate-why` tests; the "only this
-  session" expectations follow the interim).
+  another kind is not shown), malformed lines skipped, the usage line, empty texts, another
+  session's check line not shown (negative test); `logLine` carries `kind: "check"`; the README
+  fixture still matches.
+- Integration: kit tests in `plugin/tests/` (`gate.test.ts` `/gate-why` tests stay unchanged,
+  "only this session" expectations included; step 10 changes only the file they read).

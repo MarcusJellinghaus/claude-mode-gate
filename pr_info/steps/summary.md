@@ -60,7 +60,8 @@ keeps every requirement.
   `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME`, not trusted from project or local settings.
 - **Guard:** the log deny protects the whole `logDir` folder (`tree: true`), not one file.
 - **State:** `GateState.logFailing` becomes a reason string, and a new `skills` field holds the last 5
-  skills per loop. Both change `commands.ts` and the copy in `plugin/types/index.d.ts`.
+  skills per loop. Both change `commands.ts` and the copy in `plugin/types/index.d.ts`. Step 12
+  adds `clearedSession`, so the `/clear` session line is written under the new session id.
 - **Commands:** `/gate-status` always shows a `Log:` line (`Log: on, <file>` or
   `Log: failing (<reason>), <path>`). `/gate-why` lists the folder and reads this session's files in
   order (date, then part number).

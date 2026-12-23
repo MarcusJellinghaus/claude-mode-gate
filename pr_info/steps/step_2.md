@@ -23,7 +23,7 @@ TDD: write `tests/log-lines-mask.test.ts` first, then the code. This step makes 
 export const MASK = "***";
 /** Masks obvious secrets in one string: Authorization headers and *_TOKEN=, *_KEY=, *SECRET*=, *PASSWORD*= values. */
 export function maskText(text: string): string;
-/** Masks every string inside a JSON value (keys kept), so no logged field can be missed. */
+/** Masks every string inside a JSON value, and the whole value under a secret-named key (keys kept), so no logged field can be missed. */
 export function maskDeep(value: unknown): unknown;
 /** A value cut to max characters, noting its full length; shorter strings come back unchanged. */
 export function cutText(text: string, max: number): string | { cut: string; length: number };
@@ -38,9 +38,15 @@ export function cutText(text: string, max: number): string | { cut: string; leng
 ## ALGORITHM
 
 ```text
-maskText: replace /(authorization\s*[:=]\s*)[^\r\n"']+/gi with "$1***"
-          replace /(\b[\w.-]*(token|key|secret|password|passwd)[\w.-]*\s*=\s*)("[^"]*"|'[^']*'|[^\s"']+)/gi with "$1***"
-maskDeep: string -> maskText; array -> map maskDeep; plain object -> same keys, maskDeep each value; else as is
+SECRET_NAME = /(token|key|secret|password|passwd|authorization)/i   (tested against a key name)
+maskText: replace /(authorization"?\s*[:=]\s*"?)[^\r\n"']+/gi with "$1***"
+            (a quoted key as in JSON text: "Authorization":"Bearer x" -> "Authorization":"***")
+          replace /(\b[\w.-]*(token|key|secret|password|passwd)[\w.-]*"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',}]+)/gi with "$1***"
+            (also a JSON key: "api_key":"abc" -> "api_key":"***"; "=" alone as before for shell text)
+maskDeep: string -> maskText; array -> map maskDeep;
+          plain object -> same keys; a value whose key matches SECRET_NAME -> MASK (whatever its type),
+                          else maskDeep(value);
+          else as is
 cutText:  text.length <= max -> text; else { cut: text.slice(0, max), length: text.length }
 ```
 
@@ -56,6 +62,14 @@ cutText:  text.length <= max -> text; else { cut: text.slice(0, max), length: te
     `API_KEY='a b'`, `DB_PASSWORD="x"`, `MY_SECRET=1`, lower case;
   - negative cases (must stay unchanged): `git push`, `keyboard`, `Bash(npm run test:*)`, `tokens.md`;
   - nested arrays and objects in `maskDeep`, non-strings kept;
+  - secrets by key name, each must come out masked (negative tests: the raw secret is absent):
+    `maskDeep({ token: "abc" })`, `maskDeep({ api_key: "…" })`, a headers object
+    `maskDeep({ headers: { Authorization: "Bearer x" } })`, a non-string value under a secret key
+    (`{ password: 1234 }`), and the JSON text step 3 makes for a non-string MCP argument
+    (`maskText('{"Authorization":"Bearer x","api_key":"abc"}')`);
+  - the field names the line builders use (`kind`, `time`, `session`, `tool`, `toolCallId`, `agent`,
+    `verdict`, `rule`, `profile`, `promptId`, `permissions`) do not match the secret-name pattern, so
+    `maskDeep` keeps their values;
   - `cutText` at, below and above the limit.
 - `tests/repo-structure.test.ts`: purity of `log-lines.ts`.
 - Integration: none.

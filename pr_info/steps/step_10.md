@@ -19,7 +19,8 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
   importer).
 - `tests/repo-structure.test.ts`: `log-hooks.ts` never writes state directly.
 - `plugin/tests/harness.ts`: answers `fs.list` from its file map and `session.info` (with a
-  `promptId`); `sessionId` and the `promptId` may be functions, so a test can change them after
+  `promptId`); `fs.list` and `fs.read` reject on a path the file map does not hold (as the real
+  engine may), so a test of a missing folder can fail; `sessionId` and the `promptId` may be functions, so a test can change them after
   `/clear`; it answers `session.waitUntil` and keeps every promise passed to it, and offers
   `drained()`, which resolves once all kept promises have settled (looping until no new one was
   added).
@@ -61,9 +62,9 @@ export function enqueue(
 ): void;
 /** The clock, session id and prompt id promises, started now; each rejection or missing op is undefined. */
 export function stampOf($: EngineInterface): Stamp;
-/** This session's newest file of today, or undefined. */
+/** This session's newest file of today, or undefined (also when the folder does not exist yet). */
 export function currentLogFile($: EngineInterface, logDir: string): Promise<string | undefined>;
-/** The texts of this session's files, oldest first. */
+/** The texts of this session's files, oldest first; none when the folder does not exist yet. */
 export function sessionLogTexts(
   $: EngineInterface,
   logDir: string,
@@ -88,11 +89,15 @@ promptId) => checkFields({ …, promptId, skills: g?.skills?.[agent] ?? [] }) })
 - `$.session.waitUntil(chain, { label: "mode-gate log" })` on each enqueue, in a try (a missing `$` op
   throws).
 - Every `$` use that may be missing at the floor is wrapped in a try.
+- A missing log folder lists as empty and a missing part file reads as `""`, so the first write of a
+  new folder or day succeeds: `listOrEmpty` and `readOrEmpty` guard with `$.fs.exists` first, as
+  today's `readLog` does. Only a rejection on a path that exists sets `reason`. `currentLogFile`
+  and `sessionLogTexts` use the same two helpers (a missing folder → no file, no texts).
 - Logged in every session: no `notSetUp` check any more.
 - A round uses the `$`, `transact` and `logDirOf` of its last enqueue.
 - `/gate-why`: session id rejects → `Log: failing (no session id)`; empty `logDir` →
-  `Log: failing (no home folder)`; else `whyText(await sessionLogTexts(…), e.args)`. The
-  "all sessions" mode goes, since files are per session.
+  `Log: failing (no home folder)`; else `whyText(await sessionLogTexts(…), e.args, session)` (the
+  signature from step 6, session filter kept).
 - `/gate-status`: `statusText(lg, (await currentLogFile($, logDir)) ?? logDir)`.
 
 ## ALGORITHM
@@ -107,8 +112,8 @@ drain:   lines = queue.splice(0)
                 f = await l.fields(g, await l.stamp.promptId); g = l.after?.(g) ?? g
                 out.push({ day: iso(t).slice(0,10), session: s,
                            text: JSON.stringify(maskDeep({ kind, time: iso(t), session: s, ...f })) })
-         per (day, session): names = list(logDir); part = currentPart(names, session, day)
-                  loop packLines(read(file), lines, MAX_PART_BYTES)
+         per (day, session): names = listOrEmpty(logDir); part = currentPart(names, session, day)
+                  loop packLines(readOrEmpty(file), lines, MAX_PART_BYTES)
                   -> write(file, text); if rest: part++, existing "" ; any throw -> reason = message
          await transact(g0 => apply each l.after in order, then withLogFailing(reason))
 ```
@@ -129,6 +134,9 @@ moved `tool-hooks.test.ts` log tests and the new tests here and in steps 11 and 
 - `plugin/tests/log-hooks.test.ts`:
   - a `tool.check` writes one `check` line to `tool-calls-1970-01-01-s1.jsonl` under the default
     folder, in native mode and without a user file;
+  - the first write into a log folder that does not exist yet (the harness rejects `fs.list` and
+    `fs.read` there) lands at part 1 and leaves `logFailing` unset; `/gate-status` shows the folder
+    and `/gate-why` shows no rows (no error) before that first write;
   - the hook returns before the write finishes (hold the `fs.write` with `hold()`), and the line still
     lands;
   - parallel calls keep their order; many queued lines cause one `fs.write` per file;
@@ -142,7 +150,9 @@ moved `tool-hooks.test.ts` log tests and the new tests here and in steps 11 and 
     `promptId` changed by then, land in the old session's file with the old session id and
     `promptId`;
   - a secret in a Bash command is masked in the file (negative test: the raw secret is absent);
-  - `/gate-why` reads parts in order and shows only this session's check lines;
+  - `/gate-why` reads parts in order and shows only this session's check lines (the `gate.test.ts`
+    `/gate-why` tests keep their "only this session" expectations from step 6 and only follow the
+    new file location);
   - `$` calls the queue makes after the hook returned still run (not aborted with `next.signal`);
   - Claude Code's deny is still returned unchanged when the log fails.
 - `tests/repo-structure.test.ts`: `plugin/hooks/log-hooks.ts` never writes state directly (no
