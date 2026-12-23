@@ -44,7 +44,8 @@ keeps every requirement.
   after masking with our own pure function. Content fields (`Write` content, `Edit` strings),
   prompt text and `tool_response` are never logged.
 - **Write path:** a module-level write queue in the new wiring module `log-hooks.ts`. Hooks enqueue
-  synchronously and never await. `time` is a `$.clock.now()` promise started before `next(e)`, and
+  synchronously and never await. `time`, the session id and the prompt id are promises started
+  in the hook (`time` before `next(e)`), so a late drain cannot see a later session, and
   `$.session.waitUntil` is called on each enqueue. Each round writes all queued lines with one read
   and rewrite per file. A failed write sets `logFailing` (now a reason string), which `/gate-status`
   shows.
@@ -65,7 +66,8 @@ keeps every requirement.
   order (date, then part number).
 - **Module structure:**
   - `log-lines.ts` (new, pure): imports `paths.ts` and `policy.ts` only.
-  - `log-hooks.ts` (new): the logging wiring. It takes `$` and a `transact` function as parameters,
+  - `log-hooks.ts` (new): the logging wiring. It takes `$`, a `transact` function and a `logDirOf`
+    callback as parameters (and, for the session line, a function for the trusted env names),
     imports only types from `claude-code`, and is imported only by `register.ts`.
   - `register.ts` stays the only runtime importer of `claude-code`, keeps every `on(...)` call, and
     gets smaller: the old log writer and `readSettings` leave it.

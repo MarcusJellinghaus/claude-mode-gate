@@ -10,8 +10,10 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 - `plugin/hooks/log-hooks.ts`: `logSession`, `sessionFacts`; `readSource` and `readSettings` move
   here from `register.ts` (`/gate-setup` imports them back).
 - `plugin/hooks/register.ts`: calls `logSession` from `session.start`, `/gate-on`, `/gate-off`,
-  `session.end` (`/clear`) and the `classic.ConfigChange` registration; reads the three env names in
-  `loadDeps` (step 7).
+  `session.end` only when `e.reason === "clear"` (exit, `resume`, `other`, `unload` write nothing:
+  under `unload` `$` stops answering once the hook returns) and the `classic.ConfigChange`
+  registration; reads the three env names in `loadDeps` (step 7) and hands `logSession` a
+  `SessionDeps` built from it.
 - `plugin/tests/log-hooks.test.ts`, `plugin/tests/harness.ts` (answers `session.machine`,
   `session.model`, `session.repo`, `session.info`, and `plugin.json` under the plugin root).
 - `README.md` (footprint: env names `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`; files
@@ -21,20 +23,29 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 ## WHAT
 
 ```ts
+/** The trusted env names the session line needs, read by register.ts's loadDeps and trustedEnv. */
+export type SessionDeps = () => Promise<
+  Pick<ModeGateEnv, "MODE_GATE_MACHINE" | "COMPUTERNAME" | "HOSTNAME">
+>;
 /** Queues a session line; its facts are gathered inside the queue, so the caller awaits nothing. */
 export function logSession(
   $: EngineInterface,
   transact: Transact,
-  logDir: string,
+  logDirOf: LogDirOf,
+  deps: SessionDeps,
   trigger: SessionFacts["trigger"],
 ): void;
 /** Reads every fact of the session line; each `$` call in its own try, so one failure only nulls its field. */
 async function sessionFacts(
   $: EngineInterface,
   g: GateState | undefined,
+  deps: SessionDeps,
   trigger: SessionFacts["trigger"],
 ): Promise<SessionFacts>;
 ```
+
+`register.ts` builds `deps` as `async () => trustedEnv((await loadDeps($)).env, …untrusted).env`
+(only the three names), so `log-hooks.ts` never imports `register.ts`.
 
 ## HOW
 
@@ -43,7 +54,7 @@ async function sessionFacts(
   - `$.session.machine()` (OS name, release and architecture; nulls when it rejects);
   - `/.dockerenv` and `/run/.containerenv` via `$.fs.exists`;
   - `/etc/hostname` via `$.fs.read`;
-  - the env names through `loadDeps` (trusted env only: a repo-set name is dropped);
+  - the env names through `deps()` (trusted env only: a repo-set name is dropped), in a try;
   - `machine` from `g.config` (user file only);
   - `$.session.version()`, `$.session.model()`;
   - the mod version from `${$.plugin.root}/.claude-plugin/plugin.json` `version`, else null;
@@ -60,7 +71,7 @@ async function sessionFacts(
 ## ALGORITHM
 
 ```text
-logSession: enqueue($, transact, logDir, { kind: "session", time: clockOf($), fields: async (g) => sessionFields(await sessionFacts($, g, trigger)) })
+logSession: enqueue($, transact, logDirOf, { kind: "session", stamp: stampOf($), fields: async (g) => sessionFields(await sessionFacts($, g, deps, trigger)) })
 sessionFacts: run each read in a try -> value or null; machine = machineName({ env…, configMachine, etcHostname })
 ```
 
@@ -75,6 +86,8 @@ The session fields from step 5, plus `kind`, `time`, `session`.
     permission layers;
   - `/gate-on` and `/gate-off` write a line showing the new active profiles; `/clear` writes one after
     the reset;
+  - a `session.end` with reason `prompt_input_exit`, and one with `unload`, writes no session line and
+    leaves `logFailing` unchanged (negative test);
   - `classic.ConfigChange` writes a session line with the changed rules;
   - the machine name order: `MODE_GATE_MACHINE` beats the config key, and a `MODE_GATE_MACHINE` set by
     project settings is ignored (negative test);

@@ -12,6 +12,8 @@ TDD: write `tests/log-lines-mask.test.ts` first, then the code. This step makes 
   `paths.ts` and `policy.ts`; nothing imports `register.ts` stays as is).
 - `tests/repo-structure.test.ts`: purity test (no `$.state|store|ui|on`, no `claude-code` import).
 - `vitest.config.ts`: add `plugin/hooks/log-lines.ts` to `coverage.include`.
+- `.claude/CLAUDE.md` Commands table: append `log-lines.ts` to the file list in the `test:coverage`
+  row.
 - `.claude/CLAUDE.md` "Architecture rules" and `docs/design.md` "Code structure": one entry each.
 
 ## WHAT

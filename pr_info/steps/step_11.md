@@ -22,6 +22,7 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
  */
 export function logged<E, R>(
   transact: Transact,
+  logDirOf: LogDirOf,
   kind: string,
   build: (e: E, r: R) => QueuedFields | undefined,
 ): ($: EngineInterface, e: E, next: Next<E, R>) => Promise<R>;
@@ -52,17 +53,21 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## HOW
 
 - `logged` returns the exact object from `next(e)`; it never spreads or rebuilds it.
-- `logDir` comes from the stored gate through the existing lazy `loadedGate` path (these hooks can fire
-  before `session.start`), read inside the queue, so the hook awaits nothing for logging.
+- The folder comes from the `logDirOf` callback that `register.ts` hands in (step 10), called inside
+  the queue, so the hook awaits nothing for logging; lines from hooks that fire before
+  `session.start` still land.
+- Known gap, next to "Whether a typed /skill raises command.run": every `command.run` that is not
+  `gate-*` (for example `/clear`, `/model` or another plugin's command) goes into the main loop's
+  skill history, not only skills.
 - A field missing at the floor (`isDeferred`, `mcpServer`, `provider`, `next.origin`) is read through
   a guarded access and logged as absent.
 
 ## ALGORITHM
 
 ```text
-logged(transact, kind, build) = async ($, e, next) =>
-  time = clockOf($); r = await next(e)
-  try { q = build(e, r); if q: enqueue($, transact, { kind, time, fields: () => q.fields, after: q.after }) } catch {}
+logged(transact, logDirOf, kind, build) = async ($, e, next) =>
+  stamp = stampOf($); r = await next(e)
+  try { q = build(e, r); if q: enqueue($, transact, logDirOf, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
   return r
 ```
 
