@@ -14,7 +14,8 @@ TDD: write `tests/log-lines-mask.test.ts` first, then the code. This step makes 
 - `vitest.config.ts`: add `plugin/hooks/log-lines.ts` to `coverage.include`.
 - `.claude/CLAUDE.md` Commands table: append `log-lines.ts` to the file list in the `test:coverage`
   row.
-- `.claude/CLAUDE.md` "Architecture rules" and `docs/design.md` "Code structure": one entry each.
+- `.claude/CLAUDE.md` "Architecture rules", `docs/architecture/architecture.md` (Modules and Rules) and
+  `docs/design.md` "Code structure": one entry each for `log-lines.ts`.
 
 ## WHAT
 
@@ -34,6 +35,8 @@ export function cutText(text: string, max: number): string | { cut: string; leng
 - Pure: no `$`, no I/O, no imports needed in this step.
 - Masking is our own function, never `$.session.redact`.
 - The `security` lint rules apply: keep the regexes linear (no nested quantifiers).
+- Known gap (add to the design's list): in shell text, an escaped quote inside a quoted secret
+  (`API_KEY="a\"b"`) ends the match early, so the rest of that value stays readable.
 
 ## ALGORITHM
 
@@ -41,8 +44,9 @@ export function cutText(text: string, max: number): string | { cut: string; leng
 SECRET_NAME = /(token|key|secret|password|passwd|authorization)/i   (tested against a key name)
 maskText: replace /(authorization"?\s*[:=]\s*"?)[^\r\n"']+/gi with "$1***"
             (a quoted key as in JSON text: "Authorization":"Bearer x" -> "Authorization":"***")
-          replace /(\b[\w.-]*(token|key|secret|password|passwd)[\w.-]*"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',}]+)/gi with "$1***"
-            (also a JSON key: "api_key":"abc" -> "api_key":"***"; "=" alone as before for shell text)
+          replace /(\b[\w.-]*(token|key|secret|password|passwd)[\w.-]*"?\s*[:=]\s*)("[^"]*("|$)|'[^']*('|$)|[^\s"',}]+)/gi with "$1***"
+            (also a JSON key: "api_key":"abc" -> "api_key":***; "=" alone as before for shell text;
+             a quote that never closes masks to the end of the text)
 maskDeep: string -> maskText; array -> map maskDeep;
           plain object -> same keys; a value whose key matches SECRET_NAME -> MASK (whatever its type),
                           else maskDeep(value);
@@ -67,6 +71,10 @@ cutText:  text.length <= max -> text; else { cut: text.slice(0, max), length: te
     `maskDeep({ headers: { Authorization: "Bearer x" } })`, a non-string value under a secret key
     (`{ password: 1234 }`), and the JSON text step 3 makes for a non-string MCP argument
     (`maskText('{"Authorization":"Bearer x","api_key":"abc"}')`);
+  - an unclosed quote, each must come out masked (negative tests): `API_KEY="abc def`,
+    `API_KEY='abc def`, `{"password":"abc def`;
+  - masking twice gives the same text as masking once (step 3 masks before cutting, the queue masks
+    again);
   - the field names the line builders use (`kind`, `time`, `session`, `tool`, `toolCallId`, `agent`,
     `verdict`, `rule`, `profile`, `promptId`, `permissions`) do not match the secret-name pattern, so
     `maskDeep` keeps their values;

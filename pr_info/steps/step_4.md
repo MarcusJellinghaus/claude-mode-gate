@@ -49,14 +49,21 @@ export function doneFields(e: ClassicPostToolLike, failed: boolean): Fields;
 
 ## HOW
 
-- `agent` is always `main` or the agent id (`agentId` / classic `agent_id`), as on `check` lines.
+- `agent` is `main` or the agent id (`agentId` / classic `agent_id`), as on `check` lines; `agentFields`
+  is the exception (below).
 - MCP server: from `provider.plugin` `mcp:<server>` where present, else `mcpServerOf(tool)`; from the
   classic `mcp_server` (`name`, `source`) on `prompted`, `denied` and `done`.
-- `doneFields` never reads `tool_response`; it logs `toolCallId` (`tool_use_id`), `ok`, `error` and
-  `interrupted` (failure only), `durationMs`, permission mode, prompt id, agent type, MCP server.
-- `promptedFields` logs `permission_suggestions` as given (the queue masks them).
-- `agentFields` takes `{ agentId?, agentType?, permissionMode?, model?, background?, fork?,
-parentAgentId?, profiles? }` and leaves absent facts out.
+- `doneFields` never reads `tool_response` or a failure's `error` text, which can hold tool output. It
+  logs `toolCallId` (`tool_use_id`), `ok`, `interrupted` (failure only), `durationMs`, permission mode,
+  prompt id, agent type, MCP server.
+- `promptedFields` logs `permission_suggestions` as given (the queue masks them). It also logs
+  `inputFields(tool_name, tool_input)` from step 3: `prompted` has no call id, so it is joined to its
+  `check` line by tool, input and time.
+- The classic `mcp_server` is logged as `mcpServer`, so it does not clash with `inputFields`' `server`.
+- `agentFields` takes the optional facts `agentId`, `agentType`, `permissionMode`, `model`,
+  `background`, `fork`, `parentAgentId` and `profiles`. It logs `agentId` as `agent` and leaves absent
+  facts out. Without an agent id (a denied spawn) there is no `agent` field, never `main`: step 11
+  reads `agent` and `agentType` from this line.
 
 ## ALGORITHM
 
@@ -74,5 +81,7 @@ Plain JSON objects, without `kind`, `time` and `session` (the queue adds them).
 
 - `tests/log-lines-events.test.ts`, one table per builder: fields present, absent facts left out,
   `agent` naming (`main` versus id), server from `provider` and from the name fallback, and negative
-  tests: `doneFields` with a `tool_response` never logs it, `promptFields` never logs the prompt text.
+  tests: `doneFields` with a `tool_response` or an `error` text never logs either, `promptFields` never
+  logs the prompt text, `agentFields` without an agent id has no `agent`. `promptedFields` for a Bash
+  call logs the same `command` as `checkFields` does, a secret in it masked.
 - Integration: none.

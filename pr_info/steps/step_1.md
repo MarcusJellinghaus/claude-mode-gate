@@ -15,6 +15,10 @@ engine refuses a whole module that registers an unknown event, and a refused mod
 - `plugin/hooks/register.ts`: the new registrations.
 - `plugin/tests/log-hooks.test.ts` (new): kit tests.
 - `plugin/tests/harness.ts`: bottom answers for the new events, if the kit needs them.
+- `.claude/CLAUDE.md` (Architecture rules, last rule), `docs/architecture/architecture.md` (Rules,
+  same rule) and `docs/design.md` ("Failure" and the "A hook throws" row of the threat table): the
+  "one exception" to fail-closed becomes two. Both pass through with `next(e)`: `agent.spawn`, and
+  the catch-all `command.run` logging hook, which decides nothing.
 
 ## WHAT
 
@@ -49,6 +53,12 @@ if they fail because a classic.* event is unknown at the floor:
 if they fail because skill.prompt, tool.judge, tool.list, tool.describe or tool.offer is unknown:
   write one line to pr_info/.blocked.txt: "<event> missing at the floor (issue #89)", and stop
 ```
+
+**How the floor check runs.** The CI job `floor-checks` runs on every push. It installs the floor from
+`plugin.json` in place of the pin and runs `typecheck`, `lint`, `plugin:validate` and `plugin:test`
+(check names end in `(floor)`). A local `npm run check` uses the pinned version only, so it does not
+show a missing event. `floor-checks` is not a required check, so read its result by name. Start step 2
+only when all four are green. A missing non-classic event means stop and report: no workaround.
 
 Never raise the floor. The `classic.*` fallback (one pass-through registration branching on
 `next.event`) is made in a separate fix after the block, so this step stays one commit.

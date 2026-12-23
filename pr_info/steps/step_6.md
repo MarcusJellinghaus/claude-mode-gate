@@ -15,7 +15,10 @@ TDD: write `tests/log-files.test.ts` and the `whyText` tests first, then the cod
 - `plugin/hooks/register.ts`: `/gate-why` calls `whyText([text], e.args, session)` on the old file.
 - `tests/log-format.test.ts`: the `whyText` tests; `tests/fixtures/readme-gate-why.txt` if its
   header changes.
-- `docs/design.md` "Code structure": the `log-format.ts` entry names the file functions.
+- `tests/log-format.test.ts` (the exact line at 82 and `BASE_KEYS`) and `plugin/tests/tool-hooks.test.ts`
+  (`entryOf`, compared exactly at 631 and 820): both gain `kind: "check"`.
+- `docs/design.md` "Code structure" and `docs/architecture/architecture.md`: the `log-format.ts` entries
+  name the file functions.
 
 ## WHAT
 
@@ -50,7 +53,7 @@ export function whyText(
 `whyText` replaces `whyText(logText, args, session)`: it reads the texts in order and keeps only
 lines with `kind: "check"`. The session filter stays as today (harmless with per-session files),
 so `/gate-why` on the old shared file still shows only this session's check lines between this
-step and step 10.
+step and step 10. Step 10 then drops the "all sessions" branch for an unknown session id.
 
 ## HOW
 

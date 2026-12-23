@@ -24,7 +24,8 @@ export function machineName(s: {
 
 /** Everything the session line records, gathered by the wiring (step 12). */
 export interface SessionFacts {
-  trigger: "start" | "gate-on" | "gate-off" | "clear" | "config-change";
+  // new-session: the first line under a session id not seen yet, for example after /clear.
+  trigger: "start" | "gate-on" | "gate-off" | "new-session" | "config-change";
   machine: string | null;
   platform?: string;
   hosted?: boolean;

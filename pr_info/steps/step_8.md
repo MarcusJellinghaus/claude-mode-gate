@@ -28,6 +28,9 @@ TDD: change the guard tests first, then the code. This step makes exactly one co
 
 - An empty `logDir` (no home folder) is not rooted, so `withRealPaths` drops it and no log entry
   exists; the config-file deny is unchanged.
+- The folder never equals or contains the project root or the home folder by its spelling: step 7
+  ignores such a `logDir`. A symbolic link to one is step 7's known gap; the deny then covers the
+  project, the strict side.
 - Containment already covers a parent of the folder (for example `delete_directory` on `~/.claude`).
 
 ## ALGORITHM
@@ -47,4 +50,6 @@ entry "log": at [] with tree: true -> any path at or under a logDir hits the den
   `delete_directory` on `logDir` and on its parent is denied; a sibling folder `logs-old` next to
   `logDir` is not hit (negative test); an empty `logDir` adds no entry.
 - `tests/guards-native.test.ts`: the deny holds in native mode.
+- `plugin/tests/guard-hooks.test.ts`: with `"logDir": "."` in the user file, an edit of an ordinary
+  project file is not denied (negative test).
 - Integration: kit tests in `plugin/tests/` (`guard-hooks.test.ts`, `native.test.ts`).

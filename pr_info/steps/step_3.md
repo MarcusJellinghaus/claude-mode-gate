@@ -9,6 +9,12 @@ TDD: write `tests/log-lines-check.test.ts` first, then the code. This step makes
 
 - `plugin/hooks/log-lines.ts`: new exports.
 - `tests/log-lines-check.test.ts` (new).
+- `plugin/hooks/paths.ts`: `isUnder` and `driveOf` move here from `guards.ts` unchanged and are
+  exported, with the helpers they need (`isNormal`, `startsWith`, `isInside`). Step 7 uses them too.
+- `plugin/hooks/guards.ts`: imports what it still uses from `paths.ts`; no second copy stays.
+- `tests/paths.test.ts`: cases for the two moved functions.
+- `docs/design.md` "Code structure" and `docs/architecture/architecture.md`: the `paths.ts` entries
+  name them.
 
 ## WHAT
 
@@ -35,18 +41,29 @@ export interface CheckFacts {
   approver?: string;
   readOnly?: boolean;
   skills: readonly string[]; // newest first, this loop
-  agentType?: string;
+  agentType?: string; // logged as null when unknown
   promptId?: string;
   root: string; // session root, for insideRoot
 }
 /** The fields of a `check` line; the write queue adds kind, time and session. */
 export function checkFields(f: CheckFacts): Record<string, unknown>;
+/** The logged part of a call's input, masked before it is cut; step 4's `prompted` line uses it too. */
+function inputFields(tool: unknown, input: unknown): Record<string, unknown>; // private
+
+// paths.ts, moved from guards.ts
+/** Whether a path is a folder or lies under it, both in compare form; false when either cannot be read. */
+export function isUnder(path: string, dir: string, drive: string | undefined): boolean;
+/** The drive a drive-less path takes: the one of the project folder. */
+export function driveOf(projectDir: string | undefined): string | undefined;
 ```
 
 ## HOW
 
-- Imports `BASH_METACHARACTERS` and types from `policy.ts`, and `normalisePath`/`joinPath`/`isRooted`
+- Imports `BASH_METACHARACTERS` and types from `policy.ts`, and `isUnder`/`driveOf`/`joinPath`/`isRooted`
   from `paths.ts` (the arch rule from step 2 allows both).
+- **Mask before cutting.** A cut can remove a closing quote, so each value is masked first: `maskText`
+  for a string, `maskDeep` before `JSON.stringify` for any other value. The logged full length is that
+  of the masked text. The queue's own masking stays as the last net.
 - Field names `tool`, `toolCallId`, `agent`, `verdict`, `source`, `rule`, `profile` match today's
   `logLine`, so `/gate-why` keeps its row format.
 - `rule` and `profile` are the mod's rule and profile only (sources `rule` and `version`), as today;
@@ -56,11 +73,16 @@ export function checkFields(f: CheckFacts): Record<string, unknown>;
 
 ```text
 base = { tool, toolCallId?, agent: call.agentId ?? "main", verdict (ask under an ask ceiling), source, rule, profile,
-         active, claude?, ceiling?, approver?, readOnly?, skills: skills.slice(0, 5), agentType?, promptId? }
-input = call.input without content keys (content, old_string, new_string, new_source)
-Bash  -> command: cutText(command, MAX_COMMAND), metachars: BASH_METACHARACTERS.some(m => command.includes(m))
-file  -> path (file_path | notebook_path | path) in full, insideRoot: normalised path under normalised root
-mcp__ -> server: mcpServerOf(tool), args: each value cutText(string or JSON text, MAX_ARG)
+         active, claude?, ceiling?, approver?, readOnly?, skills: skills.slice(0, 5),
+         agentType: agentType ?? null, promptId?, ...inputFields(tool, input),
+         insideRoot: only with a path: isUnder(absolute path, root, driveOf(root)) }
+inputFields: input without content keys (content, old_string, new_string, new_source), then
+Bash  -> command: cutText(maskText(command), MAX_COMMAND),
+         metachars: BASH_METACHARACTERS.some(m => command.includes(m)) (on the unmasked command)
+file  -> path (file_path | notebook_path | path) in full
+mcp__ -> server: mcpServerOf(tool),
+         args: each value cutText(string ? maskText(v) : JSON.stringify(maskDeep(v)), MAX_ARG);
+         a value under a secret-named key is masked whole (run maskDeep over args first)
 Skill -> skill: input.skill
 ```
 
@@ -78,7 +100,14 @@ rule matched (as today).
     test); `insideRoot` true, false, relative, and `..` escaping the root;
   - MCP: server parsed, a name without `__` after the server, arguments cut at 200, non-string
     argument stringified before cutting;
+  - secrets across a cut (negative tests, the raw secret is absent): a Bash command whose
+    `API_KEY="…"` value starts before character 1000 and ends after it, and an MCP object argument
+    whose `password` value crosses character 200;
+  - `agentType` is `null` when not given;
   - verdict: allow under an `ask` ceiling logs `ask`; Claude Code's verdict keeps `rule: null` and
     carries `claude.rule`;
   - skills capped at 5, newest first; `agent` is `main` without an agent id.
+- `tests/paths.test.ts`: `isUnder` for the folder itself, a child, a parent, a sibling with the same
+  prefix (`logs-old`), `..`, letter case and an unreadable spelling; `driveOf` with and without a drive.
+  The guard tests stay unchanged and green, which shows the move changed nothing.
 - Integration: none.
