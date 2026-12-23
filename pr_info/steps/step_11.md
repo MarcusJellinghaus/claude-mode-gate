@@ -23,6 +23,7 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 export function logged<E, R>(
   transact: Transact,
   logDirOf: LogDirOf,
+  deps: SessionDeps,
   kind: string,
   build: (e: E, r: R) => QueuedFields | undefined,
 ): ($: EngineInterface, e: E, next: Next<E, R>) => Promise<R>;
@@ -53,6 +54,8 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## HOW
 
 - `logged` returns the exact object from `next(e)`; it never spreads or rebuilds it.
+- `register.ts` hands each `logged` call the same `deps` it gives `enqueue` (step 10), so every
+  queued line carries the trusted env.
 - The folder comes from the `logDirOf` callback that `register.ts` hands in (step 10), called inside
   the queue, so the hook awaits nothing for logging; lines from hooks that fire before
   `session.start` still land.
@@ -65,9 +68,9 @@ Registrations (bodies only; names, order and `.catch(($, e, next) => next(e))` f
 ## ALGORITHM
 
 ```text
-logged(transact, logDirOf, kind, build) = async ($, e, next) =>
+logged(transact, logDirOf, deps, kind, build) = async ($, e, next) =>
   stamp = stampOf($); r = await next(e)
-  try { q = build(e, r); if q: enqueue($, transact, logDirOf, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
+  try { q = build(e, r); if q: enqueue($, transact, logDirOf, deps, { kind, stamp, fields: () => q.fields, after: q.after }) } catch {}
   return r
 ```
 

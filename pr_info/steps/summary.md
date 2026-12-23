@@ -60,15 +60,17 @@ keeps every requirement.
   `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME`, not trusted from project or local settings.
 - **Guard:** the log deny protects the whole `logDir` folder (`tree: true`), not one file.
 - **State:** `GateState.logFailing` becomes a reason string, and a new `skills` field holds the last 5
-  skills per loop. Both change `commands.ts` and the copy in `plugin/types/index.d.ts`. Step 12
-  adds `clearedSession`, so the `/clear` session line is written under the new session id.
+  skills per loop. Both change `commands.ts` and the copy in `plugin/types/index.d.ts`. The
+  `/clear` session line is held in the write queue (not in state) until the new session's first
+  line, so it is written under the new session id.
 - **Commands:** `/gate-status` always shows a `Log:` line (`Log: on, <file>` or
   `Log: failing (<reason>), <path>`). `/gate-why` lists the folder and reads this session's files in
   order (date, then part number).
 - **Module structure:**
   - `log-lines.ts` (new, pure): imports `paths.ts` and `policy.ts` only.
   - `log-hooks.ts` (new): the logging wiring. It takes `$`, a `transact` function and a `logDirOf`
-    callback as parameters (and, for the session line, a function for the trusted env names),
+    callback as parameters, plus a `SessionDeps` function for the trusted env names that every
+    queued line carries (step 10),
     imports only types from `claude-code`, and is imported only by `register.ts`.
   - `register.ts` stays the only runtime importer of `claude-code`, keeps every `on(...)` call, and
     gets smaller: the old log writer and `readSettings` leave it.

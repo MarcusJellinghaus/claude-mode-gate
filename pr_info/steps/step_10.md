@@ -14,6 +14,10 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 - `plugin/hooks/log-format.ts`: `logLine`, `appendLogLine` and `NOT_LOGGED` go (`whyText` was
   reworked in step 6).
 - `plugin/hooks/guards.ts`: `LOG_FILE_NAME` goes.
+- `plugin/tests/gate.test.ts`: the `/gate-why` tests follow the new file location; "/gate-why
+  without a session id shows all sessions" (gate.test.ts:349) becomes "/gate-why without a session
+  id shows `Log: failing (no session id)`"; every `/gate-why` test that runs right after
+  `await $.tool.check(...)` awaits the harness's `drained()` first.
 - `.dependency-cruiser.cjs`: `log-hooks.ts` is imported only by `register.ts`, and imports
   `claude-code` as types only (the existing repo-structure test keeps `register.ts` the only runtime
   importer).
@@ -40,6 +44,10 @@ type Fields = Record<string, unknown>;
 export type Transact = (step: (g: GateState | undefined) => GateState) => Promise<void>;
 /** The log folder for a gate, handed in by register.ts like Transact; "" means nothing is logged. */
 export type LogDirOf = (g: GateState | undefined) => Promise<string>;
+/** The trusted env names the session line needs, read by register.ts's loadDeps and trustedEnv. */
+export type SessionDeps = () => Promise<
+  Pick<ModeGateEnv, "MODE_GATE_MACHINE" | "COMPUTERNAME" | "HOSTNAME">
+>;
 /** What a line is stamped with, started in the hook so the drain cannot see a later session or prompt. */
 export interface Stamp {
   time: Promise<number | undefined>;
@@ -52,13 +60,15 @@ export interface QueuedLine {
   stamp: Stamp;
   fields: (g: GateState | undefined, promptId: string | undefined) => Fields | Promise<Fields>;
   after?: (g: GateState | undefined) => GateState; // e.g. withSkill, applied in queue order
+  deps: SessionDeps; // the trusted env of the hook that queued it (step 12's session lines read it)
 }
 /** Queues a line behind the earlier ones; never awaited by a hook, never rejects. */
 export function enqueue(
   $: EngineInterface,
   transact: Transact,
   logDirOf: LogDirOf,
-  line: QueuedLine,
+  deps: SessionDeps,
+  line: Omit<QueuedLine, "deps">,
 ): void;
 /** The clock, session id and prompt id promises, started now; each rejection or missing op is undefined. */
 export function stampOf($: EngineInterface): Stamp;
@@ -94,7 +104,11 @@ promptId) => checkFields({ …, promptId, skills: g?.skills?.[agent] ?? [] }) })
   today's `readLog` does. Only a rejection on a path that exists sets `reason`. `currentLogFile`
   and `sessionLogTexts` use the same two helpers (a missing folder → no file, no texts).
 - Logged in every session: no `notSetUp` check any more.
-- A round uses the `$`, `transact` and `logDirOf` of its last enqueue.
+- A round uses the `$`, `transact` and `logDirOf` of its last enqueue; each line keeps the `deps`
+  of its own enqueue (`enqueue` stores them on the `QueuedLine`).
+- `register.ts` builds `deps` as `async () => trustedEnv((await loadDeps($)).env, …untrusted).env`
+  (only the three names from step 7) and hands it to every `enqueue`, so `log-hooks.ts` never
+  imports `register.ts`. This step only passes it on; step 12's session lines read it.
 - `/gate-why`: session id rejects → `Log: failing (no session id)`; empty `logDir` →
   `Log: failing (no home folder)`; else `whyText(await sessionLogTexts(…), e.args, session)` (the
   signature from step 6, session filter kept).
@@ -103,7 +117,7 @@ promptId) => checkFields({ …, promptId, skills: g?.skills?.[agent] ?? [] }) })
 ## ALGORITHM
 
 ```text
-enqueue: queue.push(line); chain = chain.then(drain).catch(noop); try waitUntil(chain)
+enqueue: queue.push({ ...line, deps }); chain = chain.then(drain).catch(noop); try waitUntil(chain)
 drain:   lines = queue.splice(0)
          g = (await $.state.get(GATE)).value; logDir = await logDirOf(g); if logDir == "" return
          out = []
@@ -128,8 +142,10 @@ it needs (`docs/mods-api-notes.md`, "Write a file").
 
 ## TESTS
 
-Every kit assertion on a log file or on `logFailing` awaits the harness's `drained()` first: the
-moved `tool-hooks.test.ts` log tests and the new tests here and in steps 11 and 12.
+Every kit assertion on a log file, on `logFailing` or on `/gate-why` output awaits the harness's
+`drained()` first (a `/gate-why` run right after a `tool.check` included): the moved
+`tool-hooks.test.ts` log tests, the `gate.test.ts` `/gate-why` tests, and the new tests here and in
+steps 11 and 12.
 
 - `plugin/tests/log-hooks.test.ts`:
   - a `tool.check` writes one `check` line to `tool-calls-1970-01-01-s1.jsonl` under the default
@@ -150,11 +166,13 @@ moved `tool-hooks.test.ts` log tests and the new tests here and in steps 11 and 
     `promptId` changed by then, land in the old session's file with the old session id and
     `promptId`;
   - a secret in a Bash command is masked in the file (negative test: the raw secret is absent);
-  - `/gate-why` reads parts in order and shows only this session's check lines (the `gate.test.ts`
-    `/gate-why` tests keep their "only this session" expectations from step 6 and only follow the
-    new file location);
+  - `/gate-why` reads parts in order and shows only this session's check lines;
   - `$` calls the queue makes after the hook returned still run (not aborted with `next.signal`);
   - Claude Code's deny is still returned unchanged when the log fails.
+- `plugin/tests/gate.test.ts`: the `/gate-why` tests keep their "only this session" expectations
+  from step 6, follow the new file location and await `drained()` after each `tool.check`; the
+  "without a session id shows all sessions" test (gate.test.ts:349) becomes one that expects
+  `Log: failing (no session id)`.
 - `tests/repo-structure.test.ts`: `plugin/hooks/log-hooks.ts` never writes state directly (no
   `$.state.set`, no `$.store`).
 - `tests/log-format.test.ts`: the `logLine` and `appendLogLine` tests go with the code.

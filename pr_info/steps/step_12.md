@@ -7,17 +7,14 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 
 ## WHERE
 
-- `plugin/hooks/log-hooks.ts`: `logSession`, `sessionFacts`; `readSource` and `readSettings` move
-  here from `register.ts` (`/gate-setup` imports them back).
-- `plugin/hooks/register.ts`: calls `logSession` from `session.start`, `/gate-on`, `/gate-off` and
-  the `classic.ConfigChange` registration. `session.end` only when `e.reason === "clear"` (exit,
+- `plugin/hooks/log-hooks.ts`: `logSession`, `sessionFacts`, the held `/clear` line in the drain;
+  `QueuedLine` gains `clear?: true`; `readSource` and `readSettings` move here from `register.ts`
+  (`/gate-setup` imports them back).
+- `plugin/hooks/register.ts`: calls `logSession` from `session.start`, `/gate-on`, `/gate-off`,
+  `session.end` and the `classic.ConfigChange` registration, each with the `deps` it already hands
+  to `enqueue` (step 10). `session.end` queues a line only when `e.reason === "clear"` (exit,
   `resume`, `other`, `unload` write nothing: under `unload` `$` stops answering once the hook
-  returns) marks the `/clear` session line as pending instead (below). Reads the three env names in
-  `loadDeps` (step 7) and hands `logSession` a `SessionDeps` built from it.
-- `plugin/hooks/commands.ts` and its copy in `plugin/types/index.d.ts`: `GateState` gains
-  `clearedSession?: string` (the id of the session a `/clear` ended), set with a new
-  `withClearedSession(gate, id)` and dropped by it with `undefined`; `tests/commands-state.test.ts`
-  and `tests/commands-types.test.ts` follow.
+  returns).
 - `plugin/tests/log-hooks.test.ts`, `plugin/tests/harness.ts` (answers `session.machine`,
   `session.model`, `session.repo`, `session.info`, and `plugin.json` under the plugin root).
 - `README.md` (footprint: env names `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`; files
@@ -27,16 +24,13 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
 ## WHAT
 
 ```ts
-/** The trusted env names the session line needs, read by register.ts's loadDeps and trustedEnv. */
-export type SessionDeps = () => Promise<
-  Pick<ModeGateEnv, "MODE_GATE_MACHINE" | "COMPUTERNAME" | "HOSTNAME">
->;
+// QueuedLine (step 10) gains: clear?: true — the /clear session line, held until the new session's first line.
 /** Queues a session line; its facts are gathered inside the queue, so the caller awaits nothing. */
 export function logSession(
   $: EngineInterface,
   transact: Transact,
   logDirOf: LogDirOf,
-  deps: SessionDeps,
+  deps: SessionDeps, // from step 10
   trigger: SessionFacts["trigger"],
 ): void;
 /** Reads every fact of the session line; each `$` call in its own try, so one failure only nulls its field. */
@@ -48,8 +42,8 @@ async function sessionFacts(
 ): Promise<SessionFacts>;
 ```
 
-`register.ts` builds `deps` as `async () => trustedEnv((await loadDeps($)).env, …untrusted).env`
-(only the three names), so `log-hooks.ts` never imports `register.ts`.
+`deps` is the `SessionDeps` that `register.ts` builds in step 10, so `log-hooks.ts` never imports
+`register.ts`.
 
 ## HOW
 
@@ -72,27 +66,31 @@ async function sessionFacts(
 - `classic.ConfigChange`'s `logged` builder returns `undefined`, so no line of its own is written;
   the hook queues only the session line (trigger `config-change`), so the rules an "always allow"
   click just added become visible.
-- **The `/clear` line carries the new session id.** `/clear` raises `session.end` with reason
-  `clear` and no `session.start` follows; until the hook returns `$.session.id()` still gives the
-  ending id (`e.sessionId`), and the new id is not known yet. So `session.end` does not queue the
-  line: in the same `transact` as `reset` it stores `clearedSession: e.sessionId`. The drain (step
-  10's loop in `log-hooks.ts`) checks, for each line in queue order, whether `g.clearedSession` is
-  set and the line's resolved session differs from it. If so, it first emits a `session` line
-  (trigger `clear`) stamped with that line's time and session, and its `after` clears
-  `clearedSession`. The new session's file therefore starts with its session line. Lines still
+- **The `/clear` line carries the new session id and `session.end`'s own `deps`.** `/clear` raises
+  `session.end` with reason `clear` and no `session.start` follows; until the hook returns
+  `$.session.id()` still gives the ending id, and the new id is not known yet. So `session.end`
+  (after its `reset`) queues the session line with `clear: true` and its own `deps`; its stamp
+  resolves to the ending id. The drain does not write a `clear` line when it reaches it: it holds
+  it in the queue's module variable. At the first later line whose resolved session differs from
+  the held line's, it writes the held line first, stamped with that line's time and session, its
+  fields from its own `fields`, which call `sessionFacts($, g, deps, "clear")` with
+  `session.end`'s `deps`. The new session's file therefore starts with
+  its session line, and the line no longer depends on which hook queued the next line. Lines still
   queued under the old id go to the old file as before (step 10), and the old file gets no `clear`
-  line.
+  line. A held line lost to a hot reload is not written (known gap, next to the two-writer gap).
 
 ## ALGORITHM
 
 ```text
-logSession: enqueue($, transact, logDirOf, { kind: "session", stamp: stampOf($), fields: async (g) => sessionFields(await sessionFacts($, g, deps, trigger)) })
+logSession: enqueue($, transact, logDirOf, deps, { kind: "session", stamp: stampOf($),
+            fields: async (g) => sessionFields(await sessionFacts($, g, deps, trigger)) })
 sessionFacts: run each read in a try -> value or null; machine = machineName({ env…, configMachine, etcHostname })
-session.end (reason clear): transact(g => withClearedSession(reset(g), e.sessionId)); return next(e)
+session.end (reason clear): transact(reset); enqueue(…, deps, { kind: "session", clear: true, stamp: stampOf($),
+            fields: async (g) => sessionFields(await sessionFacts($, g, deps, "clear")) }); return next(e)
 drain, per line l after its session s resolved:
-  if g.clearedSession !== undefined and s !== g.clearedSession:
-     out.push(session line { trigger: "clear", time and session of l, fields from sessionFacts($, g, …) })
-     g = withClearedSession(g, undefined)   (and the same step queued for the transact, as `after`)
+  if l.clear: held = { line: l, oldSession: s }; continue
+  if held and s !== held.oldSession:
+     out.push(held line with time and session of l, fields from held.line.fields(g)); held = undefined
 ```
 
 ## DATA
@@ -105,10 +103,12 @@ The session fields from step 5, plus `kind`, `time`, `session`.
   - `session.start` writes a session line with the platform, versions, root, mod state and all five
     permission layers;
   - `/gate-on` and `/gate-off` write a line showing the new active profiles;
-  - `/clear`: a `session.end` with reason `clear` under session `s1`, then the harness's session id
-    changes to `s2` and a `tool.check` runs. The session line (trigger `clear`, after the reset) lands
-    in `tool-calls-…-s2.jsonl` with `session: "s2"`, ahead of the `check` line. The `s1` file gets
-    no `clear` line (negative test). A second `tool.check` under `s2` writes no further session line;
+  - `/clear`: a `session.end` with reason `clear` under session `s1`, with `MODE_GATE_MACHINE` set in
+    the trusted env; then the harness's session id changes to `s2` and a `tool.check` runs. The
+    session line (trigger `clear`, after the reset) lands in `tool-calls-…-s2.jsonl` with
+    `session: "s2"`, ahead of the `check` line, and its `machine` comes from `session.end`'s `deps`.
+    The `s1` file gets no `clear` line (negative test). A second `tool.check` under `s2` writes no
+    further session line;
   - a `session.end` with reason `prompt_input_exit`, and one with `unload`, writes no session line and
     leaves `logFailing` unchanged (negative test);
   - `classic.ConfigChange` writes exactly one line, of kind `session` (trigger `config-change`),
@@ -118,6 +118,4 @@ The session fields from step 5, plus `kind`, `time`, `session`.
   - a rejected `$.session.machine()` nulls only the OS fields;
   - a secret in a settings rule is masked (negative test);
   - the mod version reads `plugin.json`, null when it has no `version`.
-- `tests/commands-state.test.ts`: `withClearedSession` sets and clears the id; `reset` drops it.
-- `tests/commands-types.test.ts`: the `GateState` copy matches.
 - Integration: kit tests in `plugin/tests/`.
