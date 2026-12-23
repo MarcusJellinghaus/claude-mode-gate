@@ -18,7 +18,8 @@ keeps every requirement.
 3. **Mask everything at the end:** the write queue masks every string of every line just before writing,
    so no field can be missed. Cutting (1000 characters for a Bash command, 200 per MCP argument)
    stays in the input builder, which masks each value before it cuts, since a cut can hide a secret's
-   closing quote from the pattern.
+   closing quote from the pattern. So the patterns see the whole command and must run in linear time;
+   step 2 holds the probed ones, which also cover escaped quotes.
 4. **Common fields in one place:** the queue adds `kind`, `time` and `session` to every line. The
    builders return only their own fields.
 5. **`check` lines keep today's field names** (`verdict`, `source`, `rule`, `profile`, `agent`,
@@ -72,8 +73,8 @@ keeps every requirement.
   seen session ids and the agent types are module variables of `log-hooks.ts`; a hot reload empties
   them, which costs at most an agent type.
 - **Commands:** `/gate-status` always shows a `Log:` line (`Log: on, <file>` or
-  `Log: failing (<reason>), <path>`). `/gate-why` lists the folder and reads this session's files in
-  order (date, then part number).
+  `Log: failing (<reason>), <path>`), with the folder as path when the file cannot be looked up.
+  `/gate-why` lists the folder and reads this session's files in order (date, then part number).
 - **Module structure:**
   - `log-lines.ts` (new, pure): imports `paths.ts` and `policy.ts` only.
   - `log-hooks.ts` (new): the logging wiring. It takes `$` and one `LogWiring` object as parameters

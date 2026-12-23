@@ -40,3 +40,22 @@ Findings of log 1 without a recorded decision: the early return on an empty `log
 **Changes**: `summary.md`, steps 1 to 8 and 10 to 12. `isUnder` and `driveOf` move to `paths.ts` so the config check can use them. New known gaps are listed in the plan.
 
 **Status**: committed
+
+## Round 2 — 2026-12-23
+
+**Findings**: branch up to date with `main`; no problem found in the write queue's data flow.
+
+1. (high) The secret-name pattern is not linear and now runs on uncut input, so a crafted command could stall a hook.
+2. (high) Step 11 leaves existing `gate.test.ts` tests failing (reset, origins, env names).
+3. (high) Steps 10 to 12 break or hollow out kit tests the plan does not name (`guard-hooks.test.ts`, the moved log tests, `gate.test.ts:824`).
+4. (medium) `/gate-status` fails when the log folder cannot be looked up, which is when the log is failing.
+5. (medium) Escaped JSON in a shell argument is logged unmasked.
+6. (supervisor) The escaped-quote known gap from round 1 should be closed.
+
+**Decisions**: all accepted as straightforward improvements. The masking patterns had to be probed before going into the plan. The warning for an ignored `logDir` stays as it is: `/gate-check` shows it at once, `/gate-status` from the next config load, like every other config warning.
+
+**User decisions**: none needed.
+
+**Changes**: `summary.md` and steps 2, 10, 11 and 12. The new patterns gave the expected text on all 37 masking cases and left 7 texts without a secret unchanged; the slowest hostile input of 100,000 characters took 1.5 ms. Three smaller masking gaps are listed in step 2.
+
+**Status**: committed

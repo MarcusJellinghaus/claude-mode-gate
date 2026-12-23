@@ -15,7 +15,8 @@ TDD: write the kit tests first, then the code. This step makes exactly one commi
   resets the state and queues nothing.
 - `plugin/tests/log-hooks.test.ts`, `plugin/tests/harness.ts` (answers `session.machine`,
   `session.model`, `session.repo`, the platform in `session.info`, and `plugin.json` under the plugin
-  root), `plugin/tests/gate.test.ts`, `plugin/tests/native.test.ts` (see TESTS).
+  root), `plugin/tests/gate.test.ts`, `plugin/tests/native.test.ts`,
+  `plugin/tests/guard-hooks.test.ts` (see TESTS).
 - `README.md` (footprint: env names `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`; files
   `/etc/hostname`, `/.dockerenv`, `/run/.containerenv`, `plugin.json`), `docs/design.md` (Events table,
   known gaps), `docs/architecture/architecture.md` (the `log-hooks.ts` row), `CHANGELOG.md`.
@@ -134,7 +135,12 @@ The session fields from step 5, plus `kind`, `time`, `session`.
   session line, which reads files, settings and env names in the background.
   - A test that calls `session.end` awaits `drained()` first, so an earlier line cannot load the config
     after the reset (`gate.test.ts` 81, 257, 284, 562, 595; `native.test.ts` 94, 104).
-  - "reads the … names" (`gate.test.ts` 463) compares the first eight entries of `envNames`.
+  - "the /gate-setup preview reads all five sources" (`gate.test.ts` 824) awaits `drained()` after
+    `session.start` and checks only the calls after that: the session line reads the same five sources.
   - "reads a missing file as undefined" (482) checks that neither config file is read, not that there is
     no `fs.read` at all.
+- `plugin/tests/guard-hooks.test.ts`: "an uncovered tool makes no guard call" (79) awaits `drained()`
+  before it takes `from`: the session line calls `$.session.cwd()` in the background.
+- `plugin/tests/log-hooks.test.ts`: a test from step 10 or 11 that counts `fs.*` calls or holds or rejects
+  a read or write awaits `drained()` after `session.start` and arms the hold or count only then.
 - Integration: kit tests in `plugin/tests/`.

@@ -121,6 +121,12 @@ The line kinds and fields from step 4; the queue adds `kind`, `time`, `session`.
     824, 845, 866) keep their meaning.
   - A test that runs a command and then `session.end` awaits `drained()` in between (138, 257, 284):
     a line drained after the reset would load the config again and hide the reset state.
+  - "a session.end (…) resets the state" (257) refuses every write (`write: () => true`) and expects
+    `logFailing: expect.any(String)`: a good write of the `command` line would clear the seeded reason.
+  - "the same output for every origin" (525) runs one command and awaits `drained()` before the loop: the
+    first `command` line creates the log file, and `/gate-status` then shows the file, not the folder.
+  - "reads the … names" (463) compares the first eight entries of `envNames`: `/gate-check` stores no
+    config, so its `command` line loads it and reads the names again.
   - The `h.writes` equal to `[]` tests (194, 541, 765) stay unchanged and pin that a gate that cannot be
     loaded causes no state write.
 - Integration: kit tests in `plugin/tests/`.

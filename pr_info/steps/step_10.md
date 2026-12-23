@@ -63,7 +63,7 @@ export function stampOf($: EngineInterface): Stamp;
 export function promptIdOf($: EngineInterface): Promise<string | undefined>;
 /** Resolves once the lines queued so far are handled; for commands, never for a permission check. */
 export function logFlushed(): Promise<void>;
-/** This session's newest file of today, or undefined (also when the folder does not exist yet). */
+/** This session's newest file of today, or undefined (also when the folder does not exist yet or cannot be read); never rejects. */
 export function currentLogFile($: EngineInterface, logDir: string): Promise<string | undefined>;
 /** The texts of this session's files, oldest first; none when the folder does not exist yet. */
 export function sessionLogTexts(
@@ -93,8 +93,12 @@ export function sessionLogTexts(
   throws).
 - A round uses the `$` and wiring of its last enqueue, so no line relies on an older hook's `$`.
 - A missing log folder lists as empty and a missing part file reads as `""`: `listOrEmpty` and
-  `readOrEmpty` check `$.fs.exists` first, as today's `readLog` does. Only a rejection on a path that
-  exists sets `reason`. `currentLogFile` and `sessionLogTexts` use the same two helpers.
+  `readOrEmpty` check `$.fs.exists` first, as today's `readLog` does. A missing path sets no `reason`; a
+  rejected call does, `$.fs.exists` included (it rejects on a network location). `currentLogFile` and
+  `sessionLogTexts` use the same two helpers.
+- `currentLogFile` turns any rejection (clock, session id, `fs.*`) into undefined, so `/gate-status`
+  still answers when the log is failing, for example with a UNC `logDir`. `sessionLogTexts` rejects, and
+  `/gate-why` keeps its failure text.
 - Logged in every session: no `notSetUp` check any more.
 - `/gate-why` and `/gate-status` await `logFlushed()` first, so they show the verdict just made.
 - `/gate-why`: session id rejects → `Log: failing (no session id)`; empty `logDir` →
@@ -142,7 +146,11 @@ it needs (`docs/mods-api-notes.md`, "Write a file").
 - `fs.list` answers the entries directly in a folder of the file map; `fs.exists` is also true for a
   folder that holds a known file. Today it knows files only, so every log folder would look missing.
 - `fs.list` and `fs.read` refuse a path the file map does not hold, with `{ deny }`: the kit skips a test
-  hook that throws. An `options.read` override keeps its meaning.
+  hook that throws. An `options.read` override keeps its meaning. A new option refuses every `fs.list`.
+- `entries` (moved to `log-hooks.test.ts`) returns only the lines of kind `check`, so the lines steps 11
+  and 12 add do not change the counts. Tests that count or compare log lines use it, not `linesOf`.
+- A log test makes a write fail with a switch the test flips (as line 720 does), not by call number:
+  later steps add writes.
 - `session.info` is answered with a `promptId`; `sessionId` and the `promptId` may be functions, so a
   test can change them after `/clear`. `session.waitUntil` is answered; its event carries only the
   label, never the promise.
@@ -167,6 +175,9 @@ Here and in later steps, every kit assertion on a log file or on `logFailing` aw
 - a part over 1 MiB continues in `-2`; a new UTC day starts a new file at part 1;
 - a refused `fs.write` sets `logFailing` and `/gate-status` shows `Log: failing (…)`; the next good write
   clears it;
+- a refused `fs.list` on an existing log folder: `/gate-status` still shows the baseline and the
+  profiles, with `Log: failing (…)` and the folder (negative test: not the "failed, nothing changed"
+  text);
 - a rejected session id skips the line and shows `Log: failing (no session id)`;
 - no home folder: nothing written, `Log: failing (no home folder)`;
 - a gate that cannot be loaded (`root: null`): nothing written, no state write, the verdict unchanged;
@@ -183,6 +194,7 @@ their expectation, not only their place:
 
 - the one-entry tests (line 625) compare with `toMatchObject`: a line now holds more fields;
 - "a full log keeps the newest 1000 lines" (652) goes;
+- "a failed first write does not stop the second" (710) fails the first write with the switch;
 - "a rejected log read" (676) seeds today's part file, so the read is reached;
 - "without a session id the entry is written without one" (772) and "Claude Code's deny stands without a
   session id" (831): no line is written, `logFailing` is `no session id`, the deny stands;
