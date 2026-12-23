@@ -166,7 +166,7 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
-- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`). The one exception is the `agent.spawn` `.catch`, which passes through with `next(e)`: the subagent then starts unbound, the restrictive side for assignment.
+- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`). Two exceptions: the `agent.spawn` `.catch` passes through with `next(e)`, so the subagent starts unbound, the restrictive side for assignment; and the catch-all `command.run` logging hook, which decides nothing, has no `.catch`. The engine hands an error inside `next` to the outermost `.catch` of the mod's chain, so one there would answer in place of the `gate-*` hooks' own.
 
 ## Workflow
 

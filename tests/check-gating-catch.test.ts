@@ -4,18 +4,28 @@ import { findUncaught, run } from "../scripts/check-gating-catch.mjs";
 
 const caught = (event: string) => `on("${event}", (call) => decide(call)).catch(() => deny());\n`;
 const uncaught = (event: string) => `on("${event}", (call) => decide(call));\n`;
+const uncaughtCommand = `on("command.run", { command: "x" }, (call) => decide(call));\n`;
 
 describe("findUncaught", () => {
   it("passes a gating hook with a .catch", () => {
     expect(findUncaught(caught("tool.call"))).toEqual({ scanned: 1, uncaught: [] });
   });
 
-  it.each(["tool.call", "tool.check", "command.run", "agent.spawn"])(
+  it.each(["tool.call", "tool.check", "agent.spawn"])(
     "reports a %s hook without a .catch",
     (event) => {
       expect(findUncaught(uncaught(event)).uncaught).toEqual([event]);
     },
   );
+
+  // Its .catch would answer in place of the gate-* hooks nested inside it.
+  it("exempts the catch-all command.run, which has no matcher", () => {
+    const source = `on("command.run", ($, e, next) => next(e));`;
+    expect(findUncaught(source)).toEqual({ scanned: 1, uncaught: [] });
+    expect(findUncaught(`on("command.run",\n  async ($, e, next) => next(e));`).uncaught).toEqual(
+      [],
+    );
+  });
 
   it.each(["session.start", "prompt.submit"])("ignores a non-gating %s hook", (event) => {
     expect(findUncaught(uncaught(event))).toEqual({ scanned: 1, uncaught: [] });
@@ -57,7 +67,7 @@ describe("findUncaught", () => {
   });
 
   it("reports every uncaught hook in order", () => {
-    const source = uncaught("tool.call") + caught("tool.check") + uncaught("command.run");
+    const source = uncaught("tool.call") + caught("tool.check") + uncaughtCommand;
     expect(findUncaught(source)).toEqual({ scanned: 3, uncaught: ["tool.call", "command.run"] });
   });
 

@@ -1,5 +1,6 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
-// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
+// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through,
+// and the catch-all command.run has none.
 import type {
   CommandRunResult,
   CommandSpec,
@@ -547,6 +548,27 @@ export const register: Register = (on) => {
     const action = catchAction("call", next.called, false);
     return action === "next" ? next(e) : action;
   });
+
+  // The logging hooks decide nothing: each returns the exact object next(e) gave, and so does
+  // its .catch. Registered by name, never by glob, so the floor check sees each event.
+  on("classic.PermissionRequest", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.PermissionDenied", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.PostToolUse", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.PostToolUseFailure", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.ConfigChange", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.UserPromptSubmit", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.SubagentStart", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("skill.prompt", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("tool.judge", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("tool.list", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("tool.describe", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("tool.offer", { for: "list" }, ($, e, next) => next(e)).catch(($, e, next) => next(e));
+
+  // Before the gate-* hooks: registrations nest in order and those answer without next. No
+  // .catch: the engine hands an error inside next to the outermost .catch, which would answer in
+  // place of the gate-* ones. Its own failure skips the mod's whole command.run chain, so a
+  // gate-* command then changes nothing.
+  on("command.run", ($, e, next) => next(e));
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));

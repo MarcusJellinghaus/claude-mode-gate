@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 [Detail](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 - [ ] Floor jobs read after push (green, or blocker written to `pr_info/.blocked.txt`)
 
 ### Step 2: `log-lines.ts` — masking and cutting
