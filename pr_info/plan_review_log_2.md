@@ -95,3 +95,28 @@ Findings of log 1 without a recorded decision: the early return on an empty `log
 **Changes**: steps 2, 3, 4 and 10. Only named input fields are logged, decision fields are set last, and negative tests cover both.
 
 **Status**: committed
+
+## Round 5 — 2026-12-23
+
+**Findings**: nothing must change. The branch is up to date with `main`. No line kind is planned to log file contents, prompt text or tool output, and no input field can overwrite another field.
+
+**Decisions**: the reviewer's smaller points need no plan change. The useful ones are hints for the implementer:
+
+- Pick the fields of `judge` lines and of Claude Code's part of `check` lines by name.
+- Spread the builder's fields before `kind`, `time` and `session`.
+- Log `path`, `skill` and `command` only when they are strings.
+- README: next to "prompt text is never logged", say that slash command arguments and shortened MCP arguments are.
+- The negative `tool.list` test needs a second plugin; `guard-hooks.test.ts` has a probe plugin.
+
+**User decisions**: none needed.
+
+**Changes**: none
+
+**Status**: no changes needed
+
+## Final Status
+
+- **Rounds**: 5. Rounds 1 to 4 changed the plan, round 5 did not.
+- **Plan commits**: `21b9cdd`, `0d59d13`, `f1b769b`, `f3aaef1`.
+- **Result**: the plan is ready for implementation. The user asked the supervisor to approve it once a round needed no changes.
+- **To verify during implementation**: whether `$` calls still run after their hook has returned (step 10 tests it), and the floor jobs after steps 1, 10, 11 and 12.
