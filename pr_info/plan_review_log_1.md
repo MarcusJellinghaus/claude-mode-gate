@@ -93,3 +93,26 @@ tasks
 applied
 applied
 applied
+
+## Round 4 — 2026-12-23
+
+**Findings**:
+
+pr_info/steps/step_11.md:23 — high — `logged(transact, logDirOf, deps, kind, build)` is built once at registration, when there is no `$`. But step 10 (`step_10.md:89`, `:109`) builds `transact` (which wraps `update($, GATE_REF, …)`), `logDirOf` (the hook's own lazy load) and `deps` (`loadDeps($)`) from each hook's `$`. As written, `logged` can't get the `$`-bound callbacks it needs. Fix: have `logged` take factories of `$` (for example `(\$) => Transact`), or build all three inside the returned hook.
+pr_info/steps/step_12.md:66 — medium — the `classic.ConfigChange` body has to call `logSession($, …)` after `next(e)`. A `logged` builder `(e, r)` gets no `$`, so this hook can't be "a `logged` builder returning undefined". Name it as a hand-written pass-through body (same `.catch`, returns `next(e)`'s object).
+pr_info/steps/step_9.md:62 — high — `logFailing` changes from a boolean to an optional reason string, and the status text changes from `log: failing` to `Log: failing (…)`. That breaks the existing `plugin/tests/tool-hooks.test.ts` asserts (`logFailing` `toBe(true)`/`toBe(false)`, `toContain("log: failing")`, lines 682–828). Step 9's WHERE and TESTS list that file only as integration and don't say those tests are rewritten, so the step can't leave `npm run check` green as planned.
+pr_info/steps/step_10.md:122 — medium — `drain` returns early when `logDir` is `""` and never reaches `transact`. With no home folder, `after` steps (`withSkill`) are then dropped, and a stale `logFailing` reason is never cleared.
+pr_info/steps/step_8.md:22 — medium — the log deny becomes `tree: true` on the whole `logDir`. A user config whose relative `logDir` is `.` or the project root would now deny writes to the whole project. No test or validation covers a `logDir` that contains the project root or home folder.
+
+**Decisions**:
+
+tasks
+
+- In step_11.md (around line 23), give `logged` the `$`-bound callbacks it needs. Have it take factories of `$`, for example `transactOf: ($) => Transact`, `logDirOf: ($, g) => string` and `depsOf: ($) => SessionDeps`, or build all three inside the hook it returns from that hook's `$`. Update the signature, the ALGORITHM and the calls in step 11 and step 12 to match step_10.md:89 and :109.
+- In step_9.md (around line 62), add `plugin/tests/tool-hooks.test.ts` to WHERE and TESTS as a rewrite. The `logFailing` asserts at lines 682-828 change from `toBe(true)`/`toBe(false)` to the optional reason string (defined or undefined), and `toContain("log: failing")` becomes `Log: failing (…)`. That keeps `npm run check` green after step 9.
+
+**Changes**:
+
+applied
+applied
+applied
