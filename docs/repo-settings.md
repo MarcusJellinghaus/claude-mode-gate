@@ -63,7 +63,8 @@ The effective rules on `main` (`rules/branches/main`) are the same five rules wi
 
 ## Code scanning
 
-- CodeQL default setup: state `configured`, query suite `default`, languages `actions`, `javascript`, `javascript-typescript`, `python` and `typescript`.
+- CodeQL default setup: state `configured`, query suite `default`, languages `actions`, `javascript`, `javascript-typescript` and `typescript`.
+- Python is left out: the repo has no Python code since the old Jenkins watcher was removed (#97), and default setup fails on a listed language with no code. When Python scripts or tools are added, add `python` to the CodeQL languages in the same PR.
 - There is no CodeQL workflow file. On a PR, CodeQL reports as one check named `CodeQL` (app 57789); it is not required.
 - OpenSSF Scorecard (`.github/workflows/scorecard.yml`) uploads its SARIF results to code scanning and publishes its score. It runs on `main` only and is not required.
 
