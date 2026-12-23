@@ -116,3 +116,22 @@ tasks
 applied
 applied
 applied
+
+## Round 5 — 2026-12-23
+
+**Findings**:
+
+pr_info/steps/step_11.md:33 — high — The `logged` builder signature is `build(e, r)`, and the ALGORITHM at :81 calls `build(e, r)`, so the builder never sees `next`. The `tool.list` row at :45 needs `next.origin.plugin === "engine"`, which the issue requires so that other mods' `$.tool.list()` calls are not logged. Its negative test at :95 therefore cannot be built as specified. Pass a guarded `next.origin` into `build`, or give `tool.list` its own hand-written pass-through body.
+pr_info/steps/step_10.md:122 — medium — The drain reads `(await $.state.get(GATE)).value`, but the only state key is `GATE_REF` in `register.ts`. `tests/repo-structure.test.ts:192` pins the `"mode-gate"`/`"gate"` literals there, and `log-hooks.ts` cannot import `register.ts`. Hand in a gate reader the way `transact` is handed in, so the key is not duplicated.
+pr_info/steps/step_1.md:31 — medium — The catch-all `command.run` (a gating event) gets a pass-through `.catch(($, e, next) => next(e))`. The documented rule says `agent.spawn` is the only pass-through exception: `.claude/CLAUDE.md:169`, `docs/architecture/architecture.md:52`, and the Failure text in `docs/design.md:245` and `:330`. No step updates those texts, and `docs/architecture/architecture.md` is not in any step's WHERE.
+
+**Decisions**:
+
+tasks
+
+- In step_11.md (signature around line 33, ALGORITHM around line 81), give the `tool.list` row (line 45) access to `next.origin`. Either pass a guarded `next.origin` into `build(e, r, origin)`, or make `tool.list` its own hand-written pass-through body with the same `.catch`. Then the `next.origin.plugin === "engine"` filter and its negative test (line 95), that another mod's `$.tool.list()` call writes no line, can be built as specified.
+
+**Changes**:
+
+applied
+applied
