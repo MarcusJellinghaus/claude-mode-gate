@@ -70,6 +70,9 @@ export function driveOf(projectDir: string | undefined): string | undefined;
   without a root. Any other path that is not rooted is joined to the root.
 - `approver` is logged as given. The engine leaves it out when nobody can be asked; step 10 passes that
   as `"none"`.
+- **Named fields only.** `inputFields` picks the fields listed under ALGORITHM and never spreads the
+  input, so an `Agent` prompt or a `Workflow` script is never logged. A tool not listed there logs its name
+  only.
 - Field names `tool`, `toolCallId`, `agent`, `verdict`, `source`, `rule`, `profile` match today's
   `logLine`, so `/gate-why` keeps its row format.
 - `rule` and `profile` are the mod's rule and profile only (sources `rule` and `version`), as today;
@@ -78,17 +81,19 @@ export function driveOf(projectDir: string | undefined): string | undefined;
 ## ALGORITHM
 
 ```text
-base = { tool, toolCallId?, agent: call.agentId ?? "main", verdict (ask under an ask ceiling), source, rule, profile,
+base = { ...inputFields(tool, input),   (first, so no input-derived field can overwrite a later one)
+         tool, toolCallId?, agent: call.agentId ?? "main", verdict (ask under an ask ceiling), source, rule, profile,
          active, claude?, ceiling?, approver?, readOnly?, skills: skills.slice(0, 5),
-         agentType: agentType ?? null, promptId?, ...inputFields(tool, input),
+         agentType: agentType ?? null, promptId?,
          insideRoot: only with a path: root undefined or path starts with "~" -> null,
                      else isUnder(isRooted(path) ? path : joinPath(root, path), root, driveOf(root)) }
-inputFields: input without content keys (content, old_string, new_string, new_source), then
+inputFields: only the fields named here, never a spread of the input; any other tool -> {}
 Bash  -> command: cutText(maskText(command), MAX_COMMAND),
          metachars: BASH_METACHARACTERS.some(m => command.includes(m)) (on the unmasked command)
 file  -> path (file_path | notebook_path | path) in full
 mcp__ -> server: mcpServerOf(tool),
-         args: each value cutText(string ? maskText(v) : JSON.stringify(maskDeep(v)), MAX_ARG);
+         args: the input without content keys (content, old_string, new_string, new_source),
+         each value cutText(string ? maskText(v) : JSON.stringify(maskDeep(v)), MAX_ARG);
          a value under a secret-named key is masked whole (run maskDeep over args first)
 Skill -> skill: input.skill
 ```
@@ -106,6 +111,11 @@ rule matched (as today).
   - Write and Edit: path logged, `content`, `old_string` and `new_string` never present (negative
     test); `insideRoot` true, false, relative, and `..` escaping the root; `~/x` and `~` give `null`, never
     `true` (negative test), and so does a missing root;
+  - named fields only (negative tests): an `Agent` call with a `prompt` and a `Bash` call with a
+    `description` log neither value; an unlisted tool with `verdict`, `tool`, `agent` and `message` keys in
+    its input logs none of those values, and `verdict`, `tool` and `agent` stay the decision's and the
+    call's; an MCP call with the same keys has them only inside `args`; an MCP call with `content`,
+    `old_string`, `new_string` and `new_source` logs none of them;
   - `approver`: `person`, `host` and `none` logged as given, no field when absent;
   - MCP: server parsed, a name without `__` after the server, arguments cut at 200, non-string
     argument stringified before cutting;

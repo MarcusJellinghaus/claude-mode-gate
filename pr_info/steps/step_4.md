@@ -60,7 +60,9 @@ export function doneFields(e: ClassicPostToolLike, failed: boolean): Fields;
   server. A refused call has no `done` line, so its mode is known only from here.
 - `promptedFields` logs `permission_suggestions` as given (the queue masks them). It also logs
   `inputFields(tool_name, tool_input)` from step 3: `prompted` has no call id, so it is joined to its
-  `check` line by tool, input and time.
+  `check` line by tool, input and time. For a tool `inputFields` does not list it returns `{}`, so that
+  line is joined by tool and time only. As on `check` lines, `inputFields` is spread first, so it cannot
+  overwrite another field.
 - The classic `mcp_server` is logged as `mcpServer`, so it does not clash with `inputFields`' `server`.
 - `agentFields` takes the optional facts `agentId`, `agentType`, `permissionMode`, `model`,
   `background`, `fork`, `parentAgentId` and `profiles`. It logs `agentId` as `agent` and leaves absent
@@ -86,5 +88,6 @@ Plain JSON objects, without `kind`, `time` and `session` (the queue adds them).
   tests: `doneFields` with a `tool_response` or an `error` text never logs either, `promptFields` never
   logs the prompt text, `agentFields` without an agent id has no `agent`. `deniedFields` carries the
   permission mode. `promptedFields` for a Bash
-  call logs the same `command` as `checkFields` does, a secret in it masked.
+  call logs the same `command` as `checkFields` does, a secret in it masked; for an `Agent` call it logs
+  the tool name and never the `prompt` (negative test).
 - Integration: none.

@@ -42,6 +42,7 @@ export function cutText(text: string, max: number): string | { cut: string; leng
   - a quote ends an `Authorization` value, so the later parts of a `Digest` header stay readable;
   - text glued to a quoted secret (`API_KEY="abc"def`) stays readable after the mask;
   - a value that itself starts with `***` counts as masked already;
+  - secrets passed as separate words, such as `--password x` or `curl -u user:pass`, are not masked;
   - URL credentials with an unescaped `/`, `?`, `#`, quote or space in them stay readable;
   - a URL user name with a secret word (`https://x-access-token:abc@host/r`) is masked to the end of the
     URL, so the host is lost too (the strict side).

@@ -79,3 +79,19 @@ Findings of log 1 without a recorded decision: the early return on an empty `log
 **Changes**: `summary.md`, steps 2 to 5 and 7 to 12. All 23 URL cases passed; 100,000 hostile characters took at most 1.3 ms for all three patterns. New known gap: for a remote such as `https://x-access-token:…@host/repo`, the host and repo are masked too.
 
 **Status**: committed
+
+## Round 4 — 2026-12-23
+
+**Findings**: branch up to date with `main`; nothing found that lets logging change, block or delay a permission decision.
+
+1. (medium) `inputFields` can be read as logging the whole input of any unlisted tool, for example an `Agent` prompt, and an input key could overwrite a decision field. No planned test covers it.
+2. (small) The step 10 sample does not name the `$` that the root lookup needs.
+3. (small) Secrets passed as separate words (`--password x`) are not masked and not listed as a gap.
+
+**Decisions**: all three accepted. The reviewer's other points need no plan change. Logging PowerShell commands in full was left out, because the issue names Bash only; it was suggested to the user as a later issue.
+
+**User decisions**: none needed.
+
+**Changes**: steps 2, 3, 4 and 10. Only named input fields are logged, decision fields are set last, and negative tests cover both.
+
+**Status**: committed

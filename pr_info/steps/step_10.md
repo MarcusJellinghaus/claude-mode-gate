@@ -83,13 +83,15 @@ export function sessionLogTexts(
   `log-hooks.ts` never spells the state key or imports `register.ts`.
 - `tool.check`: `stampOf($)` and `promptIdOf($)` before `await next(e)`, not awaited. Every path (Claude
   Code's deny first, then the mod's decision) ends in one `enqueue(…)` with kind `check` and
-  `fields: async (_$, g) => checkFields({ …, promptId: await promptId, skills: g.skills?.[agent] ?? [] })`.
+  `fields: async ($, g) => checkFields({ …, root: await rootOf($), promptId: await promptId, skills: g.skills?.[agent] ?? [] })`.
+  This inner `$` is the drain's and hides the hook's on purpose; `promptId` is the promise the hook started.
   On Claude Code's deny the hook no longer loads the gate: `active` comes from the drain's `g`. On the
   mod's own path `active` is what the decision used.
 - `tool.check` passes `approver: e.approver ?? "none"`: the engine leaves it out when nobody can be asked.
 - `tool.call`'s Bash deny enqueues its `check` line the same way, without an `approver`.
-- `CheckFacts.root` is read inside `fields`: `$.session.root()` with the drain's `$`, through
-  `Promise.resolve().then(…)` with a `.catch` to undefined. A rejection then only makes `insideRoot`
+- `CheckFacts.root` is read inside `fields` by `rootOf($)`, a small private helper in `register.ts`: it
+  calls `$.session.root()` with the drain's `$`, through `Promise.resolve().then(…)` with a `.catch` to
+  undefined. A rejection then only makes `insideRoot`
   `null`; unguarded, it would make `fields` throw and lose the line.
 - **Floor.** After the push, read the four `(floor)` jobs by name, as in step 1, and apply "Operations and
   fields at the floor" in `summary.md`. New here: `$.fs.list`, `$.session.waitUntil` and
