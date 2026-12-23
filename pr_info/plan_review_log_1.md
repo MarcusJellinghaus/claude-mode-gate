@@ -43,3 +43,32 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-23
+
+**Findings**:
+
+`pr_info/steps/step_10.md:110` — high — The drain lists the log folder and reads the current part with a plain `list`/`read`, and any error sets `reason`. On a first run the folder and today's file don't exist yet. If `$.fs.list` or `$.fs.read` rejects on a missing path, nothing is ever written, because only `$.fs.write` creates the folder. Today's `readLog` guards with `$.fs.exists` for this reason. Treat a missing folder as an empty listing and a missing part as `""`, here and in `currentLogFile`/`sessionLogTexts`. Add kit tests for a first write into a folder that does not exist (the harness must reject `fs.list` and `fs.read` on missing paths so the test can fail).
+`pr_info/steps/step_2.md:43` — high — `maskDeep` keeps keys and masks only by text pattern, so secrets in structured values pass through unmasked. Examples: an MCP argument `{ token: "abc" }` or `{ api_key: "…" }`; a headers object `{ Authorization: "Bearer x" }`; the JSON text step 3 makes for non-string arguments (`{"Authorization":"Bearer x"}` has a quote before the `:` and misses the regex). Mask a value whose key matches the secret-name pattern, let the header pattern allow a quoted key, and add the matching negative tests to step 2's TESTS.
+`pr_info/steps/step_12.md:13` — medium — `session.start` fires once per process, so after `/clear` the only session line is the one queued from `session.end`. Its stamp takes `$.session.id()` while the old session ends, so the line likely lands in the old session's file and the new session's file starts with no environment or permission line. Say which session id the `/clear` line must carry (the new one), queue it so that it gets that id, and make step 12's `/clear` test (line 87) check which file and `session` it lands in.
+`pr_info/steps/step_12.md:68` — medium — `classic.ConfigChange` "uses `logged` with an empty `fields`", which writes an extra line with no content and a kind outside the issue's 13 line kinds. The `build` should return `undefined` (no line) and only the `config-change` session line should be queued. A test should check that exactly one line, of kind `session`, is written.
+`pr_info/steps/step_6.md:47` — medium — Dropping the session filter from `whyText` in step 6 makes `/gate-why` show other sessions' check lines from the shared old file until step 10. That is a user-visible regression across four commits, and the kit tests get rewritten twice. Keep the session filter in `whyText`: it does no harm with per-session files, and it keeps every commit correct.
+
+**Decisions**:
+
+tasks
+
+- In step_10.md (around line 110), and in `currentLogFile` and `sessionLogTexts`, treat a missing log folder as an empty listing and a missing part file as `""`, instead of setting `reason`. Guard with `$.fs.exists` as today's `readLog` does, or catch the not-found case. Make the kit harness reject `fs.list` and `fs.read` on missing paths. Add kit tests for a first write into a folder that does not exist yet.
+- In step_2.md (around line 43), make `maskDeep` mask any value whose key matches the secret-name pattern (for example `token`, `api_key`, `Authorization`), and let the header pattern match a quoted key such as `"Authorization":"Bearer x"`. Add negative tests to step 2's TESTS: `{ token: "abc" }`, `{ api_key: "…" }`, a headers object `{ Authorization: "Bearer x" }`, and the JSON text step 3 makes for non-string arguments. Each must come out masked.
+- In step_12.md (around line 13), state that the `/clear` session line must carry the new session id. Queue it so its stamp resolves to that id, not to the id of the session that is ending. Make step 12's `/clear` test (around line 87) check which session file the line lands in and its `session` value.
+- In step_12.md (around line 68), have `classic.ConfigChange`'s `build` return `undefined`, so no line is written with empty `fields`. Queue only the `config-change` session line. Add a test that checks exactly one line, of kind `session`, is written for a config change.
+- In step_6.md (around line 47), keep the session filter in `whyText`, so `/gate-why` never shows other sessions' check lines from the shared file between step 6 and step 10. Adjust step 6's and step 10's TESTS so the kit tests are not rewritten twice.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
