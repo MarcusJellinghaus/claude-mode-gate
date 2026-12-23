@@ -23,24 +23,24 @@ If you can't name the gap, use the MCP tool. Exempt: the approved `npm run` scri
 
 ### Tool mapping
 
-| Task                                                   | Tool                                                                                                                                                                      |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read, edit, write, append files                        | `read_file`, `edit_file`, `save_file`, `append_file`                                                                                                                      |
-| Delete file or directory, move                         | `delete_this_file`, `delete_directory`, `move_file`                                                                                                                       |
-| List, search                                           | `list_directory`, `search_files`                                                                                                                                          |
-| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `plugin/.claude-plugin/types/claude-code/index.d.ts`                                                                                      |
-| Dependency source                                      | `read_file` / `search_files` under `node_modules/<package>/`                                                                                                              |
-| Reference projects                                     | `get_reference_projects`, `read_reference_file`, `list_reference_directory`, `search_reference_files`                                                                     |
-| Branch status, base branch, file size                  | `check_branch_status`, `get_base_branch`, `check_file_size`                                                                                                               |
-| Git read (status, diff, log, show, fetch, ls_files, …) | `git`                                                                                                                                                                     |
-| Git write (branch, commit, push, force-push)           | `git_branch`, `git_branch_delete`, `git_commit`, `git_push`, `git_push_force`                                                                                             |
-| GitHub read                                            | `github_issue_view`, `github_issue_list`, `github_pr_view`, `github_search`, `github_label_list`                                                                          |
-| GitHub write                                           | `github_issue_create`, `github_issue_edit`, `github_issue_comment`, `github_pr_create`                                                                                    |
-| Issue workflow status                                  | `github_issue_set_status`                                                                                                                                                 |
-| PR review threads                                      | `github_review_comment_reply`, `github_review_thread_resolve`                                                                                                             |
-| Format, type-check, lint, test, every other gate       | `npm run <script>` via Bash (see Commands)                                                                                                                                |
-| Check a JS/TS/Node behaviour before claiming it        | scratch probe (below)                                                                                                                                                     |
-| Follow mcp-coder's Jenkins builds for an issue         | `/jenkins_watch` (`python tools/jenkins_watch.py`, followed in the chat by a Monitor on `python tools/jenkins_watch_follow.py`; tests: `python -m pytest tests/tools -q`) |
+| Task                                                   | Tool                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Read, edit, write, append files                        | `read_file`, `edit_file`, `save_file`, `append_file`                                                                    |
+| Delete file or directory, move                         | `delete_this_file`, `delete_directory`, `move_file`                                                                     |
+| List, search                                           | `list_directory`, `search_files`                                                                                        |
+| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `plugin/.claude-plugin/types/claude-code/index.d.ts`                                    |
+| Dependency source                                      | `read_file` / `search_files` under `node_modules/<package>/`                                                            |
+| Reference projects                                     | `get_reference_projects`, `read_reference_file`, `list_reference_directory`, `search_reference_files`                   |
+| Branch status, base branch, file size                  | `check_branch_status`, `get_base_branch`, `check_file_size`                                                             |
+| Git read (status, diff, log, show, fetch, ls_files, …) | `git`                                                                                                                   |
+| Git write (branch, commit, push, force-push)           | `git_branch`, `git_branch_delete`, `git_commit`, `git_push`, `git_push_force`                                           |
+| GitHub read                                            | `github_issue_view`, `github_issue_list`, `github_pr_view`, `github_search`, `github_label_list`                        |
+| GitHub write                                           | `github_issue_create`, `github_issue_edit`, `github_issue_comment`, `github_pr_create`                                  |
+| Issue workflow status                                  | `github_issue_set_status`                                                                                               |
+| PR review threads                                      | `github_review_comment_reply`, `github_review_thread_resolve`                                                           |
+| Format, type-check, lint, test, every other gate       | `npm run <script>` via Bash (see Commands)                                                                              |
+| Check a JS/TS/Node behaviour before claiming it        | scratch probe (below)                                                                                                   |
+| Follow mcp-coder's Jenkins builds for an issue         | `/jenkins_watch` (`mcp-coder watch` in the background, followed in the chat by a Monitor on `mcp-coder watch --follow`) |
 
 `.mcp-file-access` exposes `plugin/.claude-plugin/types/` and `node_modules/` read-only, although both are gitignored.
 
@@ -86,6 +86,15 @@ Ask questions as plain text in the chat, never with a question tool. Say at once
 - **Clean code.** Small functions with one job. Names that state intent. No dead code and no comments that restate the code. Comments explain why, not what.
 - **Doc comments.** Exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why; `npm run lint` enforces it.
 - **Concise writing.** Chat, commit messages, PR text, docs and comments are short and readable. Lead with the outcome, say it once, and use complete sentences.
+
+**Chat answers: short and plain.** Aim for one screen.
+
+- First line answers the question asked, in plain words.
+- Explain _what it does_ and _why it matters_, not where it lives. File paths, line numbers, function names and contract IDs only when I need them to act.
+- One recommendation, not a menu. Options only when the choice is really mine — at most three, one line each.
+- A three-line example beats a table or a paragraph.
+- Detail goes into the issue, plan or file, not the chat.
+- Before sending: would someone who hasn't seen the code follow it? If not, cut and simplify.
 
 ## Commands
 

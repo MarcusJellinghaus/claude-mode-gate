@@ -16,6 +16,7 @@ Rules for moving code without changing it. Repo-specific details (size limits, a
 Besides moved code, a pure move may only contain:
 
 - Import and export statements
+- Exporting a moved symbol, or no longer exporting it, and updating its references
 - Mock targets (`vi.mock` paths) that must follow a moved symbol
 - Module-level boilerplate a new file needs, such as a header comment
 - Test setup files needed by the move — no re-exports kept for backward compatibility
@@ -23,7 +24,7 @@ Besides moved code, a pure move may only contain:
 - Removing comments left with nothing under them
 - Size-check allowlist entries
 
-Anything else is a code change: stop and report.
+Anything else is a code change: stop and report. If the change is worth making, propose it as a separate issue.
 
 ## How to move
 

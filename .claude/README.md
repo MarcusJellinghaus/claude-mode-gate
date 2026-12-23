@@ -9,7 +9,8 @@
 - `implement_direct`: `mcp-coder gh-tool checkout-issue-branch` (frontmatter allow and step).
 - `implementation_needs_rework`: `mcp-coder implement`.
 - `rebase` (`rebase/rebase_design.md`): `mcp-coder rebase`.
-- `epic_run` (`epic_run/watch_list_mode.md`) and `jenkins_watch`: `mcp-coder verify`.
+- `epic_run` (`epic_run/watch_list_mode.md`) and `jenkins_watch`: `mcp-coder watch` (the watcher and its `--follow` Monitor) and `mcp-coder verify`.
+- `epic_run`: `mcp-coder config get`, and the `epic-run-operator` agent with `mcp-coder gh-tool merge-pr` and its frontmatter hook `mcp-coder gh-tool epic-run-hook`.
 
 ### Status labels and the GitHub Action behind them
 
@@ -34,7 +35,6 @@
 ## Repo setup for mcp-coder
 
 - the `mcp-coder gh-tool` allow in `.claude/settings.json`;
-- `tools/jenkins_watch*.py` and their pytest tests `tests/tools/*.py`;
 - `mcp-coder.toml`;
 - the `approve-command.yml` and `label-new-issues.yml` workflows;
 - the launcher's `MCP_CODER_*` variables and `mcp-coder setup --check` in `claude.bat` and `claude.sh`;
