@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkReport } from "../plugin/hooks/commands";
 import { loadConfig } from "../plugin/hooks/config";
-import { DEFAULT_CONFIG, fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { DEFAULT_CONFIG, DEFAULT_LOG_DIR, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PROJECT = "/repo/.mode-gate.json";
 const KEY_SPACE = "key must not be empty or have whitespace at its edges";
@@ -102,7 +102,7 @@ describe("loadConfig: redirectHints", () => {
       setUp: false,
       base: "native",
       configPath: DEFAULT_CONFIG,
-      logDir: "/repo/logs",
+      logDir: DEFAULT_LOG_DIR,
     });
     expect(result.config.redirectHints).toStrictEqual({});
     expect(Object.keys(result.config.profiles)).toStrictEqual(["git-write"]);

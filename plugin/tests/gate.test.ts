@@ -216,7 +216,16 @@ const NAMES = [
   "gate-explain",
   "gate-setup",
 ];
-const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
+const ENV_NAMES = [
+  "MODE_GATE_PROFILES",
+  "MODE_GATE_CONFIG",
+  "XDG_CONFIG_HOME",
+  "HOME",
+  "USERPROFILE",
+  "MODE_GATE_MACHINE",
+  "COMPUTERNAME",
+  "HOSTNAME",
+];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
 
@@ -303,7 +312,7 @@ test("session.start registers the seven commands, all but gate-setup immediate",
   expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain", "gate-setup"]);
 });
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = `${HOME}/.claude/mode-gate/logs/mode-gate.log.jsonl`;
 const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 
 test("/gate-why after one logged check shows it", async ($, on) => {
@@ -460,10 +469,10 @@ const loaders: [string, (engine: Engine) => Promise<unknown>][] = [
   ["/gate-check", ($) => $.command.run(run("gate-check"))],
 ];
 for (const [name, load] of loaders) {
-  test(`${name} reads the five names, both settings and the session root`, async ($, on) => {
+  test(`${name} reads the eight names, both settings and the session root`, async ($, on) => {
     const h = harness(on, { root: "/r2" });
     await load($);
-    expect(h.envNames).toEqual(FIVE);
+    expect(h.envNames).toEqual(ENV_NAMES);
     expect(h.log).toContain("settings.read project");
     expect(h.log).toContain("settings.read local");
     const root = h.log.indexOf("session.root");
@@ -472,7 +481,7 @@ for (const [name, load] of loaders) {
   });
 
   // With HOME, USERPROFILE and XDG_CONFIG_HOME untrusted there is no user file to look for.
-  test(`${name} trusts none of the five names when a settings read rejects`, async ($, on) => {
+  test(`${name} trusts none of the eight names when a settings read rejects`, async ($, on) => {
     const h = harness(on, { settings: null });
     await load($);
     expect(h.log).toContain("fs.exists /repo/.mode-gate.json");

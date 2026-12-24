@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfig } from "../plugin/hooks/config";
 import { decide } from "../plugin/hooks/policy";
 import type { RuleSet } from "../plugin/hooks/policy";
-import { fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { DEFAULT_LOG_DIR, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const load = (user: unknown) => loadConfig(fakeDeps({ [USER_CONFIG]: JSON.stringify(user) }));
 
@@ -48,7 +48,7 @@ describe("loadConfig: success path", () => {
   it("gives the config path, the log folder and the baseline", async () => {
     const result = await loadOk({ baseline: { allow: ["Edit"] } });
     expect(result.configPath).toBe(USER_CONFIG);
-    expect(result.logDir).toBe("/repo/logs");
+    expect(result.logDir).toBe(DEFAULT_LOG_DIR);
     expect(result.startProfiles).toStrictEqual([]);
     expect(result.warnings).toStrictEqual([]);
     expect(result.config.baseline).toStrictEqual({
@@ -58,6 +58,16 @@ describe("loadConfig: success path", () => {
       deny: [],
     });
     expect(result.config.proposals).toStrictEqual({});
+  });
+
+  it("gives the machine from the user file, and none without the key", async () => {
+    expect((await loadOk({ machine: "work-laptop" })).machine).toBe("work-laptop");
+    expect(Object.hasOwn(await loadOk({}), "machine")).toBe(false);
+  });
+
+  it("gives no machine from a user file with an error", async () => {
+    const result = await load({ machine: "work-laptop", extra: 1 });
+    expect(Object.hasOwn(result, "machine")).toBe(false);
   });
 
   it("stays ok with warnings alone", async () => {

@@ -39,6 +39,7 @@ export type ModeGateLoadResult =
       config: ModeGateConfig;
       configPath?: string;
       logDir: string;
+      machine?: string;
       startProfiles: string[];
       warnings: ModeGateIssue[];
     }

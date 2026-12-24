@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The log folder defaults to `~/.claude/mode-gate/logs/` instead of `logs/` in the session root; a relative `logDir` still resolves against the session root. Without a home folder and without `logDir` nothing is logged, and a `HOME` set by the repo's settings does not move the log. A `logDir` that equals or contains the project root or the home folder (`.`, `..`, a parent folder) is ignored with a warning, and the default folder is used; the rest of the config still loads.
+- The user config takes `machine`, the name of this machine in the log; a project's `.mode-gate.json` cannot set it. `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME` are read, and like the other mode-gate variables they are ignored when a repo's project or local settings set them.
 - The mod now needs Claude Code 2.1.331 or newer (was 2.1.326): it registers the `tool.offer` event with the `{ for: "list" }` matcher, which older releases do not know, and a release that does not know an event refuses the whole mod.
 - CodeQL no longer scans Python: the repo has none since the old Jenkins watcher was removed. `docs/repo-settings.md` says to add `python` back when Python code arrives.
 - Synced the skills, agents and knowledge base with mcp-coder (chore list #40). `/jenkins_watch` and `/epic_run` use `mcp-coder watch` and `mcp-coder watch --follow`; the old watcher copy `tools/jenkins_watch*` and its pytest tests `tests/tools/` are removed. `/epic_run` gains an epic mode (`mcp-coder watch --epic`) and the `epic-run-operator` agent for merges, branch switches and status writes.

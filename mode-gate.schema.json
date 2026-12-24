@@ -14,7 +14,12 @@
       "enum": ["native", "mod"]
     },
     "logDir": {
-      "description": "Folder for the decision log: an absolute path or a path relative to the working folder.",
+      "description": "Folder for the log files: an absolute path or a path relative to the working folder. Defaults to ~/.claude/mode-gate/logs. A folder that equals or contains the project or the home folder is ignored with a warning.",
+      "type": "string",
+      "minLength": 1
+    },
+    "machine": {
+      "description": "Name of this machine in the log file names and lines. MODE_GATE_MACHINE wins over it; without either, COMPUTERNAME, HOSTNAME or /etc/hostname is used.",
       "type": "string",
       "minLength": 1
     },

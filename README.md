@@ -77,7 +77,7 @@ In native mode a user or built-in profile wins over a repo profile of the same n
 
 ## What it can reach
 
-**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
+**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
 
 **The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under What it allows, git.
 
@@ -265,7 +265,12 @@ While the Claude Code version check has not passed, the line ends with ` (versio
 
 ## Decision log
 
-The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged without a user config. Add the log folder to your `.gitignore`.
+The mod writes one JSON line per verdict to `mode-gate.log.jsonl` in its log folder. The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged without a user config.
+
+- The log folder is `~/.claude/mode-gate/logs/` under the home folder. The user config's `logDir` names another one: an absolute path, or a path relative to the session root. A `logDir` inside a project belongs in its `.gitignore`.
+- A `logDir` that equals or contains the project root or the home folder, such as `.` or `..`, is ignored with a warning, and the default folder is used. A link to such a folder is not caught.
+- Without a home folder (or with a `HOME` the repo's settings set) and no `logDir`, nothing is logged.
+- The user config's `machine` key names this machine in the log. `MODE_GATE_MACHINE` wins over it; without either, `COMPUTERNAME`, `HOSTNAME` or `/etc/hostname` is used. A project's `.mode-gate.json` cannot set `logDir` or `machine`.
 
 - Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
 - Entries can be lost when two sessions share the folder, or briefly during a hot reload.
@@ -306,7 +311,7 @@ A call is headless when its `tool.check` event has no `approver`: `-p` runs, SDK
 
 `MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload. After `/clear` it applies again in native mode, from the first config load after the reset; in mod mode it does not. An unknown name switches nothing on and shows as a warning in `/gate-status`. Without a user file it takes the built-in names; a repo profile's name counts as unknown. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
 
-A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`. Set them in the shell or in your user settings.
+A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME`. Set them in the shell or in your user settings.
 
 ```sh
 MODE_GATE_PROFILES=git-write claude -p "commit the staged changes"

@@ -6,7 +6,7 @@ import type { Harness } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = `${HOME}/.claude/mode-gate/logs/mode-gate.log.jsonl`;
 const LS = { tool: "Bash", command: "ls" } as const;
 const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 const RAN = { result: "bottom: ran" };

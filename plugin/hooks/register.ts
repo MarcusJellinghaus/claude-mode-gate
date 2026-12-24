@@ -105,6 +105,9 @@ const ALL_UNTRUSTED: Untrusted = [
   "XDG_CONFIG_HOME",
   "HOME",
   "USERPROFILE",
+  "MODE_GATE_MACHINE",
+  "COMPUTERNAME",
+  "HOSTNAME",
 ];
 
 // The names a repo's own settings set are not trusted; a read that fails trusts none.
@@ -130,6 +133,9 @@ async function loadDeps($: EngineInterface): Promise<LoadDeps> {
       XDG_CONFIG_HOME: await $.env.get("XDG_CONFIG_HOME"),
       HOME: await $.env.get("HOME"),
       USERPROFILE: await $.env.get("USERPROFILE"),
+      MODE_GATE_MACHINE: await $.env.get("MODE_GATE_MACHINE"),
+      COMPUTERNAME: await $.env.get("COMPUTERNAME"),
+      HOSTNAME: await $.env.get("HOSTNAME"),
     },
     untrustedEnv: await untrustedEnv($),
     readFile: async (p) => ((await $.fs.exists(p)) ? $.fs.read(p) : undefined),
@@ -367,7 +373,8 @@ function logDecision(
   decision: Decision,
   ceiling?: Verdict,
 ): Promise<void> {
-  if (notSetUp(g.config)) return Promise.resolve();
+  // Without a log folder joinPath would name a file at the root.
+  if (notSetUp(g.config) || g.config.logDir === "") return Promise.resolve();
   const path = joinPath(g.config.logDir, LOG_FILE_NAME);
   logChain = logChain
     .then(() => writeEntry($, path, call, decision, ceiling))

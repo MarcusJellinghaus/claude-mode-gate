@@ -1,7 +1,7 @@
 import type { AgentSpawnInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import type { TestBody } from "claude-code/testing";
-import { USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 import type { Harness, HarnessOptions } from "./harness";
 
 interface Lists {
@@ -545,7 +545,7 @@ test("/gate-off says the same with or without a bound agent", async ($, on) => {
 
 // Decision-log rows: every verdict of tool.check's normal path is one line in the log file.
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = `${HOME}/.claude/mode-gate/logs/mode-gate.log.jsonl`;
 const TIME_0 = "1970-01-01T00:00:00.000Z";
 const linesOf = (h: Harness, path = LOG) => (h.file(path) ?? "").split("\n").filter(Boolean);
 const entries = (h: Harness, path = LOG) =>
@@ -648,6 +648,21 @@ for (const [name, files, path] of logDirRows)
     await $.session.start(begin());
     await $.tool.check(ASKED);
     expect(linesOf(h, path)).toHaveLength(1);
+  });
+
+const noHomeRows: [string, HarnessOptions][] = [
+  [
+    "no home folder",
+    { env: { MODE_GATE_CONFIG: "/cfg/mg.json" }, files: { "/cfg/mg.json": "{}" } },
+  ],
+  ["a repo-set HOME", { env: { HOME }, settings: { project: { env: { HOME } } } }],
+];
+for (const [name, options] of noHomeRows)
+  test(`with ${name} and no logDir nothing is written`, async ($, on) => {
+    const h = harness(on, options);
+    await $.session.start(begin());
+    await $.tool.check(ASKED);
+    expect(h.log.filter((l) => l.startsWith("fs.write"))).toEqual([]);
   });
 
 test("a full log keeps the newest 1000 lines, a malformed line included", async ($, on) => {

@@ -1,5 +1,5 @@
 import { builtinProfiles } from "./builtin-profiles";
-import { isAbsolutePath, joinPath, PROJECT_FILE_NAME } from "./paths";
+import { driveOf, isAbsolutePath, isUnder, joinPath, PROJECT_FILE_NAME } from "./paths";
 import { BASH_METACHARACTERS, decide } from "./policy";
 import type { BaseMode, Profile, Rule, RuleSet } from "./policy";
 
@@ -86,6 +86,7 @@ interface CheckedFile {
   issues: Issue[];
   base?: BaseMode;
   logDir?: string;
+  machine?: string;
   baseline?: RuleSet;
   profiles: Record<string, Profile>;
   redirectHints?: Record<string, string>;
@@ -96,6 +97,7 @@ export const TOP_LEVEL_KEYS = [
   "$schema",
   "base",
   "logDir",
+  "machine",
   "baseline",
   "profiles",
   "redirectHints",
@@ -448,6 +450,12 @@ function checkLogDir(raw: unknown, issue: IssueSink): string | undefined {
   return raw;
 }
 
+function checkMachine(raw: unknown, issue: IssueSink): string | undefined {
+  if (typeof raw === "string" && raw !== "") return raw;
+  issue("error", "machine", "expected a non-empty string");
+  return undefined;
+}
+
 function checkProfile(raw: unknown, name: string, issue: IssueSink): Profile | undefined {
   const prefix = `profiles.${name}`;
   if (!isValidProfileName(name)) {
@@ -511,7 +519,7 @@ function checkFile(input: unknown, source: Source): CheckedFile {
     return { issues, profiles: {} };
   }
   checkKeys(input, "", TOP_LEVEL_KEYS, issue);
-  const { base, logDir, baseline, profiles, redirectHints } = input;
+  const { base, logDir, machine, baseline, profiles, redirectHints } = input;
   const result: CheckedFile = { issues, profiles: {} };
   if (base !== undefined) {
     const checked = checkBase(base, issue);
@@ -522,6 +530,10 @@ function checkFile(input: unknown, source: Source): CheckedFile {
   if (logDir !== undefined) {
     const checked = checkLogDir(logDir, issue);
     if (checked !== undefined) result.logDir = checked;
+  }
+  if (machine !== undefined) {
+    const checked = checkMachine(machine, issue);
+    if (checked !== undefined) result.machine = checked;
   }
   if (baseline !== undefined) {
     const lists = checkRuleLists(baseline, "baseline", BASELINE_KEYS, issue);
@@ -546,6 +558,9 @@ interface ModeGateEnv {
   XDG_CONFIG_HOME?: string | undefined;
   HOME?: string | undefined;
   USERPROFILE?: string | undefined;
+  MODE_GATE_MACHINE?: string | undefined;
+  COMPUTERNAME?: string | undefined;
+  HOSTNAME?: string | undefined;
 }
 type EnvName = keyof ModeGateEnv;
 const ENV_NAMES: readonly EnvName[] = [
@@ -554,10 +569,13 @@ const ENV_NAMES: readonly EnvName[] = [
   "XDG_CONFIG_HOME",
   "HOME",
   "USERPROFILE",
+  "MODE_GATE_MACHINE",
+  "COMPUTERNAME",
+  "HOSTNAME",
 ];
 
 /**
- * Drops the variables a repo's settings set, with a warning each. Reads only the five names, so
+ * Drops the variables a repo's settings set, with a warning each. Reads only the eight names, so
  * nothing else in the process environment reaches the config.
  */
 export function trustedEnv(
@@ -690,6 +708,7 @@ export type LoadResult =
       };
       configPath?: string;
       logDir: string;
+      machine?: string;
       startProfiles: string[];
       warnings: Issue[];
     }
@@ -713,6 +732,8 @@ interface ResultParts {
   redirectHints: Record<string, string>;
   configPath: string | undefined;
   userLogDir: string | undefined;
+  machine: string | undefined;
+  homeDir: string | undefined;
   cwd: string;
   startNames: string[];
 }
@@ -754,6 +775,27 @@ const unknownProfile = (name: string): Issue => ({
 const resolveLogDir = (cwd: string, logDir: string): string =>
   isAbsolutePath(logDir) ? logDir : joinPath(cwd, logDir);
 
+// Without a home folder there is no default: "" tells the writer not to log.
+const defaultLogDir = (homeDir: string | undefined): string =>
+  homeDir === undefined
+    ? ""
+    : joinPath(joinPath(joinPath(homeDir, ".claude"), "mode-gate"), "logs");
+
+// The log folder is protected as a whole, so one holding the project or the home folder would lock them.
+const tooBroadLogDir: Issue = {
+  severity: "warning",
+  source: "user",
+  path: "logDir",
+  message:
+    "ignored: the folder contains the project or the home folder; the default folder is used",
+};
+
+function isTooBroad(logDir: string, cwd: string, homeDir: string | undefined): boolean {
+  const dir = resolveLogDir(cwd, logDir);
+  const drive = driveOf(cwd);
+  return [cwd, homeDir].some((p) => p !== undefined && isUnder(p, dir, drive));
+}
+
 const isError = (i: Issue): boolean => i.severity === "error";
 
 const missingExplicit: Issue = {
@@ -781,11 +823,11 @@ function nameClashes(parts: ResultParts): Issue[] {
 // The one place that shapes a result, so every failure gets the same fail-closed form.
 function buildResult(parts: ResultParts): LoadResult {
   const { issues, setUp, base, baseline, profiles, proposals, redirectHints } = parts;
-  const { configPath, userLogDir, cwd, startNames } = parts;
+  const { configPath, userLogDir, machine, homeDir, cwd, startNames } = parts;
   const errors = issues.filter(isError);
   const warnings = issues.filter((i) => i.severity === "warning");
   const path = configPath === undefined ? {} : { configPath };
-  const logDir = resolveLogDir(cwd, userLogDir ?? "logs");
+  const logDir = userLogDir === undefined ? defaultLogDir(homeDir) : resolveLogDir(cwd, userLogDir);
   if (errors.length === 0) {
     const startProfiles = startNames.filter((name) => Object.hasOwn(profiles, name));
     const unknown = startNames.filter((name) => !Object.hasOwn(profiles, name));
@@ -796,6 +838,7 @@ function buildResult(parts: ResultParts): LoadResult {
       config: { baseline, profiles, proposals, redirectHints },
       ...path,
       logDir,
+      ...(machine === undefined ? {} : { machine }),
       startProfiles,
       warnings: [...warnings, ...nameClashes(parts), ...unknown.map(unknownProfile)],
     };
@@ -811,9 +854,15 @@ function buildResult(parts: ResultParts): LoadResult {
   };
 }
 
-// Settings a cloned repo must not change: the mode, where the log goes, what the baseline
-// allows and the hints the user is shown.
-const PROJECT_IGNORED_KEYS: readonly string[] = ["base", "logDir", "baseline", "redirectHints"];
+// Settings a cloned repo must not change: the mode, where the log goes and under which machine
+// name, what the baseline allows and the hints the user is shown.
+const PROJECT_IGNORED_KEYS: readonly string[] = [
+  "base",
+  "logDir",
+  "machine",
+  "baseline",
+  "redirectHints",
+];
 
 const toWarning = (i: Issue): Issue => ({ ...i, severity: "warning" });
 
@@ -897,6 +946,7 @@ function buildLayers(
 export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   const { readFile, cwd, builtins = builtinProfiles } = deps;
   const { env, warnings } = trustedEnv(deps.env, deps.untrustedEnv);
+  const homeDir = homeDirOf(env);
   const shipped = checkFile({ profiles: builtins }, "builtin");
   const issues = [...warnings, ...shipped.issues];
   const resolved = resolveConfigPath(env);
@@ -907,6 +957,7 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
   let baseline = emptyBaseline();
   let userProfiles: Record<string, Profile> = {};
   let userLogDir: string | undefined;
+  let machine: string | undefined;
   let redirectHints: Record<string, string> = {};
   if (configPath !== undefined) {
     const read = await readJson(readFile, configPath, "user");
@@ -924,9 +975,12 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
       base = user.base ?? "mod";
       baseline = user.baseline ?? emptyBaseline();
       userProfiles = user.profiles;
-      // An invalid user file is not trusted with the log folder or the hints either.
+      // An invalid user file is not trusted with the log folder, the machine name or the hints either.
       if (!user.issues.some(isError)) {
-        userLogDir = user.logDir;
+        machine = user.machine;
+        if (user.logDir !== undefined && isTooBroad(user.logDir, cwd, homeDir))
+          issues.push(tooBroadLogDir);
+        else userLogDir = user.logDir;
         redirectHints = user.redirectHints ?? {};
       }
     }
@@ -946,6 +1000,8 @@ export async function loadConfig(deps: LoadDeps): Promise<LoadResult> {
     redirectHints,
     configPath,
     userLogDir,
+    machine,
+    homeDir,
     cwd,
     startNames: start.names,
   });
