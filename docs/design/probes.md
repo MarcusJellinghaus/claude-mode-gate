@@ -1,0 +1,36 @@
+# Design: probes and findings
+
+Part of the [design](../design.md).
+
+## How the probes ran
+
+- **Loading.** A throw-away probe mod, kept outside git, was loaded for one process with `claude -p "<prompt>" --plugin-dir <probe folder>` from a throwaway project folder outside this repo, using the owner's login and never `/plugin install`. The probe logs with `$.ui.log(text, { to: "debug" })`, and the run adds `--debug-file <log>`. Tools were pre-allowed with `--allowedTools` (for example `"Bash(echo *)" Agent Read`). No bypass mode was used, except by the agent file of row 11.
+- **A subagent.** The prompt asks Claude to call the Agent tool with `subagent_type` `general-purpose`. Two parallel background agents: two Agent calls in one message, the second with `run_in_background`.
+- **A `bypassPermissions` agent.** The file `.claude/agents/bypass-probe.md` in the throwaway project, with `permissionMode: bypassPermissions` and `tools: Bash` in its frontmatter, called as `subagent_type` `bypass-probe`.
+- **Environment (rows 8, 22).** `MODE_GATE_PROFILES=... MODE_GATE_CONFIG=... claude -p ...`; the `env` block of a `--settings` file and of the folder's `.claude/settings.json`.
+- **mcp-workspace (row 26).** `--strict-mcp-config --mcp-config <file>` with the server's `--project-dir` set to a folder above the one `claude` started in.
+- **Plugin commands (row 23).** `claude plugin validate <dir>` and `claude plugin test <dir>`, also with `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` pointed at an empty folder and `ANTHROPIC_API_KEY` unset.
+- **Engine types.** `claude -p ... --plugin-dir <copy>` with an empty home folder and no key, and with an invalid key, both exit 1 at the login check and both still laid `.claude-plugin/types/`; `validate` and `test` alone did not.
+
+## Findings that change the design
+
+1. **A repo can set the mod's environment variables (row 8).** The design said a repo cannot set `MODE_GATE_PROFILES`; it can, through its `.claude/settings.json` `env` block. `$.settings.read({ source: "project" })` and `{ source: "local" }` return `env` unfiltered, so the mod can tell. Rule for Drafts 02 and 12: if either source defines `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME`, treat that variable as unset and have `/gate-check` report it. The `user`, `flag` and `policy` sources are trusted. The owner confirmed this rule on 11 October 2026: project and local settings are ignored for these names, every other source is trusted, and a conflict is reported by `/gate-check` without stopping the mod.
+2. **A load failure removes all gating (row 18).** With one module per plugin, one mistake anywhere in the import graph (a parse error, any `import()`, a throw in `register()`) leaves every call ungated, reported only on stderr or in the debug log. CI must run `claude plugin validate` and `claude plugin test` (Draft 10).
+3. **`tool.check` does not fire after a `tool.call` deny (row 2).**
+4. **`~` is raw in `tool.call` and expanded in `tool.check` (row 25).** The guard handles both forms.
+5. **Relative MCP paths resolve against the server's project folder (row 26).** Not against `$.session.cwd()`.
+
+## Impact on the drafts
+
+| Draft                      | Rows          | Impact                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 02 Config                  | 8, 16, 22     | Apply finding 1. One hooks module (`register.ts`) with extensionless or `./x.js` sibling imports, not `./x.ts`, because `tsconfig.json` doesn't set `allowImportingTsExtensions`. Windows env values verified; if `HOME` and `USERPROFILE` are both unset it fails closed. macOS and Linux are open for the owner. |
+| 04 State and commands      | 24            | Every write goes through `update`; there is no hand-written retry loop.                                                                                                                                                                                                                                            |
+| 05 Guards                  | 25, 26, 27    | Findings 4 and 5. Anchors for relative paths: `MCP_CODER_PROJECT_DIR`, `$.session.root()`, `$.session.cwd()`. `realPath` expands 8.3 names, so the `~digit` ask is a backstop for unresolved paths.                                                                                                                |
+| 06 Subagent profiles       | 2, 10, 11, 21 | Bind in `on("agent.spawn")`; no matcher. A `bypassPermissions` agent is gated like any other, so nothing stops. Any `agentId` counts as a subagent.                                                                                                                                                                |
+| 07 Band, log               | 2, 4, 13, 19  | Band stays above the prompt (optionally `$.ui.status`). `$.fs.write` raises no tool event. The registrations are pinned by `NAMES`, the length check and `hinted` in `plugin/tests/gate.test.ts`, because the kit cannot list registrations.                                                                       |
+| 10 Housekeeping            | 18, 23        | `claude plugin validate` and `claude plugin test` need no login and no secret in CI. Both run on `plugin/` only, `validate` with `--strict`: on the repo root `--strict` passed on 2.1.292 and fails on 2.1.326, because the engine type-checks and runs the vitest files.                                         |
+| 12 Shared path, tool hooks | 4, 19         | No `tests/wiring/**` exception. A `tool.call` deny means no `tool.check`.                                                                                                                                                                                                                                          |
+| 13 README, SECURITY.md     | 8, 18         | Say that a repo's settings `env` is not trusted for `MODE_GATE_*`, and that a module that fails to load leaves everything ungated.                                                                                                                                                                                 |
+
+Rows left `open` or `partly verified` and their fallbacks: row 4 (no list of registrations: pin them in `plugin/tests/gate.test.ts`), row 14 (usage text lists the profile names), row 20 (`/clear` and resume need an interactive terminal: the reset in `session.end` and `$.session.id()` on each use stay as designed), row 22 (macOS and Linux unrun: fail closed without a home folder), row 26 (anchors above; a server rooted elsewhere is a known gap).

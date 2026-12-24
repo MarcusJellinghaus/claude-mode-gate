@@ -1,6 +1,6 @@
 # Architecture
 
-claude-mode-gate is a Claude Code mod: one hooks module that the engine loads from `plugin/`. Only `plugin/` ships; the root holds the marketplace and the dev tooling. Goals, the decision order and the security model are in [design.md](../design.md). This page is the map of the code and the rules that keep it in shape. `/implementation_review` checks changes against it.
+claude-mode-gate is a Claude Code mod: one hooks module that the engine loads from `plugin/`. Only `plugin/` ships; the root holds the marketplace and the dev tooling. Goals, the decision order and the security model are in [design.md](../design.md), [design/decision-order.md](../design/decision-order.md#decision-order) and [design/security-model.md](../design/security-model.md#security-model). This page is the map of the code and the rules that keep it in shape. `/implementation_review` checks changes against it.
 
 ## Modules
 

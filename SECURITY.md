@@ -2,7 +2,7 @@
 
 mode-gate gates Claude's tool calls only. It is not a sandbox: a mod runs with the user's permissions. Deny rules and organisation policy keep precedence.
 
-See the "Security model" section of [docs/design.md](docs/design.md#security-model) for known routes around the gate and how each is closed.
+See the "Security model" section of [docs/design/security-model.md](docs/design/security-model.md#security-model) for known routes around the gate and how each is closed.
 
 ## Threat model
 
@@ -32,7 +32,7 @@ Ask:
 - `~/.claude.json`;
 - the project's `.mode-gate.json`, in every mode.
 
-A spelling the guard cannot read asks "cannot verify". In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design.md, Protected paths](docs/design.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
+A spelling the guard cannot read asks "cannot verify". In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design/protected-paths.md](docs/design/protected-paths.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
 
 ## Native mode trade-off
 
@@ -71,11 +71,11 @@ These are limits of the design, not vulnerabilities. The README lists them in on
 - **`session.start` `.catch`.** If its own write fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset. `/gate-on` reads repo profiles fresh from the current root, and an active repo profile stays the snapshot it took.
 - **Permission modes.** The mod is built for the default permission modes. Auto and bypass mode are out of scope.
-- **The log holds arguments and rules.** The always-on log records each call's arguments (a Bash command, file paths, MCP arguments), Claude Code's rule strings, a permission prompt's suggestions, slash command arguments and, on each session line, the permission rules of all five settings layers and the repo's remote URL, masked by the mod's own patterns. Masking catches the obvious forms only: a secret passed as a separate word (`--password x`, `curl -u user:pass`) stays readable, and the other gaps are listed in [docs/design.md, Decision log](docs/design.md#decision-log). File contents, prompt text and tool output are never logged. The log folder is denied to the covered write tools, not to reads; anyone who can read the user's home folder can read it. The mod never deletes log files.
+- **The log holds arguments and rules.** The always-on log records each call's arguments (a Bash command, file paths, MCP arguments), Claude Code's rule strings, a permission prompt's suggestions, slash command arguments and, on each session line, the permission rules of all five settings layers and the repo's remote URL, masked by the mod's own patterns. Masking catches the obvious forms only: a secret passed as a separate word (`--password x`, `curl -u user:pass`) stays readable, and the other gaps are listed in [docs/design/logging.md, Decision log](docs/design/logging.md#decision-log). File contents, prompt text and tool output are never logged. The log folder is denied to the covered write tools, not to reads; anyone who can read the user's home folder can read it. The mod never deletes log files.
 
 ## Conditional limitations
 
-These depend on Claude Code behaviour recorded in [docs/design.md, Assumptions](docs/design.md#assumptions).
+These depend on Claude Code behaviour recorded in [docs/design/assumptions.md](docs/design/assumptions.md#assumptions).
 
 - The subagent Bash deny sees the agent id: `tool.call` and `tool.check` carry it, and it is absent on the main loop (row 2, verified).
 - Assignment binding uses `agent.spawn`, which resolved before the subagent's first tool call in every probe. That order is observed, not guaranteed; a lost race costs a denial, never wider access (row 10, verified).

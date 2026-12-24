@@ -1,6 +1,6 @@
 /**
  * The one shipped profile, keyed by name. Commit is `-m` only and push is exact-only:
- * see docs/design.md, "Baseline". No `as const`: loadConfig's default needs mutable lists.
+ * see docs/design/concepts.md, "Baseline". No `as const`: loadConfig's default needs mutable lists.
  */
 export const builtinProfiles = {
   "git-write": {

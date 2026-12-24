@@ -314,14 +314,14 @@ The guards check the paths that native `Edit` and `Write`, the mcp-workspace wri
 - In a headless run, such as mcp-coder's automation, these asks are denies.
 - In native mode a "cannot verify" ask is a deny, and the risky-file asks leave the call to Claude Code; the field asks and the `.mode-gate.json` ask still ask.
 
-These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/workflows/**` and `.git/**`. The full tiers are in [docs/design.md, Protected paths](docs/design.md#protected-paths) and in [SECURITY.md](SECURITY.md). No profile unlocks a protected path for these tools.
+These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/workflows/**` and `.git/**`. The full tiers are in [docs/design/protected-paths.md](docs/design/protected-paths.md#protected-paths) and in [SECURITY.md](SECURITY.md). No profile unlocks a protected path for these tools.
 
 ## Subagents
 
 - A parent assigns profiles to a subagent with the first line of its Agent prompt, `mode-gate-profiles: a, b`. An absent or empty marker assigns no profile: the subagent gets the baseline only, under the inherited deny and ask lists below.
 - The Agent call is denied when the marker names a profile the caller does not hold, a non-delegable one or an unknown one.
 - The assignment applies to the spawned subagent by its agent id. A subagent's effective rules are the baseline, its assigned profiles, and the main session's deny and ask lists: those lists apply to every subagent.
-- Any call with an agent id is a subagent call. Engine forks (compaction, memory) and teammates carry one, which is documented, not observed (assumption row 21 in [docs/design.md](docs/design.md#assumptions)).
+- Any call with an agent id is a subagent call. Engine forks (compaction, memory) and teammates carry one, which is documented, not observed (assumption row 21 in [docs/design/assumptions.md](docs/design/assumptions.md#assumptions)).
 - A subagent's Bash call needs an active allow rule. An unbound subagent gets only the deny and ask rules of the active profiles, so it needs a baseline allow rule; a bound subagent also gets the allow rules of its assigned profiles. A hook's allow does not help, so the `npm run` scripts that Bash-using agents run belong in the baseline, not in a project profile.
 - A subagent's refused Bash call then ends with a profile hint: the profiles its parent could assign, the profiles only the main session can switch on (`/gate-on <names>` there), or `stop and report this step to your parent` when no profile would help. A headless subagent's converted ask carries the same hint instead of the profile list.
 - `/gate-off` takes a profile from every subagent it was assigned to; `/gate-on` does not give the delegated copies back.
@@ -370,7 +370,7 @@ This example is not checked by a test; run it by hand to try it.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset.
 - **Permission modes.** The mod is built for the default permission modes; auto and bypass mode are out of scope.
 - **The log holds arguments and rules**, masked for the obvious secret forms only (see [Decision log](#decision-log)); the mod never deletes it.
-- **Conditional limitations** (from the assumptions in [docs/design.md](docs/design.md#assumptions)):
+- **Conditional limitations** (from the assumptions in [docs/design/assumptions.md](docs/design/assumptions.md#assumptions)):
   - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other for the calls a rule set or guard matches (row 11); an unmatched non-Bash call keeps Claude Code's verdict, which is allow there (see Subagents above).
   - Assignment binding uses `agent.spawn`; its order is observed, not guaranteed, and a lost race costs a denial, never wider access (row 10).
   - A module that fails to load leaves everything ungated; `claude plugin validate` in CI catches parse errors and `import()` (row 18).

@@ -1,5 +1,5 @@
 // Fail-closed guard: every gating hook registered in plugin/hooks/register.ts must have a .catch handler.
-// Gating events are those that can allow or deny a call (see docs/design.md, "Failure").
+// Gating events are those that can allow or deny a call (see docs/design/security-model.md, "Failure").
 // A registration is a call to the `on` parameter of `register`: on(event, matcher?, hook).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
