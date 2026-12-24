@@ -202,10 +202,14 @@ const READ = { tool: "Read", input: { file_path: "x" }, approver: "person" } as 
 const BASH = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 const SKILL = { tool: "Skill", input: { skill: "review" }, approver: "person" } as const;
 
-test("a Skill call goes into its loop's history, and another loop's stays apart", async ($, on) => {
+const RAN = { tool_name: "Skill", tool_input: { skill: "review" }, tool_use_id: "t1" } as const;
+
+test("a Skill call that ran goes into its loop's history, and another loop's stays apart", async ($, on) => {
   const h = harness(on);
+  on("classic.PostToolUse", () => CONTEXT);
   await $.session.start(begin());
   await $.tool.check(SKILL);
+  await $.classic.PostToolUse({ ...RAN, tool_response: "" });
   await h.drained();
   await $.tool.check(BASH);
   await $.tool.check({ ...BASH, agentId: "a1" });
@@ -216,15 +220,38 @@ test("a Skill call goes into its loop's history, and another loop's stays apart"
   expect(agent).toMatchObject({ tool: "Bash", agent: "a1", skills: [] });
 });
 
-test("a typed /name goes into the main loop's history, a gate-* command does not", async ($, on) => {
+test("a Skill call answered ask and then refused stays out of the history", async ($, on) => {
+  const h = harness(on, { check: () => ({ decision: "ask" }) });
+  on("classic.PermissionDenied", () => ({ retry: false }));
+  await $.session.start(begin());
+  await $.tool.check(SKILL);
+  await $.classic.PermissionDenied({ ...RAN, reason: "no" });
+  await $.tool.check(BASH);
+  await h.drained();
+  expect(linesOf(h, "check")).toEqual([
+    expect.objectContaining({ tool: "Skill", verdict: "ask" }),
+    expect.objectContaining({ tool: "Bash", skills: [] }),
+  ]);
+  expect(h.gate()?.skills).toBeUndefined();
+});
+
+// A typed /review expands its skill while the command runs; /compact is a built-in and expands none.
+test("a typed /name that runs a skill goes into the main loop's history; a built-in or gate-* command does not", async ($, on) => {
   const h = harness(on);
+  on("skill.prompt", () => ({ text: "marked" }));
+  on("command.run", { command: "review" }, async () => {
+    await $.skill.prompt({ skill: "review", text: "SKILL-TEXT" });
+    return { text: "ran" };
+  });
   on("command.run", () => ({ text: "ran" }));
   await $.session.start(begin());
   await $.command.run(run("review"));
+  await $.command.run(run("compact"));
   await $.command.run(run("gate-status"));
   await $.tool.check(BASH);
   await h.drained();
-  expect(linesOf(h, "command").map((l) => l["command"])).toEqual(["review", "gate-status"]);
+  const commands = linesOf(h, "command").map((l) => l["command"]);
+  expect(commands).toEqual(["review", "compact", "gate-status"]);
   expect(linesOf(h, "check")[0]).toMatchObject({ skills: ["review"] });
   expect(h.gate()?.skills).toEqual({ main: ["review"] });
 });

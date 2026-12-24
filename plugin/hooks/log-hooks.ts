@@ -9,7 +9,6 @@ import { MAX_PART_BYTES, currentPart, logFileName, packLines, sessionFiles } fro
 import { agentFields, checkFields, machineName, maskDeep, sessionFields } from "./log-lines";
 import type { OriginLike, SessionFacts } from "./log-lines";
 import { joinPath } from "./paths";
-import type { Call } from "./policy";
 import type { SetupInput, SourceRead } from "./setup";
 
 type Fields = Record<string, unknown>;
@@ -31,6 +30,9 @@ export interface LogWiring {
 
 type Trigger = SessionFacts["trigger"];
 
+/** A state step a line applies in the drain, such as a skill going into its loop's history. */
+type Step = (g: GateState | undefined) => GateState;
+
 /** What a line is stamped with, started in the hook, so the drain cannot see a later session. */
 interface Stamp {
   time: Promise<number | undefined>;
@@ -42,7 +44,7 @@ interface EventLine {
   kind: string;
   stamp: Stamp;
   fields: (g: LoadedGate, wiring: LogWiring) => Fields | Promise<Fields>;
-  after?: (g: GateState | undefined) => GateState;
+  after?: Step;
   trigger?: undefined;
 }
 
@@ -62,13 +64,27 @@ interface Queued {
   line: QueuedLine;
 }
 
-// Module variables: a hot reload empties them, and they hold nothing that must survive one.
+// Module variables: a hot reload empties them. That loses the agent types already noted and
+// the session ids already seen, so the next line under the same id repeats its `new-session`
+// session line.
 let queue: Queued[] = [];
 let chain: Promise<void> = Promise.resolve();
 // Agent id to type, from the agent lines, in queue order: tool.check carries no type.
 const agentTypes = new Map<string, string>();
 // The session ids a session line was written under; /clear, /resume and /branch raise no start.
 const seen = new Set<string>();
+// Per skill name, how often skill.prompt expanded it: a command that ran a skill raised one.
+const expansions = new Map<string, number>();
+
+/** How often a skill's prompt was expanded; a command compares it before and after next(e). */
+export function expansionsOf(skill: string): number {
+  return expansions.get(skill) ?? 0;
+}
+
+/** Counts one expansion of a skill's prompt, so the command that typed it knows it ran a skill. */
+export function noteExpansion(skill: string): void {
+  expansions.set(skill, expansionsOf(skill) + 1);
+}
 
 // The type of an agent whose start was logged, for its check lines; undefined when unknown.
 function agentTypeOf(agentId: string | undefined): string | undefined {
@@ -263,7 +279,7 @@ export function enqueue($: EngineInterface, wiring: LogWiring, line: QueuedLine)
 }
 
 /** What a logging hook's builder hands back: the line's own fields and, maybe, a state step. */
-type Built = { fields: Fields; after?: QueuedLine["after"] } | undefined;
+type Built = { fields: Fields; after?: Step | undefined } | undefined;
 
 // A floor without next.origin, or a getter that throws, reads as unknown.
 function originOf(next: { readonly origin?: OriginLike }): OriginLike | undefined {
@@ -309,11 +325,25 @@ function skillsOf(g: LoadedGate, loop: string): string[] {
 }
 
 // The skill a Skill call runs; undefined for any other call.
-function skillOf(call: Call): string | undefined {
-  const { toolName, input } = call;
+function skillOf(toolName: unknown, input: unknown): string | undefined {
   if (toolName !== "Skill" || typeof input !== "object" || input === null) return undefined;
   const skill: unknown = new Map(Object.entries(input)).get("skill");
   return typeof skill === "string" ? skill : undefined;
+}
+
+/**
+ * The state step of a call that ran: a Skill call goes first in its loop's skill history. Taken
+ * from the call's end, not its check, so an ask the person refuses never counts as run.
+ */
+export function ranSkill(e: {
+  tool_name: string;
+  tool_input: unknown;
+  agent_id?: string | undefined;
+}): Step | undefined {
+  const skill = skillOf(e.tool_name, e.tool_input);
+  if (skill === undefined) return undefined;
+  const loop = e.agent_id ?? "main";
+  return (g) => withSkill(g, loop, skill);
 }
 
 type CheckFacts = Parameters<typeof checkFields>[0];
@@ -323,8 +353,7 @@ type HookFacts = Omit<CheckFacts, "active" | "skills" | "root" | "promptId" | "a
 
 /**
  * One check line; its fields are built in the drain, with the round's wiring and gate, so the root
- * and the agent type are read there. Without `active` the line takes the drain's. A Skill call
- * that is not denied goes first in its loop's skill history.
+ * and the agent type are read there. Without `active` the line takes the drain's.
  */
 export function checkLine(
   stamp: Stamp,
@@ -332,8 +361,7 @@ export function checkLine(
   facts: HookFacts,
 ): QueuedLine {
   const loop = facts.call.agentId ?? "main";
-  const skill = facts.decision.verdict === "deny" ? undefined : skillOf(facts.call);
-  const line: EventLine = {
+  return {
     kind: "check",
     stamp,
     fields: async (g, wiring) =>
@@ -346,7 +374,6 @@ export function checkLine(
         agentType: agentTypeOf(facts.call.agentId),
       }),
   };
-  return skill === undefined ? line : { ...line, after: (g) => withSkill(g, loop, skill) };
 }
 
 type AgentFacts = Parameters<typeof agentFields>[0];

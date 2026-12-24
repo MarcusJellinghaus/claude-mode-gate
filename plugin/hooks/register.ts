@@ -54,10 +54,13 @@ import {
   checkLine,
   currentLogFile,
   enqueue,
+  expansionsOf,
   logFlushed,
   logSession,
   logged,
+  noteExpansion,
   promptIdOf,
+  ranSkill,
   readSettings,
   sessionLogTexts,
   spawnLine,
@@ -570,8 +573,12 @@ export const register: Register = (on) => {
   on("classic.PermissionDenied", ($, e, next) =>
     logged($, wiringOf($), e, next, "denied", () => ({ fields: deniedFields(e) })),
   ).catch(($, e, next) => next(e));
+  // A Skill call enters its loop's history once it ran, not at its check: an ask can be refused.
   on("classic.PostToolUse", ($, e, next) =>
-    logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, false) })),
+    logged($, wiringOf($), e, next, "done", () => ({
+      fields: doneFields(e, false),
+      after: ranSkill(e),
+    })),
   ).catch(($, e, next) => next(e));
   on("classic.PostToolUseFailure", ($, e, next) =>
     logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, true) })),
@@ -594,9 +601,11 @@ export const register: Register = (on) => {
       fields: agentFields({ agentId: e.agent_id, agentType: e.agent_type }),
     })),
   ).catch(($, e, next) => next(e));
-  on("skill.prompt", ($, e, next) =>
-    logged($, wiringOf($), e, next, "skill", () => ({ fields: skillFields(e) })),
-  ).catch(($, e, next) => next(e));
+  // Counted before next(e), so a typed /name whose next(e) expands this skill sees it.
+  on("skill.prompt", ($, e, next) => {
+    noteExpansion(e.skill);
+    return logged($, wiringOf($), e, next, "skill", () => ({ fields: skillFields(e) }));
+  }).catch(($, e, next) => next(e));
   on("tool.judge", ($, e, next) =>
     logged($, wiringOf($), e, next, "judge", (r) => ({
       fields: judgeFields(e.tool, e.tool_use_id, e.agentId, r),
@@ -622,14 +631,16 @@ export const register: Register = (on) => {
   // Before the gate-* hooks: registrations nest in order and those answer without next. No
   // .catch: the engine hands an error inside next to the outermost .catch, which would answer in
   // place of the gate-* ones. Its own failure skips the mod's whole command.run chain, so a
-  // gate-* command then changes nothing. Every other command goes into the main loop's history.
-  on("command.run", ($, e, next) =>
-    logged($, wiringOf($), e, next, "command", () => {
+  // gate-* command then changes nothing. Only a command that expanded its own skill during
+  // next(e) goes into the main loop's history; a built-in such as /compact expands none.
+  on("command.run", ($, e, next) => {
+    const before = expansionsOf(e.command);
+    return logged($, wiringOf($), e, next, "command", () => {
       const fields = commandFields(e);
-      if (e.command.startsWith("gate-")) return { fields };
+      if (expansionsOf(e.command) === before) return { fields };
       return { fields, after: (g) => withSkill(g, "main", e.command) };
-    }),
-  );
+    });
+  });
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));
