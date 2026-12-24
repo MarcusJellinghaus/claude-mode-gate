@@ -106,7 +106,9 @@ describe("snapshot hints", () => {
 
 describe("snapshot status", () => {
   it("lists an active repo profile with its description", () => {
-    expect(statusText(nativeGate())).toContain("Active profiles: repo-push (Push from this repo)");
+    expect(statusText(nativeGate(), "/repo/logs")).toContain(
+      "Active profiles: repo-push (Push from this repo)",
+    );
   });
 });
 

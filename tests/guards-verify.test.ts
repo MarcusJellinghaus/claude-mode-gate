@@ -17,7 +17,7 @@ const SETTINGS = deny(".claude/settings*.json is protected: Claude Code settings
 const PLUGINS = deny("~/.claude/plugins/** is protected: installed plugins run as code");
 const BASHRC = deny("~/.bashrc is protected: the shell runs it at start");
 const CONFIG = deny("the mod's config file is protected: it holds the mod's rules");
-const LOG = deny("the mod's log file is protected: it records the mod's decisions");
+const LOG = deny("<logDir>/** is protected: the mod's log");
 const PACKAGE = ask("package.json needs approval: npm runs its scripts");
 const NO_HOME = "no home folder to check a path outside the project";
 const CONFIG_FILE = `${HOME}\\.config\\mode-gate\\config.json`;
@@ -154,10 +154,10 @@ describe("checkPaths: resolved paths", () => {
   });
 
   it("matches a symlinked log folder through its walked realPath, file missing", async () => {
-    const logFile = `${PROJECT}\\logs\\mode-gate.log.jsonl`;
-    const realLog = await walked(logFile, { [`${PROJECT}\\logs`]: "E:\\logs" });
-    const ctx = { ...CTX, logFiles: [logFile, realLog] };
-    const path = "E:\\logs\\mode-gate.log.jsonl";
+    const logDir = `${PROJECT}\\logs`;
+    const realLog = await walked(logDir, { [logDir]: "E:\\logs" });
+    const ctx = { ...CTX, logDirs: [logDir, realLog] };
+    const path = "E:\\logs\\tool-calls-2026-10-09-s1.jsonl";
     expect(run(edit(path), { ctx })).toStrictEqual({ result: LOG, path });
   });
 
@@ -231,9 +231,9 @@ describe.each([[[]], [[""]], [["   "]], [["relative/home"]]])(
     });
 
     it("denies the config file and a log file outside the project", () => {
-      const logCtx = { ...ctx, logFiles: ["D:\\mg\\mode-gate.log.jsonl"] };
+      const logCtx = { ...ctx, logDirs: ["D:\\mg"] };
       expect(run(edit(CONFIG_FILE), { ctx })?.result).toStrictEqual(CONFIG);
-      expect(run(edit("D:\\mg\\mode-gate.log.jsonl"), { ctx: logCtx })?.result).toStrictEqual(LOG);
+      expect(run(edit("D:\\mg\\new.jsonl"), { ctx: logCtx })?.result).toStrictEqual(LOG);
     });
 
     it("asks for a ~ path", () => {

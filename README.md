@@ -4,7 +4,7 @@ A Claude Code mod with switchable permission profiles. It starts from Claude Cod
 
 **Status:** version 0, pre-release. The features of Drafts 01 to 15 are implemented: the config loader, the commands below, the permission gate, the path guards and the subagent profile assignments. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
-Requires Claude Code 2.1.326 or newer.
+Requires Claude Code 2.1.334 or newer.
 
 The mod is built for Claude Code's default permission modes. Auto and bypass mode are out of scope.
 
@@ -26,7 +26,7 @@ Then run `/gate-setup` (see [Setup](#setup)).
 
 ## Setup
 
-Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band says `mode-gate: native`, `/gate-status` and `/gate-check` say `no file, native mode`, and nothing is logged.
+Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band says `mode-gate: native`, `/gate-status` and `/gate-check` say `no file, native mode`. The [log](#decision-log) is on from the start.
 
 `/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
 
@@ -67,7 +67,7 @@ In native mode the mod skips:
 
 What still applies: Claude Code's deny, the protected-path denies, the "cannot verify" deny, the field asks, the `.mode-gate.json` ask, the active profiles' rules, the assignment check on Agent calls, the version check, an organisation `deny` ceiling and the headless rule (the mod's own asks are denies where nobody can answer). A profile allow never lifts a Claude Code ask that comes from a rule, setting, hook or plugin. An unknown Claude Code verdict asks as malformed input.
 
-Without a user file nothing is logged; a native user file logs to its `logDir`.
+The [log](#decision-log) is on in native mode too, with or without a user file.
 
 The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [Headless runs and starting profiles](#headless-runs-and-starting-profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
 
@@ -77,7 +77,7 @@ In native mode a user or built-in profile wins over a repo profile of the same n
 
 ## What it can reach
 
-**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, the decision log and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log file, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
+**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, its log folder and files, Claude Code's settings (through `$.settings.read`) and, for the log's session line, its own `plugin.json`, `/etc/hostname`, `/.dockerenv` and `/run/.containerenv`; it calls `$.fs.stat` to resolve paths. It writes the log files, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
 
 **The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under What it allows, git.
 
@@ -182,17 +182,18 @@ Switched off: git-write
 Active: none
 ```
 
-- `/gate-status` shows the baseline, the active profiles and the config state. In native mode the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`. `/gate-status`:
+- `/gate-status` shows the baseline, the active profiles, the config state and the log. In native mode the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`. The last line is `Log: on, <file>`, `Log: failing (<reason>), <file>` while writes fail, or `Log: failing (no home folder)` when there is no log folder. The file is this session's current log file; before its first line, or when it cannot be looked up, the folder shows instead. `/gate-status`:
 
 ```text
 Baseline: 3 allow, 1 ask, 1 deny rules
 Active profiles: git-write (Commit and push with git)
 Config: /home/me/.config/mode-gate/config.json (loaded)
 Warnings: none
+Log: on, /home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl
 ```
 
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
-- `/gate-why [n]` shows this session's last n verdicts (default 10) from the decision log, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. Without a user config nothing is logged, and it says so. A `-` marks an absent tool, rule or profile:
+- `/gate-why [n]` shows this session's last n verdicts (default 10) from its log files, with the rule and profile that decided them. An n that is not a positive integer prints a usage line and shows 10. Without a session id it says `Log: failing (no session id)`, without a log folder `Log: failing (no home folder)`. A `-` marks an absent tool, rule or profile:
 
 ```text
 Last 2 verdicts (this session):
@@ -265,22 +266,49 @@ While the Claude Code version check has not passed, the line ends with ` (versio
 
 ## Decision log
 
-The mod writes one JSON line per verdict to `logs/mode-gate.log.jsonl` (or the folder `logDir` names). The log is a window of the last 1000 verdicts, not a full history. Every verdict is logged, Claude Code's denies and calls without a tool-call id included, with the time, verdict, source, matched rule and profile, agent, tool and session; no arguments are recorded. Nothing is logged without a user config. Add the log folder to your `.gitignore`.
+The log is always on, in native mode and without a user config too. The mod writes one JSON line per permission decision (`kind: "check"`) to this session's file of the day in its log folder: `tool-calls-YYYY-MM-DD-<session>.jsonl` (the day in UTC), continued in `tool-calls-YYYY-MM-DD-<session>-2.jsonl` and so on past 1 MiB. Every line has `kind`, `time` (ISO 8601, UTC) and `session`. A `check` line adds the tool, its call id and agent, the verdict, source, matched rule and profile, the active profiles, Claude Code's own verdict fields (`claude`), the ceiling, the approver (`none` when nobody can be asked), the prompt id and what the call works on: a Bash command (cut at 1000 characters), a file path and whether it lies inside the project, a skill name, or an MCP tool's server and arguments (each cut at 200 characters). It also names the last 5 skills that ran in its loop (the main session or one subagent): a `Skill` call once it finished, and a typed `/name` that expanded its skill; a refused ask, built-in commands such as `/compact` and `/gate-*` commands are left out. It also names the subagent's type when its start was logged.
 
-- Each verdict costs an exists check, a read of up to about 1000 lines and a full rewrite. Writes within a session are serialised.
-- Entries can be lost when two sessions share the folder, or briefly during a hot reload.
-- A malformed line is kept until it ages out.
+Around the decisions the log records the rest of a call's life and its context, one line each:
+
+| `kind`      | Written when                                                                    |
+| ----------- | ------------------------------------------------------------------------------- |
+| `session`   | a session starts, `/gate-on` or `/gate-off` runs, or a settings file changes    |
+| `prompted`  | Claude Code shows a permission prompt, with its suggestions                     |
+| `denied`    | a call is refused                                                               |
+| `done`      | a call ends, with `ok`, `interrupted` and its duration                          |
+| `judge`     | the classifier or a hook judges a call                                          |
+| `prompt`    | a prompt is sent: its id, source and permission mode                            |
+| `command`   | a slash command runs, with its arguments                                        |
+| `skill`     | a skill loads: its source, file and allowed tools                               |
+| `agent`     | a subagent starts: its type, model, permission mode and profiles                |
+| `tools`     | the session lists its tools                                                     |
+| `described` | a tool is described: who provides it, its MCP server and whether it is deferred |
+| `offered`   | a loop's model is offered a tool, or not                                        |
+
+A `session` line holds the machine name, the platform and OS, whether it runs in a container or interactively, the Claude Code, mod and model versions, the plugin folder, the working folder, the project root and repo, the mod's mode, config file and profiles, and the permission settings and enabled plugins of the five settings layers (user, project, local, flag, policy) in full; no other setting. A new session id gets one by itself before its first other line, so `/clear`, `/resume` and `/branch` each start their file with one.
+
+- Never logged: file contents (`Write` content, `Edit` strings), prompt text, skill text, tool descriptions, tool output and a failed call's error text.
+- Every string is masked before it is written: `Authorization` values, `*_TOKEN=`, `*_KEY=`, `*SECRET*=` and `*PASSWORD*=` values, credentials in URLs, and the whole value under a key named like a secret. Masking catches the obvious forms, not every secret.
+- The mod never deletes log files: delete old ones yourself.
+- The log folder is `~/.claude/mode-gate/logs/` under the home folder. The user config's `logDir` names another one: an absolute path, or a path relative to the session root. A `logDir` inside a project belongs in its `.gitignore`.
+- A `logDir` that equals or contains the project root or the home folder, such as `.` or `..`, is ignored with a warning, and the default folder is used. A link to such a folder is not caught.
+- Without a home folder (or with a `HOME` the repo's settings set) and no `logDir`, nothing is logged, and `/gate-status` says `Log: failing (no home folder)`.
+- The user config's `machine` key names this machine in the log. `MODE_GATE_MACHINE` wins over it; without either, `COMPUTERNAME`, `HOSTNAME` or `/etc/hostname` is used. A project's `.mode-gate.json` cannot set `logDir` or `machine`.
+- Older versions wrote `mode-gate.log.jsonl` in the same folder. The mod no longer writes it and leaves it in place.
+
+- No hook waits for the log: lines are queued and written after the call goes on, in order, all lines of one round with one read and rewrite per file. `/gate-why` and `/gate-status` wait for the queue, so they show the verdict just made.
+- Lines can be lost when two sessions write the same file, during a hot reload, when the config cannot be loaded, or when a write fails (that round's lines).
+- A line without a clock or a session id is skipped, and `/gate-status` shows `Log: failing (no clock)` or `Log: failing (no session id)`.
 - A rejected read, including a file over 4 MiB, fails the write and keeps the file as it is.
 - A UNC `logDir` (`\\server\share\...`) fails.
-- Waiting for queued log writes can push the permission check over Claude Code's hook budget; the call then fails closed.
-- While writes fail, `/gate-status` shows `log: failing`. The next successful write clears it.
+- While writes fail, `/gate-status` shows `Log: failing (<reason>)` with the error of the last failed write. The next successful write clears it.
 - A verdict from the gate's own failure path (the gate failed, call denied or asking) is not logged.
 
 ## Path guards
 
 The guards check the paths that native `Edit` and `Write`, the mcp-workspace write tools (`edit_file`, `save_file`, `append_file`, both fields of `move_file`, `delete_this_file`, `delete_directory`) and `github_issue_view` with a `body_file` name, also through symlinks and for files not there yet.
 
-- Denied: the mod's config and log files, `settings*.json` in any `.claude` folder, `~/.claude/plugins/**` and the shell profiles.
+- Denied: the mod's config file and its whole log folder, `settings*.json` in any `.claude` folder, `~/.claude/plugins/**` and the shell profiles.
 - Ask: files that the allowed `npm run` scripts, git and Claude Code run or load, such as `package.json`, `scripts/**`, the tool configs, `.mcp*.json`, `.github/workflows/**`, `.git/**`, any `.npmrc`, the rest of `.claude/` and `~/.claude.json`. The project's `.mode-gate.json` asks too: it holds the repo's mode-gate profiles.
 - A spelling the guard cannot check asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored.
 - In a headless run, such as mcp-coder's automation, these asks are denies.
@@ -306,7 +334,7 @@ A call is headless when its `tool.check` event has no `approver`: `-p` runs, SDK
 
 `MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload. After `/clear` it applies again in native mode, from the first config load after the reset; in mod mode it does not. An unknown name switches nothing on and shows as a warning in `/gate-status`. Without a user file it takes the built-in names; a repo profile's name counts as unknown. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
 
-A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`. Set them in the shell or in your user settings.
+A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME`. Set them in the shell or in your user settings.
 
 ```sh
 MODE_GATE_PROFILES=git-write claude -p "commit the staged changes"
@@ -341,6 +369,7 @@ This example is not checked by a test; run it by hand to try it.
 - **`session.start` `.catch`.** If its own write fails, `headless` reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset.
 - **Permission modes.** The mod is built for the default permission modes; auto and bypass mode are out of scope.
+- **The log holds arguments and rules**, masked for the obvious secret forms only (see [Decision log](#decision-log)); the mod never deletes it.
 - **Conditional limitations** (from the assumptions in [docs/design.md](docs/design.md#assumptions)):
   - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other for the calls a rule set or guard matches (row 11); an unmatched non-Bash call keeps Claude Code's verdict, which is allow there (see Subagents above).
   - Assignment binding uses `agent.spawn`; its order is observed, not guaranteed, and a lost race costs a denial, never wider access (row 10).

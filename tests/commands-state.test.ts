@@ -8,7 +8,9 @@ import {
   start,
   withConfig,
   withLogFailing,
+  withSkill,
 } from "../plugin/hooks/commands";
+import type { GateState } from "../plugin/hooks/commands";
 import type { LoadResult } from "../plugin/hooks/config";
 import type { BaseMode } from "../plugin/hooks/policy";
 import {
@@ -147,26 +149,36 @@ describe("start: a hot reload", () => {
 
 describe("reset", () => {
   it("keeps only logFailing and headless from a full state", () => {
-    const gate = reset(fullGate({ logFailing: true, headless: true }));
-    expect(gate).toStrictEqual({ active: [], started: true, logFailing: true, headless: true });
+    const gate = reset(fullGate({ logFailing: "disk full", headless: true }));
+    expect(gate).toStrictEqual({
+      active: [],
+      started: true,
+      logFailing: "disk full",
+      headless: true,
+    });
     expect(Object.keys(gate).sort()).toStrictEqual(["active", "headless", "logFailing", "started"]);
   });
 
-  it("keeps false values", () => {
-    expect(reset(fullGate({ logFailing: false, headless: false }))).toStrictEqual({
+  it("drops the skill history", () => {
+    const gate = reset(fullGate({ skills: { main: ["review"] } }));
+    expect("skills" in gate).toBe(false);
+  });
+
+  it("keeps a false headless", () => {
+    expect(reset(fullGate({ headless: false }))).toStrictEqual({
       active: [],
       started: true,
-      logFailing: false,
+      logFailing: "write failed",
       headless: false,
     });
   });
 
   it.each([true, false])("keeps versionOk %s", (versionOk) => {
-    const gate = reset(fullGate({ logFailing: true, headless: true, versionOk }));
+    const gate = reset(fullGate({ logFailing: "disk full", headless: true, versionOk }));
     expect(gate).toStrictEqual({
       active: [],
       started: true,
-      logFailing: true,
+      logFailing: "disk full",
       headless: true,
       versionOk,
     });
@@ -257,41 +269,107 @@ describe("replaceConfig", () => {
 });
 
 describe("withLogFailing", () => {
-  it("clearing a gate without the flag returns the same object", () => {
-    const before = { active: ["git-write"], started: true };
-    expect(withLogFailing(before, false)).toBe(before);
+  const unflagged = { active: ["git-write"], started: true };
+
+  it("clearing a gate without a reason returns the same object", () => {
+    expect(withLogFailing(unflagged, undefined)).toBe(unflagged);
   });
 
-  it("clearing a gate flagged false returns the same object", () => {
-    const before = fullGate({ logFailing: false });
-    expect(withLogFailing(before, false)).toBe(before);
+  it("clears a set reason, removing the key", () => {
+    const before = fullGate({ logFailing: "disk full" });
+    const after = withLogFailing(before, undefined);
+    expect("logFailing" in after).toBe(false);
+    const { logFailing, ...rest } = before;
+    expect(logFailing).toBe("disk full");
+    expect(after).toStrictEqual(rest);
   });
 
-  it("clears a set flag to false", () => {
-    const before = fullGate({ logFailing: true });
-    expect(withLogFailing(before, false)).toStrictEqual({ ...before, logFailing: false });
-  });
-
-  it("sets the flag on an unflagged gate", () => {
-    const before = fullGate({ logFailing: false });
-    expect(withLogFailing(before, true)).toStrictEqual({ ...before, logFailing: true });
-  });
-
-  it("returns a gate already flagged as the same object", () => {
-    const before = fullGate({ logFailing: true });
-    expect(withLogFailing(before, true)).toBe(before);
-  });
-
-  it("starts from a fresh state when there is no gate", () => {
-    expect(withLogFailing(undefined, true)).toStrictEqual({
-      active: [],
-      started: false,
-      logFailing: true,
+  it("sets a reason on an unflagged gate", () => {
+    expect(withLogFailing(unflagged, "disk full")).toStrictEqual({
+      ...unflagged,
+      logFailing: "disk full",
     });
   });
 
-  it("keeps the flag through reset", () => {
-    expect(reset(withLogFailing(fullGate({ logFailing: false }), true)).logFailing).toBe(true);
+  it("changes a different reason", () => {
+    const before = fullGate({ logFailing: "disk full" });
+    expect(withLogFailing(before, "denied")).toStrictEqual({ ...before, logFailing: "denied" });
+  });
+
+  it("returns a gate with the same reason as the same object", () => {
+    const before = fullGate({ logFailing: "disk full" });
+    expect(withLogFailing(before, "disk full")).toBe(before);
+  });
+
+  it("starts from a fresh state when there is no gate", () => {
+    expect(withLogFailing(undefined, "disk full")).toStrictEqual({
+      active: [],
+      started: false,
+      logFailing: "disk full",
+    });
+  });
+
+  it("keeps the reason through reset", () => {
+    expect(reset(withLogFailing(unflagged, "disk full")).logFailing).toBe("disk full");
+  });
+});
+
+describe("withSkill", () => {
+  const skillsOf = (gate: GateState, loop: string): string[] | undefined =>
+    new Map(Object.entries(gate.skills ?? {})).get(loop);
+
+  it("starts a history on a gate without one, keeping the rest", () => {
+    const before = { active: ["git-write"], started: true };
+    expect(withSkill(before, "main", "review")).toStrictEqual({
+      ...before,
+      skills: { main: ["review"] },
+    });
+  });
+
+  it("starts from a fresh state when there is no gate", () => {
+    expect(withSkill(undefined, "main", "review")).toStrictEqual({
+      active: [],
+      started: false,
+      skills: { main: ["review"] },
+    });
+  });
+
+  it("puts the newest skill first and returns a new gate", () => {
+    const before = fullGate({ skills: { main: ["review"] } });
+    const after = withSkill(before, "main", "plan");
+    expect(skillsOf(after, "main")).toStrictEqual(["plan", "review"]);
+    expect(after).not.toBe(before);
+    expect(skillsOf(before, "main")).toStrictEqual(["review"]);
+  });
+
+  it("keeps a repeated skill as a new entry", () => {
+    const after = withSkill(fullGate({ skills: { main: ["review"] } }), "main", "review");
+    expect(skillsOf(after, "main")).toStrictEqual(["review", "review"]);
+  });
+
+  it("keeps the newest 5", () => {
+    const skills = { main: ["e", "d", "c", "b", "a"] };
+    const after = withSkill(fullGate({ skills }), "main", "f");
+    expect(skillsOf(after, "main")).toStrictEqual(["f", "e", "d", "c", "b"]);
+  });
+
+  it("keeps each loop's history apart", () => {
+    const before = fullGate({ skills: { main: ["review"], "agent-1": ["plan"] } });
+    const after = withSkill(before, "agent-1", "test");
+    expect(after.skills).toStrictEqual({ main: ["review"], "agent-1": ["test", "plan"] });
+  });
+
+  it.each(["__proto__", "constructor"])("stores the loop %s as an own key", (loop) => {
+    const after = withSkill({ active: [], started: true }, loop, "review");
+    expect(Object.hasOwn(after.skills ?? {}, loop)).toBe(true);
+    expect(skillsOf(after, loop)).toStrictEqual(["review"]);
+    expect(Object.getPrototypeOf(after.skills)).toBe(Object.prototype);
+  });
+
+  it("starts over when the stored history is not an array", () => {
+    const skills = { main: "review" } as unknown as Record<string, string[]>;
+    const after = withSkill(fullGate({ skills }), "main", "plan");
+    expect(skillsOf(after, "main")).toStrictEqual(["plan"]);
   });
 });
 

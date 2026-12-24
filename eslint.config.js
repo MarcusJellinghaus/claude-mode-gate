@@ -56,6 +56,8 @@ export default tseslint.config(
       "plugin/hooks/register.ts",
       "plugin/tests/harness.ts",
       "plugin/tests/guard-hooks.test.ts",
+      "plugin/tests/log-events.test.ts",
+      "plugin/tests/log-hooks.test.ts",
     ],
     rules: {
       "@typescript-eslint/no-misused-promises": [

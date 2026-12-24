@@ -39,6 +39,7 @@ export type ModeGateLoadResult =
       config: ModeGateConfig;
       configPath?: string;
       logDir: string;
+      machine?: string;
       startProfiles: string[];
       warnings: ModeGateIssue[];
     }
@@ -57,11 +58,12 @@ export interface ModeGateState {
   active: string[];
   started: boolean;
   headless?: boolean;
-  logFailing?: boolean;
+  logFailing?: string;
   assignments?: Record<string, { parent: string; profiles: string[] }>;
   pending?: Record<string, { requested: string[]; caller: string }>;
   versionOk?: boolean;
   repoProfiles?: Record<string, ModeGateProfile>;
+  skills?: Record<string, string[]>;
 }
 
 declare module "claude-code" {

@@ -3,7 +3,7 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
 import { RELOAD_FAILED } from "../hooks/setup";
-import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+import { HOME, LOG_DIR, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
 const BAND = {
   hasSurvey: false,
@@ -80,8 +80,10 @@ test("the band shows the version suffix below the floor", async ($, on) => {
 
 test("the band is neutral after session.end and reads a failed lazy load", async ($, on) => {
   let content = "{}";
-  harness(on, { read: () => Promise.resolve(content) });
+  const h = harness(on, { read: () => Promise.resolve(content) });
   await $.session.start(begin());
+  // The start's session line loads nothing after the reset once the queue is drained.
+  await h.drained();
   await $.session.end(clear);
   const ui = await mountBand($);
   const neutral = await bandOf(ui);
@@ -216,7 +218,16 @@ const NAMES = [
   "gate-explain",
   "gate-setup",
 ];
-const FIVE = ["MODE_GATE_PROFILES", "MODE_GATE_CONFIG", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"];
+const ENV_NAMES = [
+  "MODE_GATE_PROFILES",
+  "MODE_GATE_CONFIG",
+  "XDG_CONFIG_HOME",
+  "HOME",
+  "USERPROFILE",
+  "MODE_GATE_MACHINE",
+  "COMPUTERNAME",
+  "HOSTNAME",
+];
 const userFile = (allow: readonly string[]): string => JSON.stringify({ baseline: { allow } });
 const BROKEN = { [USER_CONFIG]: "{" };
 
@@ -255,21 +266,24 @@ test("a second session.start keeps the session's state and updates headless", as
 
 const other: SessionEndInput = { ...clear, reason: "other" };
 for (const end of [clear, other]) {
+  // Every log write is refused, so the /gate-on line cannot clear the seeded reason.
   test(`a session.end (${end.reason}) resets the state without reading a file`, async ($, on) => {
     const seed = {
       assignments: { a: { parent: "main", profiles: ["x"] } },
       pending: { p: { requested: ["x"], caller: "main" } },
-      logFailing: true,
+      logFailing: "disk full",
+      skills: { main: ["review"] },
     };
-    const h = harness(on, { seed });
+    const h = harness(on, { seed, write: () => true });
     await $.session.start(begin());
     await $.command.run(run("gate-on", "git-write"));
+    await h.drained();
     const before = h.log.length;
     await $.session.end(end);
     expect(h.gate()).toEqual({
       active: [],
       started: true,
-      logFailing: true,
+      logFailing: expect.any(String),
       headless: false,
       versionOk: true,
     });
@@ -285,6 +299,7 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   const h = harness(on);
   await $.session.start(begin());
   await $.command.run(run("gate-on", "git-write"));
+  await h.drained();
   await $.session.end(clear);
   const status = await $.command.run(run("gate-status"));
   expect(h.gate()?.active).toEqual([]);
@@ -303,7 +318,7 @@ test("session.start registers the seven commands, all but gate-setup immediate",
   expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain", "gate-setup"]);
 });
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = `${HOME}/.claude/mode-gate/logs/tool-calls-1970-01-01-s1.jsonl`;
 const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 
 test("/gate-why after one logged check shows it", async ($, on) => {
@@ -319,8 +334,18 @@ test("/gate-why reads the log in the configured logDir", async ($, on) => {
   await $.session.start(begin());
   await $.tool.check(ASKED);
   const { text } = await $.command.run(run("gate-why"));
-  expect(h.log).toContain("fs.exists /repo/out/mode-gate.log.jsonl");
+  expect(h.log).toContain("fs.read /repo/out/tool-calls-1970-01-01-s1.jsonl");
   expect(text).toMatch(/^Last 1 verdicts/);
+});
+
+// The other session's line sits in this session's file, so only its session field tells them apart.
+test("/gate-why shows only this session's verdicts", async ($, on) => {
+  const other = { kind: "check", time: "t", session: "s2", verdict: "ask", source: "x" };
+  harness(on, { files: { [USER_CONFIG]: "{}", [LOG]: `${JSON.stringify(other)}\n` } });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text?.split("\n")[0]).toBe("Last 1 verdicts (this session):");
 });
 
 test("/gate-why with a missing log shows the empty text", async ($, on) => {
@@ -342,12 +367,12 @@ test("/gate-why fails with its own text when the log read rejects", async ($, on
   expect(text).toBe("mode-gate: /gate-why failed, nothing changed.");
 });
 
-test("/gate-why without a session id shows all sessions", async ($, on) => {
+test("/gate-why without a session id says the log fails", async ($, on) => {
   harness(on, { sessionId: null });
   await $.session.start(begin());
   await $.tool.check(ASKED);
   const { text } = await $.command.run(run("gate-why"));
-  expect(text).toMatch(/^Last 1 verdicts \(all sessions\):\n/);
+  expect(text).toBe("Log: failing (no session id)");
 });
 
 test("/gate-why never shows the rule of Claude Code's deny", async ($, on) => {
@@ -460,10 +485,11 @@ const loaders: [string, (engine: Engine) => Promise<unknown>][] = [
   ["/gate-check", ($) => $.command.run(run("gate-check"))],
 ];
 for (const [name, load] of loaders) {
-  test(`${name} reads the five names, both settings and the session root`, async ($, on) => {
+  // The first eight: /gate-check stores no config, so its command line loads it again.
+  test(`${name} reads the eight names, both settings and the session root`, async ($, on) => {
     const h = harness(on, { root: "/r2" });
     await load($);
-    expect(h.envNames).toEqual(FIVE);
+    expect(h.envNames.slice(0, ENV_NAMES.length)).toEqual(ENV_NAMES);
     expect(h.log).toContain("settings.read project");
     expect(h.log).toContain("settings.read local");
     const root = h.log.indexOf("session.root");
@@ -472,18 +498,20 @@ for (const [name, load] of loaders) {
   });
 
   // With HOME, USERPROFILE and XDG_CONFIG_HOME untrusted there is no user file to look for.
-  test(`${name} trusts none of the five names when a settings read rejects`, async ($, on) => {
+  test(`${name} trusts none of the eight names when a settings read rejects`, async ($, on) => {
     const h = harness(on, { settings: null });
     await load($);
     expect(h.log).toContain("fs.exists /repo/.mode-gate.json");
     expect(h.log).not.toContain(`fs.exists ${USER_CONFIG}`);
   });
 
+  // The session line reads the mod's own plugin.json in the background, so only the config files count.
   test(`${name} reads a missing file as undefined`, async ($, on) => {
     const h = harness(on, { files: {} });
     await load($);
     expect(h.log).toContain(`fs.exists ${USER_CONFIG}`);
-    expect(h.log.filter((c) => c.startsWith("fs.read"))).toEqual([]);
+    expect(h.log).not.toContain(`fs.read ${USER_CONFIG}`);
+    expect(h.log).not.toContain("fs.read /repo/.mode-gate.json");
   });
 }
 
@@ -522,9 +550,12 @@ const ORIGINS: PromptOrigin[] = [
   { kind: "plugin", name: "x" },
   { kind: "not-yet-known" } as unknown as PromptOrigin,
 ];
+// The first command line creates the log file, which /gate-status then shows in place of the folder.
 test("/gate-status and /gate-check show the same output for every origin", async ($, on) => {
-  harness(on);
+  const h = harness(on);
   await $.session.start(begin(false));
+  await $.command.run(run("gate-status"));
+  await h.drained();
   const outputs: unknown[] = [];
   for (const origin of ORIGINS) {
     const status = await $.command.run({ ...run("gate-status"), origin });
@@ -561,10 +592,11 @@ for (const [name, files, exitCode] of exits) {
 
 test("a user file edited after the load changes /gate-status only after a reset", async ($, on) => {
   let content = "{}";
-  harness(on, { read: () => Promise.resolve(content) });
+  const h = harness(on, { read: () => Promise.resolve(content) });
   await $.session.start(begin());
   content = userFile(["Read"]);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 0 allow/);
+  await h.drained();
   await $.session.end(clear);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
 });
@@ -595,6 +627,7 @@ test("a hot reload does not switch the starting profiles on again", async ($, on
 test("a reset switches the starting profiles off", async ($, on) => {
   const h = harness(on, starting("git-write"));
   await $.session.start(begin());
+  await h.drained();
   await $.session.end(clear);
   expect(h.gate()?.active).toEqual([]);
 });
@@ -665,7 +698,9 @@ test("/gate-explain records, toasts and logs nothing", async ($, on) => {
   expect(await textOf($, SETTINGS_EDIT)).toContain("source: guard");
   expect({ pending: h.gate()?.pending, assignments: h.gate()?.assignments }).toEqual(before);
   expect(h.toasts).toEqual([]);
-  expect(h.log).not.toContain(`fs.write ${LOG}`);
+  await h.drained();
+  const checks = (h.file(LOG) ?? "").split("\n").filter((l) => l.includes('"kind":"check"'));
+  expect(checks).toEqual([]);
 });
 
 const ASSIGNABLE = withProfiles({
@@ -773,7 +808,9 @@ test("/gate-explain fails closed and writes nothing when its load throws", async
 
 const setup = (args = "") => run("gate-setup", args);
 const LOCAL_ALLOW = { local: { permissions: { allow: ["Bash(npm run check)"] } } };
-const writesOf = (log: readonly string[]): string[] => log.filter((c) => c.startsWith("fs.write"));
+// The command lines the log queue writes are left out.
+const writesOf = (log: readonly string[]): string[] =>
+  log.filter((c) => c.startsWith("fs.write") && !c.startsWith(`fs.write ${LOG_DIR}/`));
 
 test("/gate-setup write from the composer writes, reloads and redraws", async ($, on) => {
   const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
@@ -831,9 +868,12 @@ test("the /gate-setup preview reads all five sources", async ($, on) => {
   };
   const h = harness(on, { files: {}, settings });
   await $.session.start(begin());
+  // The start's session line reads the same five sources; only the preview's reads count.
+  await h.drained();
+  const from = h.log.length;
   const { text = "", exitCode } = await $.command.run(setup());
   for (const source of ["user", "policy", "project", "local", "flag"])
-    expect(h.log).toContain(`settings.read ${source}`);
+    expect(h.log.slice(from)).toContain(`settings.read ${source}`);
   expect(exitCode).toBe(0);
   // The indentation tells the baseline's allow list from the profile's.
   expect(text).toContain('"allow": [\n      "Bash(git status)"\n    ]');

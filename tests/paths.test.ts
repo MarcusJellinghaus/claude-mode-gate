@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   candidatesOf,
+  driveOf,
   isAbsolutePath,
   isRooted,
+  isUnder,
   joinPath,
   normalisePath,
   resolveField,
@@ -181,6 +183,50 @@ describe("normalisePath", () => {
     ["C:\\x...", "a trailing dot or space"],
   ])("%s is unverifiable: %s", (p, reason) => {
     expect(normalisePath(p, "c:")).toEqual({ unverifiable: reason });
+  });
+});
+
+describe("isUnder", () => {
+  const dir = "C:\\repo\\logs";
+
+  it.each([
+    ["the folder itself", "C:\\repo\\logs", true],
+    ["a child", "C:\\repo\\logs\\a.jsonl", true],
+    ["a grandchild", "C:\\repo\\logs\\x\\a.jsonl", true],
+    ["the parent", "C:\\repo", false],
+    ["a sibling with the same prefix", "C:\\repo\\logs-old\\a.jsonl", false],
+    ["a .. that escapes", "C:\\repo\\logs\\..\\a.jsonl", false],
+    ["a .. that stays inside", "C:\\repo\\logs\\x\\..\\a.jsonl", true],
+    ["another letter case", "c:/REPO/Logs/A.jsonl", true],
+    ["another drive", "D:\\repo\\logs\\a.jsonl", false],
+    ["a drive-less path on the dir's drive", "\\repo\\logs\\a.jsonl", true],
+    ["an unreadable spelling", "C:\\repo\\logs\\a:b", false],
+    ["a relative path", "logs\\a.jsonl", false],
+  ])("%s: %s gives %s", (_name, path, expected) => {
+    expect(isUnder(path, dir, "c:")).toBe(expected);
+  });
+
+  it("is false when the folder cannot be read", () => {
+    expect(isUnder("C:\\repo\\logs\\a", "repo\\logs", "c:")).toBe(false);
+  });
+
+  it("reads POSIX paths", () => {
+    expect(isUnder("/home/u/x", "/home/u", undefined)).toBe(true);
+    expect(isUnder("/home/u2/x", "/home/u", undefined)).toBe(false);
+  });
+});
+
+describe("driveOf", () => {
+  it.each<[string | undefined, string | undefined]>([
+    ["C:\\repo", "c:"],
+    ["d:/x", "d:"],
+    ["/c/Users/x", "c:"],
+    ["/home/u", undefined],
+    ["\\\\srv\\share\\x", undefined],
+    ["repo", undefined],
+    [undefined, undefined],
+  ])("%s gives %s", (dir, expected) => {
+    expect(driveOf(dir)).toBe(expected);
   });
 });
 

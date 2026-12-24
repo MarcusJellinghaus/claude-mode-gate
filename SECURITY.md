@@ -19,7 +19,7 @@ The path guard covers these tools: the native `Edit` and `Write`; the mcp-worksp
 
 Denied:
 
-- the mod's config file and its log file `mode-gate.log.jsonl` in `logDir` (the file, not the folder);
+- the mod's config file and the whole log folder `logDir` with everything below it (`<logDir>/**`); a `logDir` that equals or contains the project root or the home folder is ignored, so the deny never covers the project by its spelling;
 - `settings*.json` directly inside any `.claude` folder, at any depth in the project and the home folder;
 - `~/.claude/plugins/**`, the installed copy of the mod;
 - the shell profiles in the home folder: `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.config/fish/config.fish`, and the PowerShell `*profile*.ps1` files under `Documents/PowerShell` and `Documents/WindowsPowerShell`.
@@ -71,6 +71,7 @@ These are limits of the design, not vulnerabilities. The README lists them in on
 - **`session.start` `.catch`.** If its own write fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset. `/gate-on` reads repo profiles fresh from the current root, and an active repo profile stays the snapshot it took.
 - **Permission modes.** The mod is built for the default permission modes. Auto and bypass mode are out of scope.
+- **The log holds arguments and rules.** The always-on log records each call's arguments (a Bash command, file paths, MCP arguments), Claude Code's rule strings, a permission prompt's suggestions, slash command arguments and, on each session line, the permission rules of all five settings layers and the repo's remote URL, masked by the mod's own patterns. Masking catches the obvious forms only: a secret passed as a separate word (`--password x`, `curl -u user:pass`) stays readable, and the other gaps are listed in [docs/design.md, Decision log](docs/design.md#decision-log). File contents, prompt text and tool output are never logged. The log folder is denied to the covered write tools, not to reads; anyone who can read the user's home folder can read it. The mod never deletes log files.
 
 ## Conditional limitations
 
@@ -92,7 +93,7 @@ Only the latest release receives security fixes.
 
 ## Supported Claude Code versions
 
-mode-gate supports Claude Code 2.1.326 and newer, as declared in `plugin.json`. Below that floor the mod may not run, and then nothing is gated. Where it runs, it checks `$.session.version()` at session start, records the result and warns in the transcript when the version is below the floor or unknown. While the check has not passed, the mod's allow rules are off. Claude Code's own verdict and the mod's denies and asks still apply.
+mode-gate supports Claude Code 2.1.334 and newer, as declared in `plugin.json`. Below that floor the mod may not run, and then nothing is gated. Where it runs, it checks `$.session.version()` at session start, records the result and warns in the transcript when the version is below the floor or unknown. While the check has not passed, the mod's allow rules are off. Claude Code's own verdict and the mod's denies and asks still apply.
 
 The check does not defend against other plugins: another plugin can answer `$.session.version()` or rewrite a `ui.log` line.
 

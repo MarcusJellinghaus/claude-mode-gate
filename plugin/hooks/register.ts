@@ -1,11 +1,12 @@
 // Thin event wiring: connects Claude Code events to commands.ts, config.ts and policy.ts.
-// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through.
+// Every gating hook must have a .catch handler that fails closed; agent.spawn's passes through,
+// and the catch-all command.run has none.
 import type {
   CommandRunResult,
   CommandSpec,
   EngineInterface,
   Register,
-  SettingsSource,
+  ResultOf,
 } from "claude-code";
 import { update } from "claude-code";
 import { checkAssignment, effectiveSet, parseAssignmentMarker, revoke } from "./assignment";
@@ -22,7 +23,6 @@ import {
   heldBy,
   isAgentCall,
   modeOf,
-  notSetUp,
   promptOf,
   recordPending,
   replaceConfig,
@@ -31,7 +31,7 @@ import {
   statusText,
   switchedOff,
   withConfig,
-  withLogFailing,
+  withSkill,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
@@ -47,14 +47,43 @@ import {
   gateDecision,
 } from "./gate";
 import type { GateDeps } from "./gate";
-import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
+import { checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { NOT_LOGGED, appendLogLine, bandText, logLine, whyText } from "./log-format";
-import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
+import { bandText, whyText } from "./log-format";
+import {
+  checkLine,
+  currentLogFile,
+  enqueue,
+  expansionsOf,
+  logFlushed,
+  logSession,
+  logged,
+  noteExpansion,
+  promptIdOf,
+  ranSkill,
+  readSettings,
+  sessionLogTexts,
+  spawnLine,
+  stampOf,
+} from "./log-hooks";
+import type { LogWiring } from "./log-hooks";
+import {
+  agentFields,
+  commandFields,
+  deniedFields,
+  describedFields,
+  doneFields,
+  judgeFields,
+  offeredFields,
+  promptFields,
+  promptedFields,
+  skillFields,
+  toolsFields,
+} from "./log-lines";
+import { candidatesOf, isRooted, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { BaseMode, Call, Decision, GuardResult, Verdict } from "./policy";
+import type { BaseMode, Call, GuardResult } from "./policy";
 import { RELOAD_FAILED, runSetup } from "./setup";
-import type { SetupInput, SourceRead } from "./setup";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -104,6 +133,9 @@ const ALL_UNTRUSTED: Untrusted = [
   "XDG_CONFIG_HOME",
   "HOME",
   "USERPROFILE",
+  "MODE_GATE_MACHINE",
+  "COMPUTERNAME",
+  "HOSTNAME",
 ];
 
 // The names a repo's own settings set are not trusted; a read that fails trusts none.
@@ -129,6 +161,9 @@ async function loadDeps($: EngineInterface): Promise<LoadDeps> {
       XDG_CONFIG_HOME: await $.env.get("XDG_CONFIG_HOME"),
       HOME: await $.env.get("HOME"),
       USERPROFILE: await $.env.get("USERPROFILE"),
+      MODE_GATE_MACHINE: await $.env.get("MODE_GATE_MACHINE"),
+      COMPUTERNAME: await $.env.get("COMPUTERNAME"),
+      HOSTNAME: await $.env.get("HOSTNAME"),
     },
     untrustedEnv: await untrustedEnv($),
     readFile: async (p) => ((await $.fs.exists(p)) ? $.fs.read(p) : undefined),
@@ -234,7 +269,7 @@ async function guardContext($: EngineInterface, config: LoadResult): Promise<Gua
     rootRealPath: rootReal,
     homeDirs: await withRealPaths([home], stat),
     configFiles: await withRealPaths([config.configPath], stat),
-    logFiles: await withRealPaths([joinPath(config.logDir, LOG_FILE_NAME)], stat),
+    logDirs: await withRealPaths([config.logDir], stat),
   };
 }
 
@@ -327,52 +362,35 @@ async function recordSpawn($: EngineInterface, call: Call, requested: string[]):
   }));
 }
 
-const MAX_LOG_LINES = 1000;
-// The one module variable: it serialises log writes in-process and holds nothing that must
-// survive a hot reload.
-let logChain: Promise<void> = Promise.resolve();
-
-// A missing log reads as empty.
-async function readLog($: EngineInterface, path: string): Promise<string> {
-  return (await $.fs.exists(path)) ? $.fs.read(path) : "";
-}
-
-// One chained write: read, append, rewrite, then set or clear logFailing. A rejected clock or
-// read counts as a failed write, and a rejected read leaves the file as it was.
-async function writeEntry(
-  $: EngineInterface,
-  path: string,
-  call: Call,
-  decision: Decision,
-  ceiling: Verdict | undefined,
-): Promise<void> {
-  let ok = true;
-  try {
-    const session = await $.session.id().catch(() => undefined);
-    const line = logLine({ decision, ceiling, call, session, now: await $.clock.now() });
-    await $.fs.write(path, appendLogLine(await readLog($, path), line, MAX_LOG_LINES));
-  } catch {
-    ok = false;
-  }
-  await transact($, (g) => ({ gate: withLogFailing(g, !ok), message: "" }));
-}
-
-// Queues one entry behind the earlier writes; never rejects, so a log error cannot reach a
-// hook's .catch.
-function logDecision(
-  $: EngineInterface,
-  g: LoadedGate,
-  call: Call,
-  decision: Decision,
-  ceiling?: Verdict,
-): Promise<void> {
-  if (notSetUp(g.config)) return Promise.resolve();
-  const path = joinPath(g.config.logDir, LOG_FILE_NAME);
-  logChain = logChain
-    .then(() => writeEntry($, path, call, decision, ceiling))
+// A rejection only makes insideRoot null; unguarded, it would lose the line.
+const rootOf = ($: EngineInterface): Promise<string | undefined> =>
+  Promise.resolve()
+    .then(() => $.session.root())
     .catch(() => undefined);
-  return logChain;
-}
+
+// The log queue's view of `$`: this module's own writer and lazy load, so lines from hooks
+// that fire before session.start are not lost.
+const wiringOf = ($: EngineInterface): LogWiring => ({
+  transact: async (step) => {
+    await transact($, (g) => ({ gate: step(g), message: "" }));
+  },
+  gate: () => loadedGate($),
+  root: () => rootOf($),
+  env: async () => {
+    const d = await loadDeps($);
+    return trustedEnv(d.env, d.untrustedEnv).env;
+  },
+});
+
+// Named fields only: Claude Code's verdict is never spread into the line.
+const claudeOf = (r: ResultOf["tool.check"]) => ({
+  reason: r.reason,
+  rule: r.rule,
+  hook: r.hook,
+  setting: r.setting,
+  plugin: r.plugin,
+  ceiling: r.ceiling,
+});
 
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
 function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
@@ -413,25 +431,6 @@ async function explainCall($: EngineInterface, call: Call): Promise<string> {
   return explainText(d, explainFlags(lg, mode, headless, call.agentId !== undefined));
 }
 
-// Never rejects: runSetup decides what a failed read means for each source.
-async function readSource($: EngineInterface, source: SettingsSource): Promise<SourceRead> {
-  try {
-    return { value: await $.settings.read({ source }) };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-async function readSettings($: EngineInterface): Promise<SetupInput["settings"]> {
-  return {
-    user: await readSource($, "user"),
-    policy: await readSource($, "policy"),
-    project: await readSource($, "project"),
-    local: await readSource($, "local"),
-    flag: await readSource($, "flag"),
-  };
-}
-
 // The file is already written, so a failure here must not reach the .catch's "nothing changed".
 async function reloadAfterWrite(
   $: EngineInterface,
@@ -456,6 +455,7 @@ async function reloadAfterWrite(
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
+  // The session line is queued after the write, so it shows the started state.
   on("session.start", async ($, e, next) => {
     const versionOk = await checkVersion($);
     for (const spec of COMMANDS) await $.command.register(spec);
@@ -466,6 +466,7 @@ export const register: Register = (on) => {
       gate: start(g, config, !e.isInteractive, versionOk),
       message: "",
     }));
+    logSession($, wiringOf($), "start");
     return next(e);
   }).catch(($, e, next) =>
     transact($, (g) => ({ gate: start(g, undefined, !e.isInteractive), message: "" })).then(
@@ -480,19 +481,26 @@ export const register: Register = (on) => {
   }).catch(($, e, next) => next(e));
 
   // Claude Code's deny is never overridden; a pass-through returns its own object.
+  // The log line's stamp and prompt id start before next(e); nothing here awaits the log.
   on("tool.check", async ($, e, next) => {
+    const stamp = stampOf($);
+    const promptId = promptIdOf($);
     const claude = await next(e);
+    const call = callFromToolCheck(e);
+    // The engine leaves the approver out when nobody can be asked.
+    const logged = {
+      call,
+      claude: claudeOf(claude),
+      approver: e.approver ?? "none",
+      readOnly: e.isReadOnly,
+    };
     if (claude.decision === "deny") {
-      try {
-        const lg = await loadedGate($);
-        await logDecision($, lg, callFromToolCheck(e), { verdict: "deny", source: "claude-code" });
-      } catch {
-        // Claude Code's deny stands whatever the lazy load or the log does.
-      }
+      // No gate load here: the line takes the drain's active profiles.
+      const facts = { ...logged, decision: { verdict: "deny", source: "claude-code" } } as const;
+      enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
       return claude;
     }
     const g = await loadedGate($);
-    const call = callFromToolCheck(e);
     const mode = modeOf(g.config);
     const headless = e.approver === undefined;
     // Before gateDecision, so the headless profile probe sees the guards.
@@ -509,21 +517,29 @@ export const register: Register = (on) => {
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
-    await logDecision($, g, call, d, effectiveCeiling(e.ceiling, claude.ceiling));
+    const ceiling = effectiveCeiling(e.ceiling, claude.ceiling);
+    const facts = { ...logged, decision: d, ceiling, active: g.active };
+    enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
   // Binds the spawn's pending record to the new agent id once next(e) knows it. Its .catch is the
   // one that does not fail closed: on an error the subagent starts unbound, the restrictive side.
+  // The agent line is queued after the bind, so it names the profiles bound.
   on("agent.spawn", async ($, e, next) => {
+    const stamp = stampOf($);
     const r = await next(e);
+    const agentId = r.deny === undefined ? r.agentId : undefined;
     const spawn = {
       toolUseId: e.tool_use_id,
-      agentId: r.deny === undefined ? r.agentId : undefined,
+      agentId,
       parentAgentId: e.parentAgentId,
       resume: e.resume !== undefined,
     };
     await transact($, (g) => ({ gate: bindAssignment(g, spawn), message: "" }));
+    const { subagentType: agentType, permissionMode, background, fork, parentAgentId } = e;
+    const facts = { agentId, agentType, permissionMode, model: r.model, background, fork };
+    enqueue($, wiringOf($), spawnLine(stamp, { ...facts, parentAgentId }));
     return r;
   }).catch(($, e, next) => next(e));
 
@@ -540,12 +556,90 @@ export const register: Register = (on) => {
       deps: depsFor(g, []),
     });
     if (d.verdict !== "deny") return next(e);
-    // An allowed call is logged by its tool.check.
-    await logDecision($, g, call, d);
+    // An allowed call is logged by its tool.check. A deny is asked of nobody: no approver.
+    const facts = { call, decision: d, active: g.active };
+    enqueue($, wiringOf($), checkLine(stampOf($), promptIdOf($), facts));
     return { deny: answerOf(d).reason };
   }).catch(($, e, next) => {
     const action = catchAction("call", next.called, false);
     return action === "next" ? next(e) : action;
+  });
+
+  // The logging hooks decide nothing: each returns the exact object next(e) gave, and so does
+  // its .catch. Registered by name, never by glob, so the floor check sees each event.
+  on("classic.PermissionRequest", ($, e, next) =>
+    logged($, wiringOf($), e, next, "prompted", () => ({ fields: promptedFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.PermissionDenied", ($, e, next) =>
+    logged($, wiringOf($), e, next, "denied", () => ({ fields: deniedFields(e) })),
+  ).catch(($, e, next) => next(e));
+  // A Skill call enters its loop's history once it ran, not at its check: an ask can be refused.
+  on("classic.PostToolUse", ($, e, next) =>
+    logged($, wiringOf($), e, next, "done", () => ({
+      fields: doneFields(e, false),
+      after: ranSkill(e),
+    })),
+  ).catch(($, e, next) => next(e));
+  on("classic.PostToolUseFailure", ($, e, next) =>
+    logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, true) })),
+  ).catch(($, e, next) => next(e));
+  // No line of its own: the session line shows the rules an "always allow" click just added.
+  on("classic.ConfigChange", async ($, e, next) => {
+    const r = await next(e);
+    try {
+      logSession($, wiringOf($), "config-change");
+    } catch {
+      // A queue fault costs the line, never the event's answer.
+    }
+    return r;
+  }).catch(($, e, next) => next(e));
+  on("classic.UserPromptSubmit", ($, e, next) =>
+    logged($, wiringOf($), e, next, "prompt", () => ({ fields: promptFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.SubagentStart", ($, e, next) =>
+    logged($, wiringOf($), e, next, "agent", () => ({
+      fields: agentFields({ agentId: e.agent_id, agentType: e.agent_type }),
+    })),
+  ).catch(($, e, next) => next(e));
+  // Counted before next(e), so a typed /name whose next(e) expands this skill sees it.
+  on("skill.prompt", ($, e, next) => {
+    noteExpansion(e.skill);
+    return logged($, wiringOf($), e, next, "skill", () => ({ fields: skillFields(e) }));
+  }).catch(($, e, next) => next(e));
+  on("tool.judge", ($, e, next) =>
+    logged($, wiringOf($), e, next, "judge", (r) => ({
+      fields: judgeFields(e.tool, e.tool_use_id, e.agentId, r),
+    })),
+  ).catch(($, e, next) => next(e));
+  // Only the engine's own raise is the session's tool pool; another plugin's $.tool.list() is not.
+  on("tool.list", ($, e, next) =>
+    logged($, wiringOf($), e, next, "tools", (r, origin) =>
+      "value" in r && r.value !== undefined && origin?.plugin === "engine"
+        ? { fields: toolsFields(r.value) }
+        : undefined,
+    ),
+  ).catch(($, e, next) => next(e));
+  on("tool.describe", ($, e, next) =>
+    logged($, wiringOf($), e, next, "described", (r) => ({
+      fields: describedFields(e, r.isDeferred ?? e.isDeferred === true),
+    })),
+  ).catch(($, e, next) => next(e));
+  on("tool.offer", { for: "list" }, ($, e, next) =>
+    logged($, wiringOf($), e, next, "offered", (r) => ({ fields: offeredFields(e, r.isOffered) })),
+  ).catch(($, e, next) => next(e));
+
+  // Before the gate-* hooks: registrations nest in order and those answer without next. No
+  // .catch: the engine hands an error inside next to the outermost .catch, which would answer in
+  // place of the gate-* ones. Its own failure skips the mod's whole command.run chain, so a
+  // gate-* command then changes nothing. Only a command that expanded its own skill during
+  // next(e) goes into the main loop's history; a built-in such as /compact expands none.
+  on("command.run", ($, e, next) => {
+    const before = expansionsOf(e.command);
+    return logged($, wiringOf($), e, next, "command", () => {
+      const fields = commandFields(e);
+      if (expansionsOf(e.command) === before) return { fields };
+      return { fields, after: (g) => withSkill(g, "main", e.command) };
+    });
   });
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
@@ -553,6 +647,7 @@ export const register: Register = (on) => {
     const text = await transact($, (g) =>
       gateOn(withConfig(g, config), e.args, e.origin.kind, config),
     );
+    logSession($, wiringOf($), "gate-on");
     return { text };
   }).catch(() => ({ text: failureText("gate-on") }));
 
@@ -563,16 +658,21 @@ export const register: Register = (on) => {
       const o = gateOff(lg, e.args, e.origin.kind);
       return { ...o, gate: revoke(o.gate, switchedOff(lg, o.gate)) };
     });
+    logSession($, wiringOf($), "gate-off");
     return { text };
   }).catch(() => ({ text: failureText("gate-off") }));
 
+  // Waits for the queue, so the Log line reflects the verdict just made.
   on("command.run", { command: "gate-status" }, async ($) => {
+    await logFlushed();
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => {
-      const lg = withConfig(g, config);
-      return { gate: lg, message: statusText(lg) };
+    let lg = withConfig(undefined, config);
+    await transact($, (g) => {
+      lg = withConfig(g, config);
+      return { gate: lg, message: "" };
     });
-    return { text };
+    const { logDir } = lg.config;
+    return { text: statusText(lg, (await currentLogFile($, logDir)) ?? logDir) };
   }).catch(() => ({ text: failureText("gate-status") }));
 
   // Not a gating hook, so no .catch. The matcher names no plugin: the default is the mod's own slot.
@@ -588,13 +688,15 @@ export const register: Register = (on) => {
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
 
-  // Without a user file nothing writes the log, so none is read; an unknown session id shows all sessions.
+  // Waits for the queue, so the verdict just made shows; a rejected read keeps the failure text.
   on("command.run", { command: "gate-why" }, async ($, e) => {
+    await logFlushed();
     const g = await loadedGate($);
-    if (notSetUp(g.config)) return { text: NOT_LOGGED };
-    const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
     const session = await $.session.id().catch(() => undefined);
-    return { text: whyText(text, e.args, session) };
+    if (session === undefined) return { text: "Log: failing (no session id)" };
+    const { logDir } = g.config;
+    if (logDir === "") return { text: "Log: failing (no home folder)" };
+    return { text: whyText(await sessionLogTexts($, logDir, session), e.args, session) };
   }).catch(() => ({ text: failureText("gate-why") }));
 
   // A dry run: no log line, toast, pending record or binding.

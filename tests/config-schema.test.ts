@@ -19,6 +19,10 @@ describe("mode-gate.schema.json", () => {
     expect(sorted(Object.keys(schema.properties))).toEqual(sorted(TOP_LEVEL_KEYS));
   });
 
+  it("lists machine", () => {
+    expect(Object.keys(schema.properties)).toContain("machine");
+  });
+
   it("names the same baseline keys as the validator", () => {
     expect(sorted(Object.keys(schema.$defs.baseline.properties))).toEqual(sorted(BASELINE_KEYS));
   });

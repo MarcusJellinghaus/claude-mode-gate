@@ -5,6 +5,8 @@ import type {
   On,
   ResultOf,
   SessionEndInput,
+  SessionMachine,
+  SessionRepo,
   SessionStartInput,
   Settings,
   SettingsSource,
@@ -26,12 +28,18 @@ export interface HarnessOptions {
   env?: Readonly<Record<string, string>>;
   files?: Readonly<Record<string, string>>;
   // Overrides fs.read per call (POSIX `path`, `call` from 0): hold it, reject it, or vary the content.
-  // A file fs.write stored is read back without it.
+  // A file fs.write stored is read back without it. Without it, a path `files` lacks is refused.
   read?: (path: string, call: number) => Promise<string>;
   // Gates each fs.write (POSIX `path`, `call` from 0): true answers { deny }, so the mod's $.fs.write rejects; false stores it.
-  write?: (path: string, text: string, call: number) => boolean;
+  // A Promise holds the write until it resolves, then gates it the same way.
+  write?: (path: string, text: string, call: number) => boolean | Promise<boolean>;
+  // true answers every fs.list with { deny }, so the mod's $.fs.list rejects.
+  refuseList?: boolean;
   // The answer to $.session.id(); default "s1". null leaves it unanswered, so the call rejects.
-  sessionId?: string | null;
+  // A function is asked at each call, so a test can change the id, say after /clear.
+  sessionId?: string | null | (() => string);
+  // The promptId of $.session.info(); default "p1", asked at each call when a function.
+  promptId?: string | (() => string);
   // Where mock.clock starts, in ms; default 0. false leaves clock.now unanswered, so it rejects.
   clock?: number | false;
   // null leaves settings.read unanswered, so every read rejects.
@@ -65,7 +73,23 @@ export interface HarnessOptions {
   cwd?: string;
   // "deny" makes the ui.toast hook beneath answer { deny }.
   toast?: "record" | "deny";
+  // The answer to $.session.machine(); null leaves it unanswered, so the call rejects.
+  machine?: SessionMachine | null;
+  // The answer to $.session.repo(); default a repo at ROOT without a remote.
+  repo?: SessionRepo | null;
+  // The text of the mod's own .claude-plugin/plugin.json under $.plugin.root.
+  pluginJson?: string;
 }
+
+const MACHINE: SessionMachine = {
+  sysname: "Linux",
+  release: "6.8.0",
+  machine: "x86_64",
+  packageManagers: [],
+  runtimes: [],
+};
+export const MOD_VERSION = "9.9.9";
+const PLUGIN_JSON = "/.claude-plugin/plugin.json";
 
 // No bottom tool.call: in the kit, $.tool.call never reaches the test's own tool.call hook.
 const allowAll = (): ResultOf["tool.check"] => ({ decision: "allow" });
@@ -93,6 +117,8 @@ export interface Harness {
   toasts: string[];
   // Resolves with the n-th $.ui.toast text (from 0) once it is recorded.
   toastedAt: (n: number) => Promise<string>;
+  // Lets the log queue run: the kit clock's settle(). Without a clock it rejects: run /gate-status instead.
+  drained: () => Promise<void>;
 }
 
 export function harness(on: On, options: HarnessOptions = {}): Harness {
@@ -100,8 +126,6 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   const files = new Map(Object.entries(options.files ?? { [USER_CONFIG]: "{}" }));
   const { root = ROOT, register = true, competing, seed } = options;
   const { version = { version: FLOOR, base: FLOOR } } = options;
-  const read =
-    options.read ?? ((path: string) => Promise.resolve(files.get(path) ?? `missing ${path}`));
   let waiters: { texts: string[]; n: number; resolve: (text: string) => void }[] = [];
   const wake = (): void => {
     const ready = waiters.filter((w) => w.texts.length > w.n);
@@ -124,6 +148,7 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     loggedAt: (n) => textAt(h.uiLogs, n),
     toasts: [],
     toastedAt: (n) => textAt(h.toasts, n),
+    drained: () => Promise.reject(new Error("no clock: run /gate-status instead")),
   };
   let reads = 0;
   let missed = competing === undefined;
@@ -143,32 +168,81 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
       return { value: e.source === undefined ? {} : (settings.get(e.source) ?? {}) };
     });
   }
+  // The entries directly in a folder of the file map: a file, or a folder that holds one.
+  const entriesOf = (dir: string): Map<string, "file" | "dir"> => {
+    const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+    const entries = new Map<string, "file" | "dir">();
+    for (const key of files.keys()) {
+      if (!key.startsWith(prefix)) continue;
+      const [name = "", ...below] = key.slice(prefix.length).split("/");
+      entries.set(name, below.length === 0 ? "file" : "dir");
+    }
+    return entries;
+  };
   on("fs.exists", (_$, e) => {
-    h.log.push(`fs.exists ${posix(e.path)}`);
-    return { value: files.has(posix(e.path)) };
+    const path = posix(e.path);
+    h.log.push(`fs.exists ${path}`);
+    return { value: files.has(path) || entriesOf(path).size > 0 || path.endsWith(PLUGIN_JSON) };
+  });
+  // A throwing test hook is skipped by the kit, so a refusal is a `{ deny }`.
+  on("fs.list", (_$, e) => {
+    const path = posix(e.path);
+    h.log.push(`fs.list ${path}`);
+    const entries = entriesOf(path);
+    if (options.refuseList === true) return { deny: "test: list refused" };
+    if (entries.size === 0) return { deny: `test: no folder ${path}` };
+    const value = [...entries].map(([name, kind]) => ({
+      name,
+      kind,
+      size: kind === "file" ? (files.get(`${path}/${name}`) ?? "").length : 0,
+      mtimeMs: 0,
+      isLink: false,
+    }));
+    return { value };
   });
   // A written file skips the read override and its counter, so call-indexed overrides keep their meaning.
   const written = new Set<string>();
+  // The plugin root is the kit's, so the manifest is matched by its tail; it skips the counter too.
+  const { pluginJson = JSON.stringify({ name: "mode-gate", version: MOD_VERSION }) } = options;
   on("fs.read", async (_$, e) => {
     const path = posix(e.path);
     h.log.push(`fs.read ${path}`);
+    if (path.endsWith(PLUGIN_JSON)) return { value: pluginJson };
     if (written.has(path)) return { value: files.get(path) ?? "" };
-    return { value: await read(path, reads++) };
+    if (options.read !== undefined) return { value: await options.read(path, reads++) };
+    const text = files.get(path);
+    return text === undefined ? { deny: `test: no file ${path}` } : { value: text };
   });
   let writeCalls = 0;
-  on("fs.write", (_$, e) => {
+  on("fs.write", async (_$, e) => {
     const path = posix(e.path);
     h.log.push(`fs.write ${path}`);
-    // A throwing test hook is skipped by the kit, so a refused write is a `{ deny }`.
-    if (options.write?.(path, e.text, writeCalls++) === true)
+    if ((await options.write?.(path, e.text, writeCalls++)) === true)
       return { deny: "test: write refused" };
     files.set(path, e.text);
     written.add(path);
     return { value: undefined };
   });
-  const { sessionId = "s1", clock = 0 } = options;
-  if (sessionId !== null) on("session.id", () => ({ value: sessionId }));
-  if (clock !== false) mock.clock(on, { now: clock });
+  const { sessionId = "s1", promptId = "p1", clock = 0 } = options;
+  const answer = (v: string | (() => string)): string => (typeof v === "function" ? v() : v);
+  if (sessionId !== null) on("session.id", () => ({ value: answer(sessionId) }));
+  on("session.info", () => ({
+    value: { transcriptPath: "", promptId: answer(promptId), platform: "linux", isHosted: false },
+  }));
+  const { machine = MACHINE, repo = { root: ROOT, remote: null, internal: false, name: null } } =
+    options;
+  if (machine !== null) on("session.machine", () => ({ value: machine }));
+  if (repo !== null) on("session.repo", () => ({ value: repo }));
+  on("session.model", () => ({ value: "test-model" }));
+  // The event carries only the label, never the work.
+  on("session.waitUntil", (_$, e) => {
+    h.log.push(`session.waitUntil ${e.label ?? ""}`);
+    return { value: undefined };
+  });
+  if (clock !== false) {
+    const kitClock = mock.clock(on, { now: clock });
+    h.drained = () => kitClock.settle();
+  }
   const { stat = (): { realPath?: string } => ({}), cwd = ROOT } = options;
   on("fs.stat", (_$, e) => {
     h.log.push(`fs.stat ${posix(e.path)} resolve=${String(e.resolve)}`);
@@ -247,6 +321,19 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
     return next(e);
   });
   return h;
+}
+
+/** The default log folder, and the s1 file of the test clock's day. */
+export const LOG_DIR = `${HOME}/.claude/mode-gate/logs`;
+export const LOG = `${LOG_DIR}/tool-calls-1970-01-01-s1.jsonl`;
+
+// The lines of one kind in a log file, in order; await drained() first.
+export function linesOf(h: Harness, kind: string, path = LOG): Record<string, unknown>[] {
+  return (h.file(path) ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
+    .filter((e) => e["kind"] === kind);
 }
 
 // A promise the test releases by hand; `reached` resolves once a call is waiting on it.

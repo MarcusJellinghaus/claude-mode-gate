@@ -1,9 +1,16 @@
-import { candidatesOf, isRooted, joinPath, normalisePath, PROJECT_FILE_NAME } from "./paths";
-import type { NormalPath, Resolved, Unverifiable } from "./paths";
+import {
+  candidatesOf,
+  driveOf,
+  isNormal,
+  isRooted,
+  isUnder,
+  joinPath,
+  normalisePath,
+  PROJECT_FILE_NAME,
+  startsWith,
+} from "./paths";
+import type { NormalPath, Resolved } from "./paths";
 import type { BaseMode, Call, Decision, GuardResult } from "./policy";
-
-/** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
-export const LOG_FILE_NAME = "mode-gate.log.jsonl";
 
 /** The folders and files the entries hang off, each spelled form first, then its walked realPath. */
 export interface GuardContext {
@@ -15,7 +22,8 @@ export interface GuardContext {
   homeDirs: readonly string[];
   /** Empty when the mod has no config path. */
   configFiles: readonly string[];
-  logFiles: readonly string[];
+  /** Empty when there is no log folder. */
+  logDirs: readonly string[];
 }
 
 /** One path field and where its candidates resolved to. */
@@ -157,11 +165,7 @@ const ENTRIES: readonly Entry[] = [
     result: protect("~/Documents/…/*profile*.ps1", "PowerShell runs it at start"),
   })),
   { base: "config", at: [], result: protect("the mod's config file", "it holds the mod's rules") },
-  {
-    base: "log",
-    at: [],
-    result: protect("the mod's log file", "it records the mod's decisions"),
-  },
+  { base: "log", at: [], tree: true, result: protect("<logDir>/**", "the mod's log") },
   {
     base: "project",
     at: ["package.json"],
@@ -205,11 +209,6 @@ const CLAUDE_DIR = approve(".claude/", "Claude Code loads skills, agents and ins
 const NPMRC = approve(".npmrc", "npm reads its settings from it");
 const CLAUDE_SETTINGS_TAIL = /^\.claude\/settings[^/]*\.json$/;
 
-const isNormal = (p: NormalPath | Unverifiable): p is NormalPath => !("unverifiable" in p);
-
-const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
-  prefix.length <= segments.length && prefix.every((seg, i) => segments.at(i) === seg);
-
 function entryHits({ at, tree, name }: Entry, rel: readonly string[]): boolean {
   if (!startsWith(rel, at)) return false;
   const rest = rel.slice(at.length);
@@ -239,7 +238,7 @@ function baseDirsOf(ctx: GuardContext, drive: string | undefined): BaseDir[] {
     ["project", ctx.projectDirs],
     ["home", ctx.homeDirs],
     ["config", ctx.configFiles],
-    ["log", ctx.logFiles],
+    ["log", ctx.logDirs],
   ];
   return groups.flatMap(([base, paths]) =>
     paths
@@ -247,13 +246,6 @@ function baseDirsOf(ctx: GuardContext, drive: string | undefined): BaseDir[] {
       .filter(isNormal)
       .map((dir) => ({ base, dir })),
   );
-}
-
-// A drive-less path like `\x` takes the project's drive.
-function driveOf(projectDir: string | undefined): string | undefined {
-  if (projectDir === undefined) return undefined;
-  const p = normalisePath(projectDir, undefined);
-  return isNormal(p) && /^[a-z]:$/.test(p.root) ? p.root : undefined;
 }
 
 // A folder that holds an entry's fixed location hits that entry; any-depth rules are not reached.
@@ -291,15 +283,6 @@ const cannotVerify = (path: string, reason: string): Ranked => ({
 
 const NO_HOME = "no home folder to check a path outside the project";
 const SHORT_NAME = "a short 8.3 name it cannot resolve";
-
-const isInside = (form: NormalPath, dir: NormalPath): boolean =>
-  form.root === dir.root && startsWith(form.segments, dir.segments);
-
-function isUnder(path: string, dir: string, drive: string | undefined): boolean {
-  const dirForm = normalisePath(dir, drive);
-  const form = normalisePath(path, drive);
-  return isNormal(dirForm) && isNormal(form) && isInside(form, dirForm);
-}
 
 // Only the root counts, spelled or where it lands: other project folders must not make a path
 // escape. A symlink inside the project can land outside it, where no home entry can be checked.

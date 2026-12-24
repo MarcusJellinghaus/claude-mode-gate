@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../plugin/hooks/config";
 import type { LoadDeps } from "../plugin/hooks/config";
-import { fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { DEFAULT_LOG_DIR, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const VALID_USER = JSON.stringify({ baseline: { allow: ["Read"] } });
 const INVALID_USER = JSON.stringify({ profiles: { p: { description: "d", allow: "x" } } });
@@ -86,7 +86,7 @@ describe("loadConfig: fail closed", () => {
       expect.objectContaining({ path: "profiles.q.allow[0]", severity: "warning" }),
     );
     expect(result.configPath).toBe(USER_CONFIG);
-    expect(result.logDir).toBe("/repo/logs");
+    expect(result.logDir).toBe(DEFAULT_LOG_DIR);
   });
 
   it("gives no start profiles on failure", async () => {
@@ -112,16 +112,32 @@ describe("loadConfig: logDir", () => {
     expect((await loadOk(withLogDir("/var/log/mg"))).logDir).toBe("/var/log/mg");
   });
 
-  it("defaults to logs in a Windows working folder", async () => {
-    const result = await loadOk(fakeDeps({ [USER_CONFIG]: "{}" }, { cwd: "C:\\repo" }));
-    expect(result.logDir).toBe("C:\\repo\\logs");
+  it("defaults to .claude/mode-gate/logs under the home folder", async () => {
+    expect((await loadOk(fakeDeps({ [USER_CONFIG]: "{}" }))).logDir).toBe(DEFAULT_LOG_DIR);
+  });
+
+  it("defaults to the folder under a Windows home folder", async () => {
+    const env = { MODE_GATE_CONFIG: USER_CONFIG, USERPROFILE: "C:\\Users\\u" };
+    const result = await loadOk(fakeDeps({ [USER_CONFIG]: "{}" }, { env, cwd: "C:\\repo" }));
+    expect(result.logDir).toBe("C:\\Users\\u\\.claude\\mode-gate\\logs");
+  });
+
+  it("is empty without a home folder", async () => {
+    const env = { MODE_GATE_CONFIG: USER_CONFIG };
+    expect((await loadOk(fakeDeps({ [USER_CONFIG]: "{}" }, { env }))).logDir).toBe("");
+  });
+
+  it("does not follow a repo-set HOME", async () => {
+    const env = { MODE_GATE_CONFIG: USER_CONFIG, HOME: "/repo" };
+    const deps = fakeDeps({ [USER_CONFIG]: "{}" }, { env, untrustedEnv: ["HOME"] });
+    expect((await loadOk(deps)).logDir).toBe("");
   });
 
   it("ignores a valid logDir when the load fails", async () => {
     const user = JSON.stringify({ logDir: "x", profiles: { p: { description: "d", allow: "x" } } });
     const result = await loadConfig(fakeDeps({ [USER_CONFIG]: user }));
     expect(result.ok).toBe(false);
-    expect(result.logDir).toBe("/repo/logs");
+    expect(result.logDir).toBe(DEFAULT_LOG_DIR);
   });
 
   it("keeps a valid user file's logDir when the load fails on a broken built-in", async () => {
@@ -129,6 +145,50 @@ describe("loadConfig: logDir", () => {
     const builtins = { p: { description: "d", allow: ["Edit(x)"] } };
     const result = await loadFail(fakeDeps({ [USER_CONFIG]: user }, { builtins }));
     expect(result.logDir).toBe("/var/log/mg");
+  });
+});
+
+describe("loadConfig: a too broad logDir", () => {
+  const BODY = { baseline: { allow: ["Read"] }, profiles: { mine: { description: "m" } } };
+  const BROAD = {
+    severity: "warning",
+    source: "user",
+    path: "logDir",
+    message:
+      "ignored: the folder contains the project or the home folder; the default folder is used",
+  };
+  const WINDOWS: Partial<LoadDeps> = {
+    env: { MODE_GATE_CONFIG: USER_CONFIG, USERPROFILE: "C:\\Users\\u" },
+    cwd: "C:\\repo",
+  };
+  const load = (user: object, overrides: Partial<LoadDeps>) =>
+    loadOk(fakeDeps({ [USER_CONFIG]: JSON.stringify(user) }, overrides));
+
+  it.each([
+    ["the working folder", ".", {}],
+    ["the folder above it", "..", {}],
+    ["an absolute parent of the project", "/", {}],
+    ["the project root", "/repo", {}],
+    ["the home folder", "/home/u", {}],
+    ["a parent of the home folder", "/home", {}],
+    ["the project root in another case", "c:\\REPO", WINDOWS],
+    ["a Windows drive root", "C:\\", WINDOWS],
+  ])("ignores %s and keeps the rest", async (_name, logDir, overrides) => {
+    const plain = await load(BODY, overrides);
+    const broad = await load({ ...BODY, logDir }, overrides);
+    expect(broad.warnings).toStrictEqual([BROAD]);
+    expect({ ...broad, warnings: [] }).toStrictEqual(plain);
+  });
+
+  it.each([
+    ["logs", "/repo/logs"],
+    ["out/x", "/repo/out/x"],
+    ["/var/log/mg", "/var/log/mg"],
+    ["/home/u/logs", "/home/u/logs"],
+  ])("keeps %j without a warning", async (logDir, expected) => {
+    const result = await load({ ...BODY, logDir }, {});
+    expect(result.warnings).toStrictEqual([]);
+    expect(result.logDir).toBe(expected);
   });
 });
 

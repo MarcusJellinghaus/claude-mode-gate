@@ -1,12 +1,17 @@
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
-import { NOT_LOGGED } from "../hooks/log-format";
 import { HOME, USER_CONFIG, begin, clear, harness, run } from "./harness";
 import type { Harness } from "./harness";
 
 // Native mode: no user file, or one with "base": "native". Claude Code's own permissions decide.
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = `${HOME}/.claude/mode-gate/logs/tool-calls-1970-01-01-s1.jsonl`;
+const checksOf = (h: Harness): Record<string, unknown>[] =>
+  (h.file(LOG) ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
+    .filter((e) => e["kind"] === "check");
 const LS = { tool: "Bash", command: "ls" } as const;
 const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 const RAN = { result: "bottom: ran" };
@@ -27,22 +32,26 @@ test("no user file: tool.call does not deny a subagent's Bash call", async ($, o
   expect(tools).toEqual(["tool.check Bash", "tool.run Bash"]);
 });
 
-test("no user file: Claude Code's Bash allow stands and nothing is logged", async ($, on) => {
+test("no user file: Claude Code's Bash allow stands and is logged without a user file", async ($, on) => {
   const h = harness(on, { files: {} });
   await $.session.start(begin());
   const edit = { tool: "Edit", input: { file_path: "/repo/.claude/settings.json" } };
   expect(await $.tool.check({ ...edit, approver: "person" })).toMatchObject({ decision: "deny" });
   expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
-  expect(h.log.filter((l) => l.startsWith("fs.write"))).toEqual([]);
+  await h.drained();
+  expect(checksOf(h).map((e) => [e["tool"], e["verdict"]])).toEqual([
+    ["Edit", "deny"],
+    ["Bash", "allow"],
+  ]);
 });
 
 test("a native user file logs its decisions", async ($, on) => {
   const h = harness(on, { files: NATIVE_FILE });
   await $.session.start(begin());
   expect(await $.tool.check(ASKED)).toEqual({ decision: "allow" });
-  const lines = (h.file(LOG) ?? "").split("\n").filter(Boolean);
-  expect(lines).toHaveLength(1);
-  expect(JSON.parse(lines[0] ?? "")).toMatchObject({ verdict: "allow", source: "claude-code" });
+  await h.drained();
+  expect(checksOf(h)).toHaveLength(1);
+  expect(checksOf(h)[0]).toMatchObject({ verdict: "allow", source: "claude-code" });
 });
 
 test("no user file: an Agent marker naming an unknown profile is denied", async ($, on) => {
@@ -55,12 +64,11 @@ test("no user file: an Agent marker naming an unknown profile is denied", async 
   expect(h.gate()?.pending).toBeUndefined();
 });
 
-test("no user file: /gate-why says nothing is logged and reads no log", async ($, on) => {
-  const h = harness(on, { files: {} });
+test("no user file: /gate-why shows the empty text", async ($, on) => {
+  harness(on, { files: {} });
   await $.session.start(begin());
   const { text } = await $.command.run(run("gate-why"));
-  expect(text).toBe(NOT_LOGGED);
-  expect(h.log.filter((l) => l.startsWith("fs.read") && l.includes("mode-gate.log"))).toEqual([]);
+  expect(text).toBe("No verdicts logged in this session.");
 });
 
 const BAND = {
@@ -94,6 +102,8 @@ test("no user file: MODE_GATE_PROFILES starts a built-in", async ($, on) => {
 test("no user file: MODE_GATE_PROFILES applies again after /clear", async ($, on) => {
   const h = harness(on, STARTED);
   await $.session.start(begin());
+  // The start's session line loads nothing after the reset once the queue is drained.
+  await h.drained();
   await $.session.end(clear);
   expect(h.gate()?.active).toEqual([]);
   await $.tool.check(ASKED);
@@ -104,6 +114,7 @@ test("no user file: MODE_GATE_PROFILES applies again after /clear", async ($, on
 test("no user file: MODE_GATE_PROFILES applies after two /clears in a row", async ($, on) => {
   const h = harness(on, STARTED);
   await $.session.start(begin());
+  await h.drained();
   await $.session.end(clear);
   await $.session.end(clear);
   await $.tool.check(ASKED);
