@@ -183,3 +183,231 @@ export function checkFields(f: CheckFacts): Record<string, unknown> {
     ...(path === undefined ? {} : { insideRoot: insideRoot(path, f.root) }),
   };
 }
+
+type Fields = Record<string, unknown>;
+
+// Absent facts are left out of a line, never written as undefined or null.
+function defined(fields: Fields): Fields {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+}
+
+/** Who provides a tool or an agent, as the engine's `Origin` says it. */
+interface OriginLike {
+  plugin: string;
+  tier?: string | undefined;
+}
+
+const MCP_PROVIDER = "mcp:";
+
+// A configured MCP server's tool is provided by `mcp:<server>`; any other tool falls back to its name.
+function serverOf(tool: string, provider: OriginLike | undefined): string | undefined {
+  const plugin = provider?.plugin;
+  if (plugin?.startsWith(MCP_PROVIDER) === true) return plugin.slice(MCP_PROVIDER.length);
+  return mcpServerOf(tool);
+}
+
+/** The fields of a `tools` line: every tool the session lists, MCP tools with their server. */
+export function toolsFields(tools: readonly { name: string; mcp: boolean }[]): Fields {
+  return {
+    tools: tools.map((t) =>
+      defined({ name: t.name, mcp: t.mcp, server: t.mcp ? mcpServerOf(t.name) : undefined }),
+    ),
+  };
+}
+
+/** The fields of a `described` line: who provides a tool, where its MCP server is, and whether it is deferred; never its description. */
+export function describedFields(
+  e: {
+    tool: string;
+    provider?: OriginLike | undefined;
+    mcpServer?: { type: string; origin?: string | undefined } | undefined;
+  },
+  isDeferred: boolean,
+): Fields {
+  return defined({
+    tool: e.tool,
+    provider: e.provider?.plugin,
+    tier: e.provider?.tier,
+    isDeferred,
+    server: serverOf(e.tool, e.provider),
+    transport: e.mcpServer?.type,
+    origin: e.mcpServer?.origin,
+  });
+}
+
+/** The fields of an `offered` line: whether one loop's model is offered a tool. */
+export function offeredFields(
+  e: {
+    tool: string;
+    provider?: OriginLike | undefined;
+    agentId?: string | undefined;
+    subagentType?: string | undefined;
+  },
+  isOffered: boolean,
+): Fields {
+  return defined({
+    tool: e.tool,
+    provider: e.provider?.plugin,
+    tier: e.provider?.tier,
+    server: serverOf(e.tool, e.provider),
+    agent: e.agentId ?? "main",
+    agentType: e.subagentType,
+    isOffered,
+  });
+}
+
+/** The context fields every classic hook input carries. */
+interface ClassicLike {
+  prompt_id?: string | undefined;
+  permission_mode?: string | undefined;
+  agent_id?: string | undefined;
+  agent_type?: string | undefined;
+}
+
+/** A classic `UserPromptSubmit` input. */
+interface ClassicPromptLike extends ClassicLike {
+  /** Never read: the prompt text stays out of the log. */
+  prompt: string;
+  source?: string | undefined;
+}
+
+/** The fields of a `prompt` line: the prompt's id, source and permission mode; never the prompt text. */
+export function promptFields(e: ClassicPromptLike): Fields {
+  return defined({
+    promptId: e.prompt_id,
+    source: e.source,
+    permissionMode: e.permission_mode,
+    agent: e.agent_id ?? "main",
+  });
+}
+
+/** A `skill.prompt` input; its `text` is never read. */
+interface SkillPromptLike {
+  skill: string;
+  source: string;
+  pluginName?: string | undefined;
+  path?: string | undefined;
+  frontmatter: Readonly<Record<string, unknown>>;
+}
+
+/** The fields of a `skill` line: which skill, whose it is, where its file is and the tools it allows; never its text. */
+export function skillFields(e: SkillPromptLike): Fields {
+  return defined({
+    skill: e.skill,
+    source: e.source,
+    plugin: e.pluginName,
+    path: e.path,
+    allowedTools: fieldOf(e.frontmatter, "allowed-tools"),
+  });
+}
+
+/** The fields of a `command` line: the slash command and its arguments as typed. */
+export function commandFields(e: { command: string; args: string }): Fields {
+  return { command: e.command, args: e.args };
+}
+
+/** What an `agent` line records about a subagent, from `agent.spawn` or a classic `SubagentStart`. */
+interface AgentFacts {
+  agentId?: string | undefined;
+  agentType?: string | undefined;
+  permissionMode?: string | undefined;
+  model?: string | undefined;
+  background?: boolean | undefined;
+  fork?: boolean | undefined;
+  parentAgentId?: string | undefined;
+  profiles?: readonly string[] | undefined;
+}
+
+/** The fields of an `agent` line; without an agent id (a denied spawn) there is no `agent` field, never `main`. */
+export function agentFields(f: AgentFacts): Fields {
+  return defined({
+    agent: f.agentId,
+    agentType: f.agentType,
+    permissionMode: f.permissionMode,
+    model: f.model,
+    background: f.background,
+    fork: f.fork,
+    parentAgentId: f.parentAgentId,
+    profiles: f.profiles === undefined ? undefined : [...f.profiles],
+  });
+}
+
+/** The fields of a `judge` line: the verdict the classifier or a hook gave on one call. */
+export function judgeFields(
+  tool: string,
+  toolCallId: string | undefined,
+  agentId: string | undefined,
+  verdict: unknown,
+): Fields {
+  return defined({
+    tool,
+    toolCallId,
+    agent: agentId ?? "main",
+    decision: stringOf(verdict, "decision") ?? null,
+    reason: stringOf(verdict, "reason"),
+    plugin: stringOf(verdict, "plugin"),
+  });
+}
+
+/** A classic input about one tool call. */
+interface ClassicToolLike extends ClassicLike {
+  tool_name: string;
+  tool_input: unknown;
+  mcp_server?: { name: string; source: string } | undefined;
+}
+
+// Logged as `mcpServer`, so it does not clash with the `server` of the input fields.
+function callContext(e: ClassicToolLike): Fields {
+  return {
+    tool: e.tool_name,
+    agent: e.agent_id ?? "main",
+    permissionMode: e.permission_mode,
+    promptId: e.prompt_id,
+    agentType: e.agent_type,
+    mcpServer: e.mcp_server,
+  };
+}
+
+/** A classic `PermissionRequest` input. */
+interface ClassicPermissionRequestLike extends ClassicToolLike {
+  permission_suggestions?: unknown;
+}
+
+/** The fields of a `prompted` line; with no call id, it is joined to its `check` line by tool, input and time. */
+export function promptedFields(e: ClassicPermissionRequestLike): Fields {
+  return defined({
+    // First, so no input-derived field can overwrite a later one.
+    ...inputFields(e.tool_name, e.tool_input),
+    ...callContext(e),
+    permissionSuggestions: e.permission_suggestions,
+  });
+}
+
+/** A classic `PermissionDenied` input. */
+interface ClassicPermissionDeniedLike extends ClassicToolLike {
+  tool_use_id: string;
+  reason: string;
+}
+
+/** The fields of a `denied` line; a refused call has no `done` line, so its permission mode is logged here. */
+export function deniedFields(e: ClassicPermissionDeniedLike): Fields {
+  return defined({ ...callContext(e), toolCallId: e.tool_use_id, reason: e.reason });
+}
+
+/** A classic `PostToolUse` or `PostToolUseFailure` input; its `tool_response` and `error` are never read. */
+interface ClassicPostToolLike extends ClassicToolLike {
+  tool_use_id: string;
+  duration_ms?: number | undefined;
+  is_interrupt?: boolean | undefined;
+}
+
+/** The fields of a `done` line: how a call ended; never its response or error text, which can hold tool output. */
+export function doneFields(e: ClassicPostToolLike, failed: boolean): Fields {
+  return defined({
+    ...callContext(e),
+    toolCallId: e.tool_use_id,
+    ok: !failed,
+    interrupted: failed ? (e.is_interrupt ?? false) : undefined,
+    durationMs: e.duration_ms,
+  });
+}
