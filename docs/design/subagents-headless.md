@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [Subagents and headless runs](../guide/subagents-headless.md).
+
 ## Subagents
 
 - A subagent gets the baseline plus the profiles its parent assigns at spawn. Allow rules come only from those; restrictions are inherited (below).

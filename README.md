@@ -12,6 +12,7 @@ The mod is built for Claude Code's default permission modes. Auto and bypass mod
 
 - [Logging](docs/guide/logging.md): where the logs are and what they hold.
 - [Commands](docs/guide/commands.md): every /gate-* command and the band.
+- [Subagents and headless runs](docs/guide/subagents-headless.md): subagent profiles, MODE_GATE_PROFILES, CI.
 
 ## Goals
 
@@ -54,7 +55,7 @@ Ask gaps that remain: Claude Code asks added after setup and `flag` asks are not
 
 An allow rule containing a shell metacharacter never matches. `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings flag such a rule.
 
-A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) set `MODE_GATE_PROFILES=<profile>`, since nobody can type `/gate-on` there; see [Headless runs and starting profiles](#headless-runs-and-starting-profiles).
+A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) set `MODE_GATE_PROFILES=<profile>`, since nobody can type `/gate-on` there; see [`MODE_GATE_PROFILES`](docs/guide/subagents-headless.md#mode_gate_profiles).
 
 With `MODE_GATE_CONFIG` set, `write` cannot create the file: a `MODE_GATE_CONFIG` that names a missing file is a load error. Unset it, run `/gate-setup write` (it writes the default path), then move the file to the `MODE_GATE_CONFIG` path.
 
@@ -74,7 +75,7 @@ What still applies: Claude Code's deny, the protected-path denies, the "cannot v
 
 The [log](docs/guide/logging.md) is on in native mode too, with or without a user file.
 
-The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [Headless runs and starting profiles](#headless-runs-and-starting-profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
+The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [`MODE_GATE_PROFILES`](docs/guide/subagents-headless.md#mode_gate_profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
 
 In native mode `/gate-on <name>` also switches on a repo profile from the project's `.mode-gate.json`, read fresh from the session root; its `Available:` list marks them `(repo)`. The mod keeps a snapshot of the profile as it was then: a later edit of the file does not change it, and `/gate-on` again answers `Already active`. `/gate-off` drops the snapshot, so the next `/gate-on` takes the edited profile. When the user config fails to load, `/gate-on` refuses every name outside the stored and active profiles, with the load's first error. A broken `.mode-gate.json` does not fail the load: it only warns, its profiles are missing, and `/gate-on` answers `Unknown: <name>` followed by the file's warnings. `MODE_GATE_PROFILES` cannot start a repo profile. In mod mode repo profiles stay proposals.
 
@@ -133,7 +134,7 @@ A Claude Code deny passes through unchanged: the mod never overrides it. Then de
 
 Bash asks unless an active rule allows the call, and only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). In [native mode](#native-mode), the default without a user config, there is no baseline and no Bash downgrade: Claude Code decides what no active profile matches.
 
-Where nobody can answer an ask (a headless run), only the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there. See [Headless runs and starting profiles](#headless-runs-and-starting-profiles).
+Where nobody can answer an ask (a headless run), only the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there. See [Headless and CI runs](docs/guide/subagents-headless.md#headless-and-ci-runs).
 
 The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` overrides them (see [Redirect hints](#redirect-hints)).
 
@@ -182,32 +183,6 @@ The guards check the paths that native `Edit` and `Write`, the mcp-workspace wri
 
 These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/workflows/**` and `.git/**`. The full tiers are in [docs/design/protected-paths.md](docs/design/protected-paths.md#protected-paths) and in [SECURITY.md](SECURITY.md). No profile unlocks a protected path for these tools.
 
-## Subagents
-
-- A parent assigns profiles to a subagent with the first line of its Agent prompt, `mode-gate-profiles: a, b`. An absent or empty marker assigns no profile: the subagent gets the baseline only, under the inherited deny and ask lists below.
-- The Agent call is denied when the marker names a profile the caller does not hold, a non-delegable one or an unknown one.
-- The assignment applies to the spawned subagent by its agent id. A subagent's effective rules are the baseline, its assigned profiles, and the main session's deny and ask lists: those lists apply to every subagent.
-- Any call with an agent id is a subagent call. Engine forks (compaction, memory) and teammates carry one, which is documented, not observed (assumption row 21 in [docs/design/assumptions.md](docs/design/assumptions.md#assumptions)).
-- A subagent's Bash call needs an active allow rule. An unbound subagent gets only the deny and ask rules of the active profiles, so it needs a baseline allow rule; a bound subagent also gets the allow rules of its assigned profiles. A hook's allow does not help, so the `npm run` scripts that Bash-using agents run belong in the baseline, not in a project profile.
-- A subagent's refused Bash call then ends with a profile hint: the profiles its parent could assign, the profiles only the main session can switch on (`/gate-on <names>` there), or `stop and report this step to your parent` when no profile would help. A headless subagent's converted ask carries the same hint instead of the profile list.
-- `/gate-off` takes a profile from every subagent it was assigned to; `/gate-on` does not give the delegated copies back.
-
-Agents that rely on a frontmatter `PreToolUse` allow, such as this repo's privileged agents for `git_commit`, `git_push`, `github_issue_edit` and `github_issue_set_status`, work only while no mod ask or deny rule matches their tools: no `*` rule, no server-wide `mcp__mcp-workspace` rule and no ask inherited from the main session's active profiles. Allow rules are harmless. A deny-only profile that stops them is intended. This repo's own dependency on mcp-coder is described in [.claude/README.md](.claude/README.md).
-
-## Headless runs and starting profiles
-
-A call is headless when its `tool.check` event has no `approver`: `-p` runs, SDK hosts without a permission callback, background subagents, `$.tool.check` queries and MCP calls that go straight to their server. There the mod's own asks become denies naming the profiles that would help. Claude Code's own asks stay asks, and SDK hosts that answer asks through a callback keep their prompts. `isInteractive` is read only for the commands.
-
-`MODE_GATE_PROFILES` (comma-separated, for example `MODE_GATE_PROFILES=git-write`) switches profiles on at the first session start of a process, including `claude --resume`. It does not apply again after a hot reload. After `/clear` it applies again in native mode, from the first config load after the reset; in mod mode it does not. An unknown name switches nothing on and shows as a warning in `/gate-status`. Without a user file it takes the built-in names; a repo profile's name counts as unknown. The mod ignores the variable when a project's `.claude/settings.json` or `.claude/settings.local.json` sets it.
-
-A repo's project or local settings `env` is not trusted for any of `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME`. Set them in the shell or in your user settings.
-
-```sh
-MODE_GATE_PROFILES=git-write claude -p "commit the staged changes"
-```
-
-This example is not checked by a test; run it by hand to try it.
-
 ## Redirect hints
 
 `redirectHints` in the user config maps a Bash command prefix to a hint, for example `"cat": "use mcp__mcp-workspace__read_file"`. The hint names the tool to use instead when the mod asks or denies that command. A bad entry is a warning and is dropped; the key is ignored in a project's `.mode-gate.json`.
@@ -237,7 +212,7 @@ This example is not checked by a test; run it by hand to try it.
 - **Permission modes.** The mod is built for the default permission modes; auto and bypass mode are out of scope.
 - **The log holds arguments and rules**, masked for the obvious secret forms only (see [Logging](docs/guide/logging.md)); the mod never deletes it.
 - **Conditional limitations** (from the assumptions in [docs/design/assumptions.md](docs/design/assumptions.md#assumptions)):
-  - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other for the calls a rule set or guard matches (row 11); an unmatched non-Bash call keeps Claude Code's verdict, which is allow there (see Subagents above).
+  - The subagent Bash deny relies on the agent id on both tool events (row 2), and `bypassPermissions` agents are gated like any other for the calls a rule set or guard matches (row 11); an unmatched non-Bash call keeps Claude Code's verdict, which is allow there (see [Subagents and headless runs](docs/guide/subagents-headless.md)).
   - Assignment binding uses `agent.spawn`; its order is observed, not guaranteed, and a lost race costs a denial, never wider access (row 10).
   - A module that fails to load leaves everything ungated; `claude plugin validate` in CI catches parse errors and `import()` (row 18).
   - The installed copy is protected only under `~/.claude/plugins/**`, which moves with `CLAUDE_CODE_PLUGIN_CACHE_DIR`; this is documented, not observed. A mod loaded with `--plugin-dir` loads in place, so its copy is not protected (row 9).
