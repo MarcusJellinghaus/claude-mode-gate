@@ -7,7 +7,7 @@ TDD: write the kit test first, then the registrations. This step makes exactly o
 
 ## Precondition
 
-Every event below must exist at the Claude Code floor in `plugin.json` (`engines`, 2.1.326). The
+Every event below must exist at the Claude Code floor in `plugin.json` (`engines`, 2.1.328). The
 engine refuses a whole module that registers an unknown event, and a refused module gates nothing.
 
 ## WHERE
@@ -60,7 +60,8 @@ if they fail because skill.prompt, tool.judge, tool.list, tool.describe or tool.
 show a missing event. `floor-checks` is not a required check, so read its result by name. Start step 2
 only when all four are green. A missing non-classic event means stop and report: no workaround.
 
-Never raise the floor. The `classic.*` fallback (one pass-through registration branching on
+The user raised the floor from 2.1.326 to 2.1.328, the first release with `tool.offer`. Never raise it
+further without asking. The `classic.*` fallback (one pass-through registration branching on
 `next.event`) is made in a separate fix after the block, so this step stays one commit.
 
 ## DATA

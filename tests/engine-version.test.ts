@@ -7,7 +7,7 @@ describe("versionPasses", () => {
     ["undefined", undefined, false],
     ["the pin", { version: "2.1.332", base: "2.1.332" }, true],
     ["the floor", { version: FLOOR, base: FLOOR }, true],
-    ["one patch below the floor", { version: "2.1.325", base: "2.1.325" }, false],
+    ["one patch below the floor", { version: "2.1.327", base: "2.1.327" }, false],
     ["a newer minor", { version: "2.2.0" }, true],
     ["a newer major", { version: "3.0.0" }, true],
     ["a four-digit patch", { version: "2.1.1000" }, true],
@@ -15,12 +15,12 @@ describe("versionPasses", () => {
     ["an older major", { version: "1.9.999" }, false],
     [
       "a -dev build at the floor",
-      { version: "2.1.326-dev.20260920.t101500.sha1a2b3c4", base: "2.1.326-dev" },
+      { version: "2.1.328-dev.20260920.t101500.sha1a2b3c4", base: "2.1.328-dev" },
       true,
     ],
     [
       "a -dev build below the floor",
-      { version: "2.1.325-dev.20260920.t101500.sha1a2b3c4", base: "2.1.325-dev" },
+      { version: "2.1.327-dev.20260920.t101500.sha1a2b3c4", base: "2.1.327-dev" },
       false,
     ],
     ["no base, above the floor", { version: "2.1.330" }, true],
@@ -28,7 +28,7 @@ describe("versionPasses", () => {
     ["a base that wins over the version", { version: "9.9.9", base: "2.1.0" }, false],
     ["letters", { version: "abc" }, false],
     ["two parts", { version: "2.1" }, false],
-    ["a trailing letter", { version: "2.1.326x" }, false],
+    ["a trailing letter", { version: "2.1.328x" }, false],
   ])("is %s for %s", (_name, found, expected) => {
     expect(versionPasses(found)).toBe(expected);
   });

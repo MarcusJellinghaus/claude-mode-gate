@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The mod now needs Claude Code 2.1.328 or newer (was 2.1.326): it registers the `tool.offer` event, which older releases do not know, and a release that does not know an event refuses the whole mod.
 - CodeQL no longer scans Python: the repo has none since the old Jenkins watcher was removed. `docs/repo-settings.md` says to add `python` back when Python code arrives.
 - Synced the skills, agents and knowledge base with mcp-coder (chore list #40). `/jenkins_watch` and `/epic_run` use `mcp-coder watch` and `mcp-coder watch --follow`; the old watcher copy `tools/jenkins_watch*` and its pytest tests `tests/tools/` are removed. `/epic_run` gains an epic mode (`mcp-coder watch --epic`) and the `epic-run-operator` agent for merges, branch switches and status writes.
 - `claude.sh` passes `~/.claude.json` as a second `--mcp-config` file when it holds MCP servers, as in mcp-coder: `--strict-mcp-config` had dropped user-level servers such as `obsidian-wiki` on macOS and Linux. It also sets `USERPROFILE` to `$HOME` when unset, so `/mcp` does not warn about `.mcp.json`. `obsidian-dev-wiki` is a reference project in all three `.mcp*.json` files. `tools/reinstall_local.sh` and `.bat` (new, adapted from mcp-coder) run `mcp-coder setup --refresh`, which reinstalls the npm dependencies and lays the engine types.

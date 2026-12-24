@@ -4,7 +4,7 @@ A Claude Code mod with switchable permission profiles. It starts from Claude Cod
 
 **Status:** version 0, pre-release. The features of Drafts 01 to 15 are implemented: the config loader, the commands below, the permission gate, the path guards and the subagent profile assignments. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
-Requires Claude Code 2.1.326 or newer.
+Requires Claude Code 2.1.328 or newer.
 
 The mod is built for Claude Code's default permission modes. Auto and bypass mode are out of scope.
 
