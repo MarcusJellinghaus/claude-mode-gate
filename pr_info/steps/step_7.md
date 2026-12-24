@@ -13,9 +13,9 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_7.md`. Implem
 
 `docs/guide/configuration.md`, `# Configuration`:
 
-- **Where the config lives**: the user config `~/.config/mode-gate/config.json` (or under `$XDG_CONFIG_HOME`); `MODE_GATE_CONFIG` overrides it, must be an absolute path and must name an existing file (a missing one is a load error, not native mode); the project file `.mode-gate.json`; a short shape example; a link to [`examples/config.json`](../../examples/config.json).
+- **Where the config lives**: the user config `~/.config/mode-gate/config.json` (or under `$XDG_CONFIG_HOME`); `MODE_GATE_CONFIG` overrides it (link the Setup part below for its rules, which are not repeated here); the project file `.mode-gate.json`; a short shape example; a link to [`examples/config.json`](../../examples/config.json).
 - **Native and baseline mode**: from README "Native mode", plain; repo profiles and the name clash; a link to [the native mode trade-off](../../SECURITY.md#native-mode-trade-off).
-- **Setup**: opens with one line, "`/gate-setup` builds a baseline from your Claude Code allow and ask rules and shows it before writing anything.", then README's Setup details (preview, `write`, `add`, where the rules go, ask gaps, the `MODE_GATE_CONFIG` workaround).
+- **Setup**: opens with one line, "`/gate-setup` builds a baseline from your Claude Code allow and ask rules and shows it before writing anything.", then README's Setup details (preview, `write`, `add`, where the rules go, ask gaps). Setup also says, as the issue asks, that `MODE_GATE_CONFIG` must be an absolute path and must name an existing file (a missing one is a load error, not native mode), followed by the `MODE_GATE_CONFIG` workaround for `write`.
 - **Profiles**: built-in `git-write`, user profiles, repo profiles, switching with `/gate-on` (link [Commands](commands.md)).
 - **What the mod allows**: README "What it allows", including rule syntax, the version check, git and staging. The metacharacter table moves here with its `<!-- readme-metacharacters -->` markers, unchanged.
 - **Redirect hints**: README "Redirect hints".

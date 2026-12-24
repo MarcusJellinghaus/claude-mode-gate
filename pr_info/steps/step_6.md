@@ -14,7 +14,7 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_6.md`. Implem
 `docs/guide/subagents-headless.md`, `# Subagents and headless runs`:
 
 - **Subagent profiles**: the `mode-gate-profiles: a, b` marker as a three-line example, what a subagent gets (baseline, assigned profiles, the main session's deny and ask lists), when an Agent call is denied, the profile hint, `/gate-off` taking delegated copies back, and the privileged-agents note (link `../../.claude/README.md`).
-- **`MODE_GATE_PROFILES`**: when it applies (first session start of a process, `--resume`, native mode after `/clear`), unknown names, the untrusted repo `env` names (`MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`), and the `claude -p` example with its "not checked by a test" note.
+- **`MODE_GATE_PROFILES`**: when it applies (first session start of a process, `--resume`, native mode after `/clear`), unknown names, one sentence that a repo's settings `env` cannot set it, linking [SECURITY.md's threat model](../../SECURITY.md#threat-model) for the full list of untrusted names (SECURITY.md holds the list; this guide only links to it, and step 8 corrects it there), and the `claude -p` example with its "not checked by a test" note.
 - **Headless and CI runs**: what counts as headless (no `approver`), the mod's own asks become denies naming the helpful profiles, Claude Code's own asks stay asks.
 - A last line links [the design](../design/subagents-headless.md).
 

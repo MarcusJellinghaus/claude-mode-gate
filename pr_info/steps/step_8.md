@@ -12,9 +12,10 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_8.md`. Implem
 
 `SECURITY.md`:
 
-- **Threat model**: the untrusted `env` list reads `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `MODE_GATE_MACHINE`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `COMPUTERNAME` and `HOSTNAME`.
+- **Threat model**: the untrusted `env` list reads `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `MODE_GATE_MACHINE`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `COMPUTERNAME` and `HOSTNAME`. This is the only full copy of the list among the user docs; `docs/guide/subagents-headless.md` (step 6) links to it (`../../SECURITY.md#threat-model`) instead of repeating it.
 - **New `## What it can reach`** after Threat model: README's section, with the `<!-- readme-scripts -->` block moved unchanged; "What stays unprotected" links `#known-limits` in this file.
-- **Path guards**: add the README facts it lacks (a path outside the project asks "cannot verify" when there is no home folder, and a `HOME` set by the repo's settings is ignored). Drop "the README has a summary under Path guards". Link [the design's protected paths](docs/design/protected-paths.md).
+- **Path guards**: keep the paragraph naming the covered tools and the closing paragraph (cannot verify, native and headless, no profile unlocks a protected path). Replace the exact `Denied:` and `Ask:` lists with a short summary, for example "Denied: the mod's config and log folder, Claude Code's `settings*.json` files, the installed copy of the mod and the shell profiles. Ask: the rest of any `.claude/` folder, the project's tooling, scripts and CI files, `.git/`, `.npmrc`, `~/.claude.json` and `.mode-gate.json`.", followed by a link to [the design's protected paths](docs/design/protected-paths.md), which holds the full lists. Add the README facts it lacks (a path outside the project asks "cannot verify" when there is no home folder, and a `HOME` set by the repo's settings is ignored). Drop "the README has a summary under Path guards".
+- **The log limit**: the known limit "The log holds arguments and rules" keeps its full text (arguments and rules logged, masking of the obvious forms only, file contents, prompt and tool output never logged, readable by anyone who can read the home folder, the mod never deletes log files). `docs/guide/logging.md` keeps one sentence on what is never logged and links to it (step 4).
 - **Native mode trade-off**: the link to `README.md#native-mode` points to `docs/guide/configuration.md#native-and-baseline-mode` (or whatever anchor step 7 gave that heading).
 - **Known limits**: keep the heading `## Known limits` and its full list; drop "The README lists them in one line each under Known limits". Check each README known-limit bullet is present before deleting README's list.
 - **Shrink repeats**: a SECURITY.md sentence that restates a guide in full becomes a link to that guide; security facts stay.
@@ -28,7 +29,7 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_8.md`. Implem
 
 ## HOW
 
-Follow the summary's conventions. If the size check reports SECURITY.md over about 3,000 words after shrinking repeats, write one line to `pr_info/.blocked.txt` with its word count and stop: splitting it needs the user's decision, since the issue makes SECURITY.md the home of the known limits.
+Follow the summary's conventions. Expected size of SECURITY.md after this step: about 2,700 words (estimated from today's text: about 2,450 words, plus about 400 for "What it can reach", minus about 150 for the path-guard lists turned into a summary and the dropped README pointers; not measured). If the size check still reports SECURITY.md over 3,000 words after shrinking repeats, write one line to `pr_info/.blocked.txt` with its word count and stop: splitting it needs the user's decision, since the issue makes SECURITY.md the home of the known limits.
 
 ## ALGORITHM
 

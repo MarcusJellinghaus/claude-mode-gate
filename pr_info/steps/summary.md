@@ -27,7 +27,7 @@ The doc architecture changes from two long files to an entry point plus topic fi
   | `subagents-headless.md` | Subagents, Headless runs, Permission modes                        | `docs/guide/subagents-headless.md` |
   | `protected-paths.md`    | Protected paths                                                   | `SECURITY.md`                      |
   | `logging.md`            | Decision log (band included, as on `main`)                        | `docs/guide/logging.md`            |
-  | `security-model.md`     | Threat model, Security model, Failure (in this order)             | `SECURITY.md`                      |
+  | `security-model.md`     | Threat model, Failure, Security model (current order)             | `SECURITY.md`                      |
   | `code-structure.md`     | Code structure, Events, Repo layout, Testing                      | `docs/guide/development.md`        |
   | `assumptions.md`        | Assumptions with its probe subsections                            | –                                  |
   | `history.md`            | Prior art, Work plan                                              | –                                  |

@@ -11,7 +11,7 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_2.md`. Implem
 
 ## WHAT
 
-1. **Move the sections** as in the summary's design table, byte for byte, in their current order within each file. `security-model.md` holds Threat model first, then Security model, then Failure, so "see above" in the security table still holds. The band bullet and table stay in `logging.md` with the rest of "Decision log".
+1. **Move the sections** as in the summary's design table, byte for byte, in their current order from `docs/design.md`. `security-model.md` holds Threat model, then Failure, then Security model; "see above" in the security table still holds, since Threat model comes first. The band bullet and table stay in `logging.md` with the rest of "Decision log".
 2. **Head each file** with a distinct H1 and the "Part of" line, for example:
 
    ```markdown
@@ -53,6 +53,8 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_2.md`. Implem
 ## HOW
 
 No code or imports change; only comment text in the four source files.
+
+If the mod's path guard denies a write to `scripts/*.mjs` or a file under `.claude/` (for example in a headless run, where its asks are denies), write one line to `pr_info/.blocked.txt` naming the denied path and stop.
 
 ## ALGORITHM
 

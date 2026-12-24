@@ -15,7 +15,7 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_4.md`. Implem
 
 - **Where the logs are**: `~/.claude/mode-gate/logs/`, one file per UTC day and session, `tool-calls-YYYY-MM-DD-<session>.jsonl`, continued in `-2`, `-3` past 1 MiB; `/gate-status` names the current file. Always on, in native mode and without a user config too.
 - **What they hold**: one `check` line per permission decision (what it names, briefly) and the event-line `kind` table from README.
-- **What never**: file contents, prompt text, skill text, tool descriptions, tool output, a failed call's error text; masking of the obvious secret forms only. The mod never deletes log files.
+- **What never**: one sentence, for example "File contents, prompt text and tool output are never logged; secrets are masked in their obvious forms only.", linking [SECURITY.md's known limits](../../SECURITY.md#known-limits). SECURITY.md's limit "The log holds arguments and rules" keeps the full text (file contents, prompt and tool output, masking, the mod never deletes log files); the guide does not repeat it. README facts that neither SECURITY.md nor `docs/design/logging.md` holds (skill text, tool descriptions, a failed call's error text) go into that one sentence.
 - **Change the folder**: the user config's `logDir` (absolute, or relative to the session root; put it in `.gitignore` inside a project), the ignored values (equal to or containing the project root or home folder), no home folder means no log; `machine` and `MODE_GATE_MACHINE` with its fallbacks; a project's `.mode-gate.json` cannot set either.
 - A last line linking the exact rules: [the design's decision log](../design/logging.md#decision-log), and the log's security note in [SECURITY.md](../../SECURITY.md#known-limits).
 

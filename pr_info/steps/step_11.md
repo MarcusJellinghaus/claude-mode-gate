@@ -18,7 +18,7 @@ Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_11.md`. Imple
 
 ## HOW
 
-Text only.
+Text only. If the mod's path guard denies a write to a file under `.claude/` (for example in a headless run, where its asks are denies), write one line to `pr_info/.blocked.txt` naming the denied path and stop.
 
 ## ALGORITHM
 
