@@ -153,6 +153,13 @@ module.exports = {
       from: { path: "^plugin/hooks/log-format\\.ts$" },
       to: { dependencyTypesNot: ["type-only"] },
     },
+    {
+      name: "log-lines-imports-only-paths-and-policy",
+      comment: "log-lines.ts is pure: it may import only paths.ts and policy.ts.",
+      severity: "error",
+      from: { path: "^plugin/hooks/log-lines\\.ts$" },
+      to: { pathNot: "^plugin/hooks/(paths|policy)\\.ts$" },
+    },
   ],
   options: {
     tsConfig: { fileName: "tsconfig.json" },

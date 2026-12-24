@@ -116,6 +116,12 @@ describe("repo structure", () => {
     expect(runtime.filter((statement) => !statement.endsWith('"./config"'))).toEqual([]);
   });
 
+  it("keeps plugin/hooks/log-lines.ts free of the `$` runtime and of claude-code", () => {
+    const source = read("plugin/hooks/log-lines.ts");
+    expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
+    expect(source).not.toMatch(/from\s+["']claude-code["']/);
+  });
+
   it("names exactly one hooks module, and the file exists", () => {
     const hooks = JSON.parse(read("plugin/hooks/hooks.json")) as { modules?: string[] };
     expect(hooks.modules).toEqual(["./register.ts"]);
