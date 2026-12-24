@@ -32,6 +32,7 @@ import {
   statusText,
   switchedOff,
   withConfig,
+  withSkill,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
@@ -51,15 +52,30 @@ import { checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
 import { bandText, whyText } from "./log-format";
 import {
+  checkLine,
   currentLogFile,
   enqueue,
   logFlushed,
+  logged,
   promptIdOf,
   sessionLogTexts,
+  spawnLine,
   stampOf,
 } from "./log-hooks";
 import type { LogWiring } from "./log-hooks";
-import { checkFields } from "./log-lines";
+import {
+  agentFields,
+  commandFields,
+  deniedFields,
+  describedFields,
+  doneFields,
+  judgeFields,
+  offeredFields,
+  promptFields,
+  promptedFields,
+  skillFields,
+  toolsFields,
+} from "./log-lines";
 import { candidatesOf, isRooted, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { BaseMode, Call, GuardResult } from "./policy";
@@ -359,12 +375,6 @@ const wiringOf = ($: EngineInterface): LogWiring => ({
   root: () => rootOf($),
 });
 
-// Own keys only, and state read from disk is not trusted to hold an array.
-function skillsOf(g: LoadedGate, loop: string): string[] {
-  const skills = new Map(Object.entries(g.skills ?? {})).get(loop);
-  return Array.isArray(skills) ? skills : [];
-}
-
 // Named fields only: Claude Code's verdict is never spread into the line.
 const claudeOf = (r: ResultOf["tool.check"]) => ({
   reason: r.reason,
@@ -373,30 +383,6 @@ const claudeOf = (r: ResultOf["tool.check"]) => ({
   setting: r.setting,
   plugin: r.plugin,
   ceiling: r.ceiling,
-});
-
-type CheckFacts = Parameters<typeof checkFields>[0];
-type HookFacts = Omit<CheckFacts, "active" | "skills" | "root" | "promptId"> & {
-  active?: readonly string[];
-};
-
-// One check line; its fields are built in the drain, with the round's wiring and gate, so the
-// root is read with the drain's `$`. Without `active` the line takes the drain's.
-const checkLine = (
-  stamp: ReturnType<typeof stampOf>,
-  promptId: Promise<string | undefined>,
-  facts: HookFacts,
-): Parameters<typeof enqueue>[2] => ({
-  kind: "check",
-  stamp,
-  fields: async (g, wiring) =>
-    checkFields({
-      ...facts,
-      active: facts.active ?? g.active,
-      skills: skillsOf(g, facts.call.agentId ?? "main"),
-      root: await wiring.root(),
-      promptId: await promptId,
-    }),
 });
 
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
@@ -549,15 +535,21 @@ export const register: Register = (on) => {
 
   // Binds the spawn's pending record to the new agent id once next(e) knows it. Its .catch is the
   // one that does not fail closed: on an error the subagent starts unbound, the restrictive side.
+  // The agent line is queued after the bind, so it names the profiles bound.
   on("agent.spawn", async ($, e, next) => {
+    const stamp = stampOf($);
     const r = await next(e);
+    const agentId = r.deny === undefined ? r.agentId : undefined;
     const spawn = {
       toolUseId: e.tool_use_id,
-      agentId: r.deny === undefined ? r.agentId : undefined,
+      agentId,
       parentAgentId: e.parentAgentId,
       resume: e.resume !== undefined,
     };
     await transact($, (g) => ({ gate: bindAssignment(g, spawn), message: "" }));
+    const { subagentType: agentType, permissionMode, background, fork, parentAgentId } = e;
+    const facts = { agentId, agentType, permissionMode, model: r.model, background, fork };
+    enqueue($, wiringOf($), spawnLine(stamp, { ...facts, parentAgentId }));
     return r;
   }).catch(($, e, next) => next(e));
 
@@ -585,24 +577,63 @@ export const register: Register = (on) => {
 
   // The logging hooks decide nothing: each returns the exact object next(e) gave, and so does
   // its .catch. Registered by name, never by glob, so the floor check sees each event.
-  on("classic.PermissionRequest", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("classic.PermissionDenied", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("classic.PostToolUse", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("classic.PostToolUseFailure", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.PermissionRequest", ($, e, next) =>
+    logged($, wiringOf($), e, next, "prompted", () => ({ fields: promptedFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.PermissionDenied", ($, e, next) =>
+    logged($, wiringOf($), e, next, "denied", () => ({ fields: deniedFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.PostToolUse", ($, e, next) =>
+    logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, false) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.PostToolUseFailure", ($, e, next) =>
+    logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, true) })),
+  ).catch(($, e, next) => next(e));
   on("classic.ConfigChange", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("classic.UserPromptSubmit", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("classic.SubagentStart", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("skill.prompt", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("tool.judge", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("tool.list", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("tool.describe", ($, e, next) => next(e)).catch(($, e, next) => next(e));
-  on("tool.offer", { for: "list" }, ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  on("classic.UserPromptSubmit", ($, e, next) =>
+    logged($, wiringOf($), e, next, "prompt", () => ({ fields: promptFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("classic.SubagentStart", ($, e, next) =>
+    logged($, wiringOf($), e, next, "agent", () => ({
+      fields: agentFields({ agentId: e.agent_id, agentType: e.agent_type }),
+    })),
+  ).catch(($, e, next) => next(e));
+  on("skill.prompt", ($, e, next) =>
+    logged($, wiringOf($), e, next, "skill", () => ({ fields: skillFields(e) })),
+  ).catch(($, e, next) => next(e));
+  on("tool.judge", ($, e, next) =>
+    logged($, wiringOf($), e, next, "judge", (r) => ({
+      fields: judgeFields(e.tool, e.tool_use_id, e.agentId, r),
+    })),
+  ).catch(($, e, next) => next(e));
+  // Only the engine's own raise is the session's tool pool; another plugin's $.tool.list() is not.
+  on("tool.list", ($, e, next) =>
+    logged($, wiringOf($), e, next, "tools", (r, origin) =>
+      "value" in r && r.value !== undefined && origin?.plugin === "engine"
+        ? { fields: toolsFields(r.value) }
+        : undefined,
+    ),
+  ).catch(($, e, next) => next(e));
+  on("tool.describe", ($, e, next) =>
+    logged($, wiringOf($), e, next, "described", (r) => ({
+      fields: describedFields(e, r.isDeferred ?? e.isDeferred === true),
+    })),
+  ).catch(($, e, next) => next(e));
+  on("tool.offer", { for: "list" }, ($, e, next) =>
+    logged($, wiringOf($), e, next, "offered", (r) => ({ fields: offeredFields(e, r.isOffered) })),
+  ).catch(($, e, next) => next(e));
 
   // Before the gate-* hooks: registrations nest in order and those answer without next. No
   // .catch: the engine hands an error inside next to the outermost .catch, which would answer in
   // place of the gate-* ones. Its own failure skips the mod's whole command.run chain, so a
-  // gate-* command then changes nothing.
-  on("command.run", ($, e, next) => next(e));
+  // gate-* command then changes nothing. Every other command goes into the main loop's history.
+  on("command.run", ($, e, next) =>
+    logged($, wiringOf($), e, next, "command", () => {
+      const fields = commandFields(e);
+      if (e.command.startsWith("gate-")) return { fields };
+      return { fields, after: (g) => withSkill(g, "main", e.command) };
+    }),
+  );
 
   on("command.run", { command: "gate-on" }, async ($, e) => {
     const config = await loadConfig(await loadDeps($));

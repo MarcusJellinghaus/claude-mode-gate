@@ -306,6 +306,19 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   return h;
 }
 
+/** The default log folder, and the s1 file of the test clock's day. */
+export const LOG_DIR = `${HOME}/.claude/mode-gate/logs`;
+export const LOG = `${LOG_DIR}/tool-calls-1970-01-01-s1.jsonl`;
+
+// The lines of one kind in a log file, in order; await drained() first.
+export function linesOf(h: Harness, kind: string, path = LOG): Record<string, unknown>[] {
+  return (h.file(path) ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
+    .filter((e) => e["kind"] === kind);
+}
+
 // A promise the test releases by hand; `reached` resolves once a call is waiting on it.
 export interface Hold {
   reached: Promise<void>;

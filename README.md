@@ -266,9 +266,25 @@ While the Claude Code version check has not passed, the line ends with ` (versio
 
 ## Decision log
 
-The log is always on, in native mode and without a user config too. The mod writes one JSON line per permission decision (`kind: "check"`) to this session's file of the day in its log folder: `tool-calls-YYYY-MM-DD-<session>.jsonl` (the day in UTC), continued in `tool-calls-YYYY-MM-DD-<session>-2.jsonl` and so on past 1 MiB. Every line has `kind`, `time` (ISO 8601, UTC) and `session`. A `check` line adds the tool, its call id and agent, the verdict, source, matched rule and profile, the active profiles, Claude Code's own verdict fields (`claude`), the ceiling, the approver (`none` when nobody can be asked), the prompt id and what the call works on: a Bash command (cut at 1000 characters), a file path and whether it lies inside the project, a skill name, or an MCP tool's server and arguments (each cut at 200 characters).
+The log is always on, in native mode and without a user config too. The mod writes one JSON line per permission decision (`kind: "check"`) to this session's file of the day in its log folder: `tool-calls-YYYY-MM-DD-<session>.jsonl` (the day in UTC), continued in `tool-calls-YYYY-MM-DD-<session>-2.jsonl` and so on past 1 MiB. Every line has `kind`, `time` (ISO 8601, UTC) and `session`. A `check` line adds the tool, its call id and agent, the verdict, source, matched rule and profile, the active profiles, Claude Code's own verdict fields (`claude`), the ceiling, the approver (`none` when nobody can be asked), the prompt id and what the call works on: a Bash command (cut at 1000 characters), a file path and whether it lies inside the project, a skill name, or an MCP tool's server and arguments (each cut at 200 characters). It also names the last 5 skills and slash commands of its loop (the main session or one subagent; `/gate-*` commands left out) and the subagent's type when its start was logged.
 
-- Never logged: file contents (`Write` content, `Edit` strings), prompt text and tool output.
+Around the decisions the log records the rest of a call's life and its context, one line each:
+
+| `kind`      | Written when                                                                    |
+| ----------- | ------------------------------------------------------------------------------- |
+| `prompted`  | Claude Code shows a permission prompt, with its suggestions                     |
+| `denied`    | a call is refused                                                               |
+| `done`      | a call ends, with `ok`, `interrupted` and its duration                          |
+| `judge`     | the classifier or a hook judges a call                                          |
+| `prompt`    | a prompt is sent: its id, source and permission mode                            |
+| `command`   | a slash command runs, with its arguments                                        |
+| `skill`     | a skill loads: its source, file and allowed tools                               |
+| `agent`     | a subagent starts: its type, model, permission mode and profiles                |
+| `tools`     | the session lists its tools                                                     |
+| `described` | a tool is described: who provides it, its MCP server and whether it is deferred |
+| `offered`   | a loop's model is offered a tool, or not                                        |
+
+- Never logged: file contents (`Write` content, `Edit` strings), prompt text, skill text, tool descriptions, tool output and a failed call's error text.
 - Every string is masked before it is written: `Authorization` values, `*_TOKEN=`, `*_KEY=`, `*SECRET*=` and `*PASSWORD*=` values, credentials in URLs, and the whole value under a key named like a secret. Masking catches the obvious forms, not every secret.
 - The mod never deletes log files: delete old ones yourself.
 - The log folder is `~/.claude/mode-gate/logs/` under the home folder. The user config's `logDir` names another one: an absolute path, or a path relative to the session root. A `logDir` inside a project belongs in its `.gitignore`.

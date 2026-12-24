@@ -192,7 +192,7 @@ function defined(fields: Fields): Fields {
 }
 
 /** Who provides a tool or an agent, as the engine's `Origin` says it. */
-interface OriginLike {
+export interface OriginLike {
   plugin: string;
   tier?: string | undefined;
 }

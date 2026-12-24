@@ -3,7 +3,7 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import { FLOOR } from "../hooks/engine-version";
 import { RELOAD_FAILED } from "../hooks/setup";
-import { HOME, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
+import { HOME, LOG_DIR, USER_CONFIG, begin, clear, harness, hold, run } from "./harness";
 
 const BAND = {
   hasSurvey: false,
@@ -264,6 +264,7 @@ test("a second session.start keeps the session's state and updates headless", as
 
 const other: SessionEndInput = { ...clear, reason: "other" };
 for (const end of [clear, other]) {
+  // Every log write is refused, so the /gate-on line cannot clear the seeded reason.
   test(`a session.end (${end.reason}) resets the state without reading a file`, async ($, on) => {
     const seed = {
       assignments: { a: { parent: "main", profiles: ["x"] } },
@@ -271,15 +272,16 @@ for (const end of [clear, other]) {
       logFailing: "disk full",
       skills: { main: ["review"] },
     };
-    const h = harness(on, { seed });
+    const h = harness(on, { seed, write: () => true });
     await $.session.start(begin());
     await $.command.run(run("gate-on", "git-write"));
+    await h.drained();
     const before = h.log.length;
     await $.session.end(end);
     expect(h.gate()).toEqual({
       active: [],
       started: true,
-      logFailing: "disk full",
+      logFailing: expect.any(String),
       headless: false,
       versionOk: true,
     });
@@ -480,10 +482,11 @@ const loaders: [string, (engine: Engine) => Promise<unknown>][] = [
   ["/gate-check", ($) => $.command.run(run("gate-check"))],
 ];
 for (const [name, load] of loaders) {
+  // The first eight: /gate-check stores no config, so its command line loads it again.
   test(`${name} reads the eight names, both settings and the session root`, async ($, on) => {
     const h = harness(on, { root: "/r2" });
     await load($);
-    expect(h.envNames).toEqual(ENV_NAMES);
+    expect(h.envNames.slice(0, ENV_NAMES.length)).toEqual(ENV_NAMES);
     expect(h.log).toContain("settings.read project");
     expect(h.log).toContain("settings.read local");
     const root = h.log.indexOf("session.root");
@@ -542,9 +545,12 @@ const ORIGINS: PromptOrigin[] = [
   { kind: "plugin", name: "x" },
   { kind: "not-yet-known" } as unknown as PromptOrigin,
 ];
+// The first command line creates the log file, which /gate-status then shows in place of the folder.
 test("/gate-status and /gate-check show the same output for every origin", async ($, on) => {
-  harness(on);
+  const h = harness(on);
   await $.session.start(begin(false));
+  await $.command.run(run("gate-status"));
+  await h.drained();
   const outputs: unknown[] = [];
   for (const origin of ORIGINS) {
     const status = await $.command.run({ ...run("gate-status"), origin });
@@ -795,7 +801,9 @@ test("/gate-explain fails closed and writes nothing when its load throws", async
 
 const setup = (args = "") => run("gate-setup", args);
 const LOCAL_ALLOW = { local: { permissions: { allow: ["Bash(npm run check)"] } } };
-const writesOf = (log: readonly string[]): string[] => log.filter((c) => c.startsWith("fs.write"));
+// The command lines the log queue writes are left out.
+const writesOf = (log: readonly string[]): string[] =>
+  log.filter((c) => c.startsWith("fs.write") && !c.startsWith(`fs.write ${LOG_DIR}/`));
 
 test("/gate-setup write from the composer writes, reloads and redraws", async ($, on) => {
   const h = harness(on, { files: {}, settings: LOCAL_ALLOW });
