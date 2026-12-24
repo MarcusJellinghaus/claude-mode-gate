@@ -144,6 +144,23 @@ const logWrites = (h: Harness): string[] =>
 const statusOf = async ($: Engine): Promise<string | undefined> =>
   (await $.command.run(run("gate-status"))).text;
 
+// Holds every log write once armed, so a test arms it after the start's session line landed.
+function armedHold(): {
+  held: ReturnType<typeof hold>;
+  arm: () => void;
+  write: () => boolean | Promise<boolean>;
+} {
+  const held = hold();
+  let armed = false;
+  return {
+    held,
+    arm: () => {
+      armed = true;
+    },
+    write: () => (armed ? held.wait().then(() => false) : false),
+  };
+}
+
 test("the queue's work ends before drained() resolves", async ($, on) => {
   const h = harness(on, { files: {} });
   await $.session.start(begin());
@@ -155,6 +172,8 @@ test("the queue's work ends before drained() resolves", async ($, on) => {
 test("a tool.check writes one check line to the default folder, native and without a user file", async ($, on) => {
   const h = harness(on, { files: {} });
   await $.session.start(begin());
+  // The start queues its session line; only the check's enqueue counts here.
+  const from = h.log.length;
   await $.tool.check(ASKED);
   await h.drained();
   expect(entries(h)).toEqual([
@@ -169,14 +188,14 @@ test("a tool.check writes one check line to the default folder, native and witho
       promptId: "p1",
     }),
   ]);
-  expect(h.log.filter((l) => l.startsWith("session.waitUntil"))).toEqual([
+  expect(h.log.slice(from).filter((l) => l.startsWith("session.waitUntil"))).toEqual([
     "session.waitUntil mode-gate log",
   ]);
 });
 
+// No session.start: its session line would be the first write.
 test("the first write creates the folder's part 1; before it the folder shows and /gate-why is empty", async ($, on) => {
   const h = harness(on);
-  await $.session.start(begin());
   expect((await statusOf($))?.split("\n").at(-1)).toBe(`Log: on, ${DIR}`);
   expect((await $.command.run(run("gate-why"))).text).toBe("No verdicts logged in this session.");
   await $.tool.check(ASKED);
@@ -187,12 +206,14 @@ test("the first write creates the folder's part 1; before it the folder shows an
 });
 
 test("the hook returns before the write finishes, and the line still lands", async ($, on) => {
-  const held = hold();
-  const h = harness(on, { write: () => held.wait().then(() => false) });
+  const { held, arm, write } = armedHold();
+  const h = harness(on, { write });
   await $.session.start(begin());
+  await h.drained();
+  arm();
   expect(await $.tool.check(ASKED)).toMatchObject({ decision: "ask" });
   await held.reached;
-  expect(h.file(LOG)).toBeUndefined();
+  expect(entries(h)).toEqual([]);
   held.release();
   await h.drained();
   expect(entries(h)).toHaveLength(1);
@@ -200,9 +221,11 @@ test("the hook returns before the write finishes, and the line still lands", asy
 
 // The second round's fields read session.root with the drain's `$`, long after its hook returned.
 test("$ calls the queue makes after the hook returned still run", async ($, on) => {
-  const held = hold();
-  const h = harness(on, { write: () => held.wait().then(() => false) });
+  const { held, arm, write } = armedHold();
+  const h = harness(on, { write });
   await $.session.start(begin());
+  await h.drained();
+  arm();
   await $.tool.check(ASKED);
   await held.reached;
   await $.tool.check(READ_X);
@@ -229,9 +252,12 @@ test("parallel calls keep their order", async ($, on) => {
 });
 
 test("lines queued while a write is held go out in one more fs.write", async ($, on) => {
-  const held = hold();
-  const h = harness(on, { write: () => held.wait().then(() => false) });
+  const { held, arm, write } = armedHold();
+  const h = harness(on, { write });
   await $.session.start(begin());
+  await h.drained();
+  const before = logWrites(h).length;
+  arm();
   await $.tool.check({ ...ASKED, tool_use_id: "t1" });
   await held.reached;
   await $.tool.check({ ...ASKED, tool_use_id: "t2" });
@@ -239,7 +265,7 @@ test("lines queued while a write is held go out in one more fs.write", async ($,
   held.release();
   await h.drained();
   expect(entries(h).map((e) => e["toolCallId"])).toEqual(["t1", "t2", "t3"]);
-  expect(logWrites(h)).toHaveLength(2);
+  expect(logWrites(h)).toHaveLength(before + 2);
 });
 
 test("a part over 1 MiB continues in -2", async ($, on) => {
@@ -358,6 +384,7 @@ for (const [name, options] of noHomeRows)
 test("a Bash check makes no fs.stat call", async ($, on) => {
   const h = harness(on, configured({}));
   await $.session.start(begin());
+  await h.drained();
   const from = h.log.length;
   await $.tool.check(ASKED);
   await h.drained();
@@ -404,8 +431,8 @@ test("two overlapping writes both land", async ($, on) => {
   const read = readWith(files, (call) =>
     call === 0 ? held.wait().then(() => seed) : Promise.resolve(seed),
   );
+  // No session.start: its session line would take the held read, and a written file skips the override.
   const h = harness(on, { files, read });
-  await $.session.start(begin());
   await $.tool.check(ASKED);
   await held.reached;
   await $.tool.check(ASKED);
@@ -539,15 +566,13 @@ test("a hook that fires before session.start still gets its line", async ($, on)
 });
 
 test("lines queued before a /clear land in the old session's file with the old ids", async ($, on) => {
-  const held = hold();
+  const { held, arm, write } = armedHold();
   let session = "s1";
   let prompt = "p1";
-  const h = harness(on, {
-    write: () => held.wait().then(() => false),
-    sessionId: () => session,
-    promptId: () => prompt,
-  });
+  const h = harness(on, { write, sessionId: () => session, promptId: () => prompt });
   await $.session.start(begin());
+  await h.drained();
+  arm();
   await $.tool.check({ ...ASKED, tool_use_id: "t1" });
   await held.reached;
   await $.tool.check({ ...ASKED, tool_use_id: "t2" });

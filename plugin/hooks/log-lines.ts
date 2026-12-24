@@ -414,11 +414,11 @@ export function doneFields(e: ClassicPostToolLike, failed: boolean): Fields {
 
 /** The machine name: MODE_GATE_MACHINE, the config key, COMPUTERNAME, HOSTNAME, /etc/hostname, else null. */
 export function machineName(s: {
-  envMachine?: string;
-  configMachine?: string;
-  computerName?: string;
-  hostName?: string;
-  etcHostname?: string;
+  envMachine?: string | undefined;
+  configMachine?: string | undefined;
+  computerName?: string | undefined;
+  hostName?: string | undefined;
+  etcHostname?: string | undefined;
 }): string | null {
   const names = [s.envMachine, s.configMachine, s.computerName, s.hostName, s.etcHostname];
   return names.map((n) => n?.trim()).find((n) => n !== undefined && n !== "") ?? null;
@@ -427,7 +427,7 @@ export function machineName(s: {
 type SettingsLayer = "user" | "project" | "local" | "flag" | "policy";
 
 /** Everything the session line records, gathered by the wiring. */
-interface SessionFacts {
+export interface SessionFacts {
   /** new-session: the first line under a session id not seen yet, for example after /clear. */
   trigger: "start" | "gate-on" | "gate-off" | "new-session" | "config-change";
   machine: string | null;

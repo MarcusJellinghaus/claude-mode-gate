@@ -7,7 +7,6 @@ import type {
   EngineInterface,
   Register,
   ResultOf,
-  SettingsSource,
 } from "claude-code";
 import { update } from "claude-code";
 import { checkAssignment, effectiveSet, parseAssignmentMarker, revoke } from "./assignment";
@@ -56,8 +55,10 @@ import {
   currentLogFile,
   enqueue,
   logFlushed,
+  logSession,
   logged,
   promptIdOf,
+  readSettings,
   sessionLogTexts,
   spawnLine,
   stampOf,
@@ -80,7 +81,6 @@ import { candidatesOf, isRooted, resolveField } from "./paths";
 import type { StatFn } from "./paths";
 import type { BaseMode, Call, GuardResult } from "./policy";
 import { RELOAD_FAILED, runSetup } from "./setup";
-import type { SetupInput, SourceRead } from "./setup";
 
 const GATE_REF = { plugin: "mode-gate", key: "gate" } as const;
 
@@ -373,6 +373,10 @@ const wiringOf = ($: EngineInterface): LogWiring => ({
   },
   gate: () => loadedGate($),
   root: () => rootOf($),
+  env: async () => {
+    const d = await loadDeps($);
+    return trustedEnv(d.env, d.untrustedEnv).env;
+  },
 });
 
 // Named fields only: Claude Code's verdict is never spread into the line.
@@ -424,25 +428,6 @@ async function explainCall($: EngineInterface, call: Call): Promise<string> {
   return explainText(d, explainFlags(lg, mode, headless, call.agentId !== undefined));
 }
 
-// Never rejects: runSetup decides what a failed read means for each source.
-async function readSource($: EngineInterface, source: SettingsSource): Promise<SourceRead> {
-  try {
-    return { value: await $.settings.read({ source }) };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-async function readSettings($: EngineInterface): Promise<SetupInput["settings"]> {
-  return {
-    user: await readSource($, "user"),
-    policy: await readSource($, "policy"),
-    project: await readSource($, "project"),
-    local: await readSource($, "local"),
-    flag: await readSource($, "flag"),
-  };
-}
-
 // The file is already written, so a failure here must not reach the .catch's "nothing changed".
 async function reloadAfterWrite(
   $: EngineInterface,
@@ -467,6 +452,7 @@ async function reloadAfterWrite(
 /** Wires the session, tool and command hooks to the pure modules; each gating hook fails closed. */
 export const register: Register = (on) => {
   // A load that rejects still completes the start's write; only a failed registration reaches .catch.
+  // The session line is queued after the write, so it shows the started state.
   on("session.start", async ($, e, next) => {
     const versionOk = await checkVersion($);
     for (const spec of COMMANDS) await $.command.register(spec);
@@ -477,6 +463,7 @@ export const register: Register = (on) => {
       gate: start(g, config, !e.isInteractive, versionOk),
       message: "",
     }));
+    logSession($, wiringOf($), "start");
     return next(e);
   }).catch(($, e, next) =>
     transact($, (g) => ({ gate: start(g, undefined, !e.isInteractive), message: "" })).then(
@@ -589,7 +576,16 @@ export const register: Register = (on) => {
   on("classic.PostToolUseFailure", ($, e, next) =>
     logged($, wiringOf($), e, next, "done", () => ({ fields: doneFields(e, true) })),
   ).catch(($, e, next) => next(e));
-  on("classic.ConfigChange", ($, e, next) => next(e)).catch(($, e, next) => next(e));
+  // No line of its own: the session line shows the rules an "always allow" click just added.
+  on("classic.ConfigChange", async ($, e, next) => {
+    const r = await next(e);
+    try {
+      logSession($, wiringOf($), "config-change");
+    } catch {
+      // A queue fault costs the line, never the event's answer.
+    }
+    return r;
+  }).catch(($, e, next) => next(e));
   on("classic.UserPromptSubmit", ($, e, next) =>
     logged($, wiringOf($), e, next, "prompt", () => ({ fields: promptFields(e) })),
   ).catch(($, e, next) => next(e));
@@ -640,6 +636,7 @@ export const register: Register = (on) => {
     const text = await transact($, (g) =>
       gateOn(withConfig(g, config), e.args, e.origin.kind, config),
     );
+    logSession($, wiringOf($), "gate-on");
     return { text };
   }).catch(() => ({ text: failureText("gate-on") }));
 
@@ -650,6 +647,7 @@ export const register: Register = (on) => {
       const o = gateOff(lg, e.args, e.origin.kind);
       return { ...o, gate: revoke(o.gate, switchedOff(lg, o.gate)) };
     });
+    logSession($, wiringOf($), "gate-off");
     return { text };
   }).catch(() => ({ text: failureText("gate-off") }));
 

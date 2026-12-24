@@ -79,6 +79,8 @@ const stats = (log: readonly string[]): string[] => log.filter((c) => c.startsWi
 test("an uncovered tool makes no guard call", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
+  // The start's session line reads session.cwd in the background.
+  await h.drained();
   const from = h.log.length;
   await $.tool.check({ tool: "Read", input: { file_path: SETTINGS }, approver: "person" });
   await $.tool.check({ tool: "Bash", input: { command: "ls" }, approver: "person" });

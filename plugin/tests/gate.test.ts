@@ -80,8 +80,10 @@ test("the band shows the version suffix below the floor", async ($, on) => {
 
 test("the band is neutral after session.end and reads a failed lazy load", async ($, on) => {
   let content = "{}";
-  harness(on, { read: () => Promise.resolve(content) });
+  const h = harness(on, { read: () => Promise.resolve(content) });
   await $.session.start(begin());
+  // The start's session line loads nothing after the reset once the queue is drained.
+  await h.drained();
   await $.session.end(clear);
   const ui = await mountBand($);
   const neutral = await bandOf(ui);
@@ -297,6 +299,7 @@ test("no profile switched on before a reset is active after it", async ($, on) =
   const h = harness(on);
   await $.session.start(begin());
   await $.command.run(run("gate-on", "git-write"));
+  await h.drained();
   await $.session.end(clear);
   const status = await $.command.run(run("gate-status"));
   expect(h.gate()?.active).toEqual([]);
@@ -502,11 +505,13 @@ for (const [name, load] of loaders) {
     expect(h.log).not.toContain(`fs.exists ${USER_CONFIG}`);
   });
 
+  // The session line reads the mod's own plugin.json in the background, so only the config files count.
   test(`${name} reads a missing file as undefined`, async ($, on) => {
     const h = harness(on, { files: {} });
     await load($);
     expect(h.log).toContain(`fs.exists ${USER_CONFIG}`);
-    expect(h.log.filter((c) => c.startsWith("fs.read"))).toEqual([]);
+    expect(h.log).not.toContain(`fs.read ${USER_CONFIG}`);
+    expect(h.log).not.toContain("fs.read /repo/.mode-gate.json");
   });
 }
 
@@ -587,10 +592,11 @@ for (const [name, files, exitCode] of exits) {
 
 test("a user file edited after the load changes /gate-status only after a reset", async ($, on) => {
   let content = "{}";
-  harness(on, { read: () => Promise.resolve(content) });
+  const h = harness(on, { read: () => Promise.resolve(content) });
   await $.session.start(begin());
   content = userFile(["Read"]);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 0 allow/);
+  await h.drained();
   await $.session.end(clear);
   expect((await $.command.run(run("gate-status"))).text).toMatch(/^Baseline: 1 allow/);
 });
@@ -621,6 +627,7 @@ test("a hot reload does not switch the starting profiles on again", async ($, on
 test("a reset switches the starting profiles off", async ($, on) => {
   const h = harness(on, starting("git-write"));
   await $.session.start(begin());
+  await h.drained();
   await $.session.end(clear);
   expect(h.gate()?.active).toEqual([]);
 });
@@ -861,9 +868,12 @@ test("the /gate-setup preview reads all five sources", async ($, on) => {
   };
   const h = harness(on, { files: {}, settings });
   await $.session.start(begin());
+  // The start's session line reads the same five sources; only the preview's reads count.
+  await h.drained();
+  const from = h.log.length;
   const { text = "", exitCode } = await $.command.run(setup());
   for (const source of ["user", "policy", "project", "local", "flag"])
-    expect(h.log).toContain(`settings.read ${source}`);
+    expect(h.log.slice(from)).toContain(`settings.read ${source}`);
   expect(exitCode).toBe(0);
   // The indentation tells the baseline's allow list from the profile's.
   expect(text).toContain('"allow": [\n      "Bash(git status)"\n    ]');

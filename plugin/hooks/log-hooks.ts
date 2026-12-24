@@ -1,13 +1,16 @@
-// The logging wiring: the write queue, the file lookup and the /gate-why reads. Only register.ts
-// imports it, and it touches `gate` only through the wiring register.ts hands it.
-import type { EngineInterface } from "claude-code";
-import { withLogFailing, withSkill } from "./commands";
+// The logging wiring: the write queue, the file lookup, the /gate-why reads, the session facts and
+// the settings reads. Only register.ts imports it, and it touches `gate` only through the wiring
+// register.ts hands it.
+import type { EngineInterface, SessionInfo, SettingsSource } from "claude-code";
+import { modeOf, withLogFailing, withSkill } from "./commands";
 import type { GateState, LoadedGate } from "./commands";
+import type { LoadDeps } from "./config";
 import { MAX_PART_BYTES, currentPart, logFileName, packLines, sessionFiles } from "./log-format";
-import { agentFields, checkFields, maskDeep } from "./log-lines";
-import type { OriginLike } from "./log-lines";
+import { agentFields, checkFields, machineName, maskDeep, sessionFields } from "./log-lines";
+import type { OriginLike, SessionFacts } from "./log-lines";
 import { joinPath } from "./paths";
 import type { Call } from "./policy";
+import type { SetupInput, SourceRead } from "./setup";
 
 type Fields = Record<string, unknown>;
 
@@ -22,7 +25,11 @@ export interface LogWiring {
   gate: () => Promise<LoadedGate>;
   /** The session root; undefined when it cannot be read. */
   root: () => Promise<string | undefined>;
+  /** The trusted env (a repo-set name is dropped), read only when a session line is built. */
+  env: () => Promise<LoadDeps["env"]>;
 }
+
+type Trigger = SessionFacts["trigger"];
 
 /** What a line is stamped with, started in the hook, so the drain cannot see a later session. */
 interface Stamp {
@@ -30,13 +37,24 @@ interface Stamp {
   session: Promise<string | undefined>;
 }
 
-/** One queued line. `fields` runs in the drain, in queue order, with the round's wiring and gate. */
-interface QueuedLine {
+/** One queued event line. `fields` runs in the drain, in queue order, with the round's wiring and gate. */
+interface EventLine {
   kind: string;
   stamp: Stamp;
   fields: (g: LoadedGate, wiring: LogWiring) => Fields | Promise<Fields>;
   after?: (g: GateState | undefined) => GateState;
+  trigger?: undefined;
 }
+
+/** One queued session line: its facts are read in the drain with the round's `$`, which a line may not hold. */
+interface SessionLine {
+  kind: "session";
+  stamp: Stamp;
+  trigger: Trigger;
+  after?: undefined;
+}
+
+type QueuedLine = EventLine | SessionLine;
 
 // The engine refuses `$` held in an object, so a queued line keeps a call of `round` with it.
 interface Queued {
@@ -49,6 +67,8 @@ let queue: Queued[] = [];
 let chain: Promise<void> = Promise.resolve();
 // Agent id to type, from the agent lines, in queue order: tool.check carries no type.
 const agentTypes = new Map<string, string>();
+// The session ids a session line was written under; /clear, /resume and /branch raise no start.
+const seen = new Set<string>();
 
 // The type of an agent whose start was logged, for its check lines; undefined when unknown.
 function agentTypeOf(agentId: string | undefined): string | undefined {
@@ -119,8 +139,33 @@ async function writeGroup(
   }
 }
 
+// What a queued line writes under its session id. A start whose id has a session line writes
+// nothing; the first other line under an unseen id of a started gate writes a new-session line
+// first. A line drained before the start finds the gate not started, and the start's own follows.
+function linesUnder(line: QueuedLine, session: string, started: boolean): QueuedLine[] {
+  if (line.trigger !== undefined) {
+    if (line.trigger === "start" && seen.has(session)) return [];
+    seen.add(session);
+    return [line];
+  }
+  if (!started || seen.has(session)) return [line];
+  seen.add(session);
+  return [{ kind: "session", stamp: line.stamp, trigger: "new-session" }, line];
+}
+
+async function fieldsOf(
+  $: EngineInterface,
+  wiring: LogWiring,
+  g: LoadedGate,
+  line: QueuedLine,
+): Promise<Fields> {
+  if (line.trigger === undefined) return line.fields(g, wiring);
+  return sessionFields(await sessionFacts($, g, wiring.env, line.trigger));
+}
+
 // Each line's text, masked whole; a line without a clock, a session id or its fields is skipped.
 async function textsOf(
+  $: EngineInterface,
   wiring: LogWiring,
   g: LoadedGate,
   lines: readonly QueuedLine[],
@@ -128,24 +173,26 @@ async function textsOf(
   let reason: string | undefined;
   let gate = g;
   const out: Written[] = [];
-  for (const line of lines) {
-    const time = await line.stamp.time;
-    const session = await line.stamp.session;
+  for (const queued of lines) {
+    const time = await queued.stamp.time;
+    const session = await queued.stamp.session;
     if (time === undefined) reason = "no clock";
     else if (session === undefined) reason = "no session id";
     else {
-      try {
-        const iso = new Date(time).toISOString();
-        const fields = await line.fields(gate, wiring);
-        noteAgentType(line.kind, fields);
-        const entry = { kind: line.kind, time: iso, session, ...fields };
-        out.push({ day: iso.slice(0, 10), session, text: JSON.stringify(maskDeep(entry)) });
-      } catch (e) {
-        reason = messageOf(e, "line failed");
+      for (const line of linesUnder(queued, session, gate.started)) {
+        try {
+          const iso = new Date(time).toISOString();
+          const fields = await fieldsOf($, wiring, gate, line);
+          noteAgentType(line.kind, fields);
+          const entry = { kind: line.kind, time: iso, session, ...fields };
+          out.push({ day: iso.slice(0, 10), session, text: JSON.stringify(maskDeep(entry)) });
+        } catch (e) {
+          reason = messageOf(e, "line failed");
+        }
       }
     }
     // Locally too, so a later line of the same round sees the history.
-    if (line.after !== undefined) gate = { ...gate, ...line.after(gate) };
+    if (queued.after !== undefined) gate = { ...gate, ...queued.after(gate) };
   }
   return { out, reason };
 }
@@ -158,7 +205,7 @@ async function writeRound(
   lines: readonly QueuedLine[],
 ): Promise<string | undefined> {
   const logDir = g.config.logDir;
-  const { out, reason: skipped } = await textsOf(wiring, g, lines);
+  const { out, reason: skipped } = await textsOf($, wiring, g, lines);
   let reason = skipped;
   const groups = new Map<string, Written[]>();
   for (const w of out) {
@@ -286,7 +333,7 @@ export function checkLine(
 ): QueuedLine {
   const loop = facts.call.agentId ?? "main";
   const skill = facts.decision.verdict === "deny" ? undefined : skillOf(facts.call);
-  const line: QueuedLine = {
+  const line: EventLine = {
     kind: "check",
     stamp,
     fields: async (g, wiring) =>
@@ -315,6 +362,120 @@ export function spawnLine(stamp: Stamp, facts: Omit<AgentFacts, "profiles">): Qu
         id === undefined ? undefined : new Map(Object.entries(g.assignments ?? {})).get(id);
       return agentFields({ ...facts, profiles: bound?.profiles });
     },
+  };
+}
+
+/** Queues a session line; its facts are gathered inside the queue, so the caller awaits nothing. */
+export function logSession($: EngineInterface, wiring: LogWiring, trigger: Trigger): void {
+  enqueue($, wiring, { kind: "session", stamp: stampOf($), trigger });
+}
+
+const ETC_HOSTNAME = "/etc/hostname";
+const CONTAINER_MARKERS = ["/.dockerenv", "/run/.containerenv"];
+
+// A failed check reads as no marker.
+async function existsOrFalse($: EngineInterface, path: string): Promise<boolean> {
+  return (await started(() => $.fs.exists(path))) === true;
+}
+
+async function etcHostname($: EngineInterface): Promise<string | undefined> {
+  return started(async () =>
+    (await $.fs.exists(ETC_HOSTNAME)) ? $.fs.read(ETC_HOSTNAME) : undefined,
+  );
+}
+
+// The version in the mod's own manifest; null when it cannot be read or names none.
+async function modVersion($: EngineInterface): Promise<string | null> {
+  const text = await started(() => $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`));
+  if (text === undefined) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const version: unknown = new Map(Object.entries(parsed)).get("version");
+    return typeof version === "string" ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+function pluginRootOf($: EngineInterface): string | null {
+  try {
+    return $.plugin.root;
+  } catch {
+    return null;
+  }
+}
+
+// Only the fields the engine answered: an absent one stays out of the line.
+function hostingOf(info: SessionInfo | undefined): Pick<SessionFacts, "platform" | "hosted"> {
+  return {
+    ...(info?.platform === undefined ? {} : { platform: info.platform }),
+    ...(info?.isHosted === undefined ? {} : { hosted: info.isHosted }),
+  };
+}
+
+// Every fact of the session line; each read is guarded alone, so one failure only nulls its field.
+async function sessionFacts(
+  $: EngineInterface,
+  g: LoadedGate,
+  env: LogWiring["env"],
+  trigger: Trigger,
+): Promise<SessionFacts> {
+  const { config } = g;
+  const os = await started(() => $.session.machine());
+  const names = await started(env);
+  const markers = await Promise.all(CONTAINER_MARKERS.map((p) => existsOrFalse($, p)));
+  const machine = machineName({
+    envMachine: names?.MODE_GATE_MACHINE,
+    configMachine: config.ok ? config.machine : undefined,
+    computerName: names?.COMPUTERNAME,
+    hostName: names?.HOSTNAME,
+    etcHostname: await etcHostname($),
+  });
+  return {
+    trigger,
+    machine,
+    ...hostingOf(await started(() => $.session.info())),
+    os: { name: os?.sysname ?? null, release: os?.release ?? null, arch: os?.machine ?? null },
+    container: markers.includes(true),
+    interactive: g.headless !== true,
+    versions: {
+      claudeCode: (await started(() => $.session.version()))?.version ?? null,
+      mod: await modVersion($),
+      model: (await started(() => $.session.model())) ?? null,
+    },
+    pluginRoot: pluginRootOf($),
+    cwd: (await started(() => $.session.cwd())) ?? null,
+    root: (await started(() => $.session.root())) ?? null,
+    repo: (await started(() => $.session.repo())) ?? null,
+    mod: {
+      base: modeOf(config),
+      configPath: config.configPath ?? null,
+      active: [...g.active],
+      startProfiles: [...config.startProfiles],
+      repoProfiles: Object.keys(g.repoProfiles ?? {}),
+    },
+    settings: await readSettings($),
+  };
+}
+
+// Never rejects: the caller decides what a failed read means for each source.
+async function readSource($: EngineInterface, source: SettingsSource): Promise<SourceRead> {
+  try {
+    return { value: await $.settings.read({ source }) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Reads one layer per settings source, for /gate-setup and the session line; a failed read is an error entry, never a rejection. */
+export async function readSettings($: EngineInterface): Promise<SetupInput["settings"]> {
+  return {
+    user: await readSource($, "user"),
+    policy: await readSource($, "policy"),
+    project: await readSource($, "project"),
+    local: await readSource($, "local"),
+    flag: await readSource($, "flag"),
   };
 }
 

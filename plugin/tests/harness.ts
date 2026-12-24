@@ -5,6 +5,8 @@ import type {
   On,
   ResultOf,
   SessionEndInput,
+  SessionMachine,
+  SessionRepo,
   SessionStartInput,
   Settings,
   SettingsSource,
@@ -71,7 +73,23 @@ export interface HarnessOptions {
   cwd?: string;
   // "deny" makes the ui.toast hook beneath answer { deny }.
   toast?: "record" | "deny";
+  // The answer to $.session.machine(); null leaves it unanswered, so the call rejects.
+  machine?: SessionMachine | null;
+  // The answer to $.session.repo(); default a repo at ROOT without a remote.
+  repo?: SessionRepo | null;
+  // The text of the mod's own .claude-plugin/plugin.json under $.plugin.root.
+  pluginJson?: string;
 }
+
+const MACHINE: SessionMachine = {
+  sysname: "Linux",
+  release: "6.8.0",
+  machine: "x86_64",
+  packageManagers: [],
+  runtimes: [],
+};
+export const MOD_VERSION = "9.9.9";
+const PLUGIN_JSON = "/.claude-plugin/plugin.json";
 
 // No bottom tool.call: in the kit, $.tool.call never reaches the test's own tool.call hook.
 const allowAll = (): ResultOf["tool.check"] => ({ decision: "allow" });
@@ -164,7 +182,7 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   on("fs.exists", (_$, e) => {
     const path = posix(e.path);
     h.log.push(`fs.exists ${path}`);
-    return { value: files.has(path) || entriesOf(path).size > 0 };
+    return { value: files.has(path) || entriesOf(path).size > 0 || path.endsWith(PLUGIN_JSON) };
   });
   // A throwing test hook is skipped by the kit, so a refusal is a `{ deny }`.
   on("fs.list", (_$, e) => {
@@ -184,9 +202,12 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   });
   // A written file skips the read override and its counter, so call-indexed overrides keep their meaning.
   const written = new Set<string>();
+  // The plugin root is the kit's, so the manifest is matched by its tail; it skips the counter too.
+  const { pluginJson = JSON.stringify({ name: "mode-gate", version: MOD_VERSION }) } = options;
   on("fs.read", async (_$, e) => {
     const path = posix(e.path);
     h.log.push(`fs.read ${path}`);
+    if (path.endsWith(PLUGIN_JSON)) return { value: pluginJson };
     if (written.has(path)) return { value: files.get(path) ?? "" };
     if (options.read !== undefined) return { value: await options.read(path, reads++) };
     const text = files.get(path);
@@ -205,7 +226,14 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   const { sessionId = "s1", promptId = "p1", clock = 0 } = options;
   const answer = (v: string | (() => string)): string => (typeof v === "function" ? v() : v);
   if (sessionId !== null) on("session.id", () => ({ value: answer(sessionId) }));
-  on("session.info", () => ({ value: { transcriptPath: "", promptId: answer(promptId) } }));
+  on("session.info", () => ({
+    value: { transcriptPath: "", promptId: answer(promptId), platform: "linux", isHosted: false },
+  }));
+  const { machine = MACHINE, repo = { root: ROOT, remote: null, internal: false, name: null } } =
+    options;
+  if (machine !== null) on("session.machine", () => ({ value: machine }));
+  if (repo !== null) on("session.repo", () => ({ value: repo }));
+  on("session.model", () => ({ value: "test-model" }));
   // The event carries only the label, never the work.
   on("session.waitUntil", (_$, e) => {
     h.log.push(`session.waitUntil ${e.label ?? ""}`);

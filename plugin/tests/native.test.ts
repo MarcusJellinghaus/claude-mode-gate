@@ -102,6 +102,8 @@ test("no user file: MODE_GATE_PROFILES starts a built-in", async ($, on) => {
 test("no user file: MODE_GATE_PROFILES applies again after /clear", async ($, on) => {
   const h = harness(on, STARTED);
   await $.session.start(begin());
+  // The start's session line loads nothing after the reset once the queue is drained.
+  await h.drained();
   await $.session.end(clear);
   expect(h.gate()?.active).toEqual([]);
   await $.tool.check(ASKED);
@@ -112,6 +114,7 @@ test("no user file: MODE_GATE_PROFILES applies again after /clear", async ($, on
 test("no user file: MODE_GATE_PROFILES applies after two /clears in a row", async ($, on) => {
   const h = harness(on, STARTED);
   await $.session.start(begin());
+  await h.drained();
   await $.session.end(clear);
   await $.session.end(clear);
   await $.tool.check(ASKED);

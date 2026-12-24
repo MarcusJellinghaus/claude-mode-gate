@@ -77,7 +77,7 @@ In native mode a user or built-in profile wins over a repo profile of the same n
 
 ## What it can reach
 
-**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, its log folder and files and Claude Code's settings (through `$.settings.read`), and calls `$.fs.stat` to resolve paths. It writes the log files, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
+**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, its log folder and files, Claude Code's settings (through `$.settings.read`) and, for the log's session line, its own `plugin.json`, `/etc/hostname`, `/.dockerenv` and `/run/.containerenv`; it calls `$.fs.stat` to resolve paths. It writes the log files, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
 
 **The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under What it allows, git.
 
@@ -272,6 +272,7 @@ Around the decisions the log records the rest of a call's life and its context, 
 
 | `kind`      | Written when                                                                    |
 | ----------- | ------------------------------------------------------------------------------- |
+| `session`   | a session starts, `/gate-on` or `/gate-off` runs, or a settings file changes    |
 | `prompted`  | Claude Code shows a permission prompt, with its suggestions                     |
 | `denied`    | a call is refused                                                               |
 | `done`      | a call ends, with `ok`, `interrupted` and its duration                          |
@@ -283,6 +284,8 @@ Around the decisions the log records the rest of a call's life and its context, 
 | `tools`     | the session lists its tools                                                     |
 | `described` | a tool is described: who provides it, its MCP server and whether it is deferred |
 | `offered`   | a loop's model is offered a tool, or not                                        |
+
+A `session` line holds the machine name, the platform and OS, whether it runs in a container or interactively, the Claude Code, mod and model versions, the plugin folder, the working folder, the project root and repo, the mod's mode, config file and profiles, and the permission settings and enabled plugins of the five settings layers (user, project, local, flag, policy) in full; no other setting. A new session id gets one by itself before its first other line, so `/clear`, `/resume` and `/branch` each start their file with one.
 
 - Never logged: file contents (`Write` content, `Edit` strings), prompt text, skill text, tool descriptions, tool output and a failed call's error text.
 - Every string is masked before it is written: `Authorization` values, `*_TOKEN=`, `*_KEY=`, `*SECRET*=` and `*PASSWORD*=` values, credentials in URLs, and the whole value under a key named like a secret. Masking catches the obvious forms, not every secret.
