@@ -12,9 +12,6 @@ import {
 import type { NormalPath, Resolved } from "./paths";
 import type { BaseMode, Call, Decision, GuardResult } from "./policy";
 
-/** File name of the old decision log inside `logDir`; the guard denies the whole folder. */
-export const LOG_FILE_NAME = "mode-gate.log.jsonl";
-
 /** The folders and files the entries hang off, each spelled form first, then its walked realPath. */
 export interface GuardContext {
   /** `[0]` is `$.session.root()`. */

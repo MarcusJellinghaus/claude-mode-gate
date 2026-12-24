@@ -313,7 +313,7 @@ test("session.start registers the seven commands, all but gate-setup immediate",
   expect(hinted).toEqual(["gate-on", "gate-off", "gate-why", "gate-explain", "gate-setup"]);
 });
 
-const LOG = `${HOME}/.claude/mode-gate/logs/mode-gate.log.jsonl`;
+const LOG = `${HOME}/.claude/mode-gate/logs/tool-calls-1970-01-01-s1.jsonl`;
 const ASKED = { tool: "Bash", input: { command: "ls" }, approver: "person" } as const;
 
 test("/gate-why after one logged check shows it", async ($, on) => {
@@ -329,8 +329,18 @@ test("/gate-why reads the log in the configured logDir", async ($, on) => {
   await $.session.start(begin());
   await $.tool.check(ASKED);
   const { text } = await $.command.run(run("gate-why"));
-  expect(h.log).toContain("fs.exists /repo/out/mode-gate.log.jsonl");
+  expect(h.log).toContain("fs.read /repo/out/tool-calls-1970-01-01-s1.jsonl");
   expect(text).toMatch(/^Last 1 verdicts/);
+});
+
+// The other session's line sits in this session's file, so only its session field tells them apart.
+test("/gate-why shows only this session's verdicts", async ($, on) => {
+  const other = { kind: "check", time: "t", session: "s2", verdict: "ask", source: "x" };
+  harness(on, { files: { [USER_CONFIG]: "{}", [LOG]: `${JSON.stringify(other)}\n` } });
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  const { text } = await $.command.run(run("gate-why"));
+  expect(text?.split("\n")[0]).toBe("Last 1 verdicts (this session):");
 });
 
 test("/gate-why with a missing log shows the empty text", async ($, on) => {
@@ -352,12 +362,12 @@ test("/gate-why fails with its own text when the log read rejects", async ($, on
   expect(text).toBe("mode-gate: /gate-why failed, nothing changed.");
 });
 
-test("/gate-why without a session id shows all sessions", async ($, on) => {
+test("/gate-why without a session id says the log fails", async ($, on) => {
   harness(on, { sessionId: null });
   await $.session.start(begin());
   await $.tool.check(ASKED);
   const { text } = await $.command.run(run("gate-why"));
-  expect(text).toMatch(/^Last 1 verdicts \(all sessions\):\n/);
+  expect(text).toBe("Log: failing (no session id)");
 });
 
 test("/gate-why never shows the rule of Claude Code's deny", async ($, on) => {
@@ -675,7 +685,9 @@ test("/gate-explain records, toasts and logs nothing", async ($, on) => {
   expect(await textOf($, SETTINGS_EDIT)).toContain("source: guard");
   expect({ pending: h.gate()?.pending, assignments: h.gate()?.assignments }).toEqual(before);
   expect(h.toasts).toEqual([]);
-  expect(h.log).not.toContain(`fs.write ${LOG}`);
+  await h.drained();
+  const checks = (h.file(LOG) ?? "").split("\n").filter((l) => l.includes('"kind":"check"'));
+  expect(checks).toEqual([]);
 });
 
 const ASSIGNABLE = withProfiles({

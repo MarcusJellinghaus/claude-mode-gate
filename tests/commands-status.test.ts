@@ -23,7 +23,7 @@ const config = okResult({
 
 const nativeFile = okResult({ base: "native", baseline: EMPTY });
 
-const LOG = "/repo/logs/mode-gate.log.jsonl";
+const LOG = "/repo/logs/tool-calls-2026-10-09-s1.jsonl";
 const LOG_ON = `Log: on, ${LOG}`;
 
 const status = (
@@ -47,7 +47,7 @@ const badRule: Issue = {
 describe("statusText: active profiles", () => {
   it("prints the pinned /gate-status output", () => {
     const pinned = readFileSync("tests/fixtures/readme-gate-status.txt", "utf8");
-    const log = "/home/me/.claude/mode-gate/logs/mode-gate.log.jsonl";
+    const log = "/home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl";
     expect(status(["git-write"], okResult(), {}, log)).toBe(pinned);
   });
 

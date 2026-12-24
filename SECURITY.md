@@ -71,6 +71,7 @@ These are limits of the design, not vulnerabilities. The README lists them in on
 - **`session.start` `.catch`.** If its own write fails, `headless` stays unset and reads as false, so an `sdk` `/gate-on` under `claude -p` would be accepted.
 - **Cached config parts.** `logDir` and the proposals stay cached after the session root changes, until the next reset. `/gate-on` reads repo profiles fresh from the current root, and an active repo profile stays the snapshot it took.
 - **Permission modes.** The mod is built for the default permission modes. Auto and bypass mode are out of scope.
+- **The log holds arguments and rules.** The always-on log records each call's arguments (a Bash command, file paths, MCP arguments) and Claude Code's rule strings, masked by the mod's own patterns. Masking catches the obvious forms only: a secret passed as a separate word (`--password x`, `curl -u user:pass`) stays readable, and the other gaps are listed in [docs/design.md, Decision log](docs/design.md#decision-log). File contents, prompt text and tool output are never logged. The log folder is denied to the covered write tools, not to reads; anyone who can read the user's home folder can read it. The mod never deletes log files.
 
 ## Conditional limitations
 

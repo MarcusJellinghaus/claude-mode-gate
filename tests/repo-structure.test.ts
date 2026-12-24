@@ -195,6 +195,10 @@ describe("the gate state writer", () => {
     expect(register).not.toMatch(/\$\.state\.set|\$\.store\b|\$\.tool\.register/);
   });
 
+  it("never writes state or the store directly from log-hooks.ts", () => {
+    expect(read("plugin/hooks/log-hooks.ts")).not.toMatch(/\$\.state\.set|\$\.store\b/);
+  });
+
   it('uses the "mode-gate" and "gate" literals only in GATE_REF', () => {
     const literals = register.match(/["'](mode-gate|gate)["']/g) ?? [];
     expect(literals).toHaveLength(2);

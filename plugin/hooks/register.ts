@@ -6,6 +6,7 @@ import type {
   CommandSpec,
   EngineInterface,
   Register,
+  ResultOf,
   SettingsSource,
 } from "claude-code";
 import { update } from "claude-code";
@@ -23,7 +24,6 @@ import {
   heldBy,
   isAgentCall,
   modeOf,
-  notSetUp,
   promptOf,
   recordPending,
   replaceConfig,
@@ -32,7 +32,6 @@ import {
   statusText,
   switchedOff,
   withConfig,
-  withLogFailing,
 } from "./commands";
 import type { GateState, LoadedGate, Outcome } from "./commands";
 import { homeDirOf, loadConfig, trustedEnv } from "./config";
@@ -48,12 +47,22 @@ import {
   gateDecision,
 } from "./gate";
 import type { GateDeps } from "./gate";
-import { LOG_FILE_NAME, checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
+import { checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
-import { NOT_LOGGED, appendLogLine, bandText, logLine, whyText } from "./log-format";
-import { candidatesOf, isRooted, joinPath, resolveField } from "./paths";
+import { bandText, whyText } from "./log-format";
+import {
+  currentLogFile,
+  enqueue,
+  logFlushed,
+  promptIdOf,
+  sessionLogTexts,
+  stampOf,
+} from "./log-hooks";
+import type { LogWiring } from "./log-hooks";
+import { checkFields } from "./log-lines";
+import { candidatesOf, isRooted, resolveField } from "./paths";
 import type { StatFn } from "./paths";
-import type { BaseMode, Call, Decision, GuardResult, Verdict } from "./policy";
+import type { BaseMode, Call, GuardResult } from "./policy";
 import { RELOAD_FAILED, runSetup } from "./setup";
 import type { SetupInput, SourceRead } from "./setup";
 
@@ -334,53 +343,61 @@ async function recordSpawn($: EngineInterface, call: Call, requested: string[]):
   }));
 }
 
-const MAX_LOG_LINES = 1000;
-// The one module variable: it serialises log writes in-process and holds nothing that must
-// survive a hot reload.
-let logChain: Promise<void> = Promise.resolve();
-
-// A missing log reads as empty.
-async function readLog($: EngineInterface, path: string): Promise<string> {
-  return (await $.fs.exists(path)) ? $.fs.read(path) : "";
-}
-
-// One chained write: read, append, rewrite, then set or clear logFailing. A rejected clock or
-// read counts as a failed write, and a rejected read leaves the file as it was.
-async function writeEntry(
-  $: EngineInterface,
-  path: string,
-  call: Call,
-  decision: Decision,
-  ceiling: Verdict | undefined,
-): Promise<void> {
-  let reason: string | undefined;
-  try {
-    const session = await $.session.id().catch(() => undefined);
-    const line = logLine({ decision, ceiling, call, session, now: await $.clock.now() });
-    await $.fs.write(path, appendLogLine(await readLog($, path), line, MAX_LOG_LINES));
-  } catch (e) {
-    reason = e instanceof Error ? e.message : "write failed";
-  }
-  await transact($, (g) => ({ gate: withLogFailing(g, reason), message: "" }));
-}
-
-// Queues one entry behind the earlier writes; never rejects, so a log error cannot reach a
-// hook's .catch.
-function logDecision(
-  $: EngineInterface,
-  g: LoadedGate,
-  call: Call,
-  decision: Decision,
-  ceiling?: Verdict,
-): Promise<void> {
-  // Without a log folder joinPath would name a file at the root.
-  if (notSetUp(g.config) || g.config.logDir === "") return Promise.resolve();
-  const path = joinPath(g.config.logDir, LOG_FILE_NAME);
-  logChain = logChain
-    .then(() => writeEntry($, path, call, decision, ceiling))
+// A rejection only makes insideRoot null; unguarded, it would lose the line.
+const rootOf = ($: EngineInterface): Promise<string | undefined> =>
+  Promise.resolve()
+    .then(() => $.session.root())
     .catch(() => undefined);
-  return logChain;
+
+// The log queue's view of `$`: this module's own writer and lazy load, so lines from hooks
+// that fire before session.start are not lost.
+const wiringOf = ($: EngineInterface): LogWiring => ({
+  transact: async (step) => {
+    await transact($, (g) => ({ gate: step(g), message: "" }));
+  },
+  gate: () => loadedGate($),
+  root: () => rootOf($),
+});
+
+// Own keys only, and state read from disk is not trusted to hold an array.
+function skillsOf(g: LoadedGate, loop: string): string[] {
+  const skills = new Map(Object.entries(g.skills ?? {})).get(loop);
+  return Array.isArray(skills) ? skills : [];
 }
+
+// Named fields only: Claude Code's verdict is never spread into the line.
+const claudeOf = (r: ResultOf["tool.check"]) => ({
+  reason: r.reason,
+  rule: r.rule,
+  hook: r.hook,
+  setting: r.setting,
+  plugin: r.plugin,
+  ceiling: r.ceiling,
+});
+
+type CheckFacts = Parameters<typeof checkFields>[0];
+type HookFacts = Omit<CheckFacts, "active" | "skills" | "root" | "promptId"> & {
+  active?: readonly string[];
+};
+
+// One check line; its fields are built in the drain, with the round's wiring and gate, so the
+// root is read with the drain's `$`. Without `active` the line takes the drain's.
+const checkLine = (
+  stamp: ReturnType<typeof stampOf>,
+  promptId: Promise<string | undefined>,
+  facts: HookFacts,
+): Parameters<typeof enqueue>[2] => ({
+  kind: "check",
+  stamp,
+  fields: async (g, wiring) =>
+    checkFields({
+      ...facts,
+      active: facts.active ?? g.active,
+      skills: skillsOf(g, facts.call.agentId ?? "main"),
+      root: await wiring.root(),
+      promptId: await promptId,
+    }),
+});
 
 // Maps the stored gate to the band's plain input; ui.render cannot write state, so no lazy load.
 function bandInput(g: GateState | undefined): Parameters<typeof bandText>[0] {
@@ -488,19 +505,26 @@ export const register: Register = (on) => {
   }).catch(($, e, next) => next(e));
 
   // Claude Code's deny is never overridden; a pass-through returns its own object.
+  // The log line's stamp and prompt id start before next(e); nothing here awaits the log.
   on("tool.check", async ($, e, next) => {
+    const stamp = stampOf($);
+    const promptId = promptIdOf($);
     const claude = await next(e);
+    const call = callFromToolCheck(e);
+    // The engine leaves the approver out when nobody can be asked.
+    const logged = {
+      call,
+      claude: claudeOf(claude),
+      approver: e.approver ?? "none",
+      readOnly: e.isReadOnly,
+    };
     if (claude.decision === "deny") {
-      try {
-        const lg = await loadedGate($);
-        await logDecision($, lg, callFromToolCheck(e), { verdict: "deny", source: "claude-code" });
-      } catch {
-        // Claude Code's deny stands whatever the lazy load or the log does.
-      }
+      // No gate load here: the line takes the drain's active profiles.
+      const facts = { ...logged, decision: { verdict: "deny", source: "claude-code" } } as const;
+      enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
       return claude;
     }
     const g = await loadedGate($);
-    const call = callFromToolCheck(e);
     const mode = modeOf(g.config);
     const headless = e.approver === undefined;
     // Before gateDecision, so the headless profile probe sees the guards.
@@ -517,7 +541,9 @@ export const register: Register = (on) => {
     const toast = toastFor(hit, guards, d, call.toolName);
     if (toast !== undefined) showToast($, toast);
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
-    await logDecision($, g, call, d, effectiveCeiling(e.ceiling, claude.ceiling));
+    const ceiling = effectiveCeiling(e.ceiling, claude.ceiling);
+    const facts = { ...logged, decision: d, ceiling, active: g.active };
+    enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
@@ -548,8 +574,9 @@ export const register: Register = (on) => {
       deps: depsFor(g, []),
     });
     if (d.verdict !== "deny") return next(e);
-    // An allowed call is logged by its tool.check.
-    await logDecision($, g, call, d);
+    // An allowed call is logged by its tool.check. A deny is asked of nobody: no approver.
+    const facts = { call, decision: d, active: g.active };
+    enqueue($, wiringOf($), checkLine(stampOf($), promptIdOf($), facts));
     return { deny: answerOf(d).reason };
   }).catch(($, e, next) => {
     const action = catchAction("call", next.called, false);
@@ -595,13 +622,17 @@ export const register: Register = (on) => {
     return { text };
   }).catch(() => ({ text: failureText("gate-off") }));
 
+  // Waits for the queue, so the Log line reflects the verdict just made.
   on("command.run", { command: "gate-status" }, async ($) => {
+    await logFlushed();
     const config = await loadConfig(await loadDeps($));
-    const text = await transact($, (g) => {
-      const lg = withConfig(g, config);
-      return { gate: lg, message: statusText(lg, joinPath(lg.config.logDir, LOG_FILE_NAME)) };
+    let lg = withConfig(undefined, config);
+    await transact($, (g) => {
+      lg = withConfig(g, config);
+      return { gate: lg, message: "" };
     });
-    return { text };
+    const { logDir } = lg.config;
+    return { text: statusText(lg, (await currentLogFile($, logDir)) ?? logDir) };
   }).catch(() => ({ text: failureText("gate-status") }));
 
   // Not a gating hook, so no .catch. The matcher names no plugin: the default is the mod's own slot.
@@ -617,13 +648,15 @@ export const register: Register = (on) => {
     checkReport(await loadConfig(await loadDeps($))),
   ).catch(() => ({ text: failureText("gate-check"), exitCode: 1 }));
 
-  // Without a user file nothing writes the log, so none is read; an unknown session id shows all sessions.
+  // Waits for the queue, so the verdict just made shows; a rejected read keeps the failure text.
   on("command.run", { command: "gate-why" }, async ($, e) => {
+    await logFlushed();
     const g = await loadedGate($);
-    if (notSetUp(g.config)) return { text: NOT_LOGGED };
-    const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
     const session = await $.session.id().catch(() => undefined);
-    return { text: whyText([text], e.args, session) };
+    if (session === undefined) return { text: "Log: failing (no session id)" };
+    const { logDir } = g.config;
+    if (logDir === "") return { text: "Log: failing (no home folder)" };
+    return { text: whyText(await sessionLogTexts($, logDir, session), e.args, session) };
   }).catch(() => ({ text: failureText("gate-why") }));
 
   // A dry run: no log line, toast, pending record or binding.

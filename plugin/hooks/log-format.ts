@@ -1,6 +1,4 @@
-// The band, decision-log and /gate-why texts. Pure: no `$`, no I/O.
-
-import type { Call, Decision, Verdict } from "./policy";
+// The band text, the log file names and parts, and the /gate-why text. Pure: no `$`, no I/O.
 
 type BandConfig = "unset" | "native" | "failed" | "ok";
 
@@ -28,41 +26,6 @@ function bandBase(config: BandConfig, active: readonly string[]): string {
     case "ok":
       return withActive("baseline", active);
   }
-}
-
-/** The /gate-why answer when no user file exists, since nothing writes the log then. */
-export const NOT_LOGGED = "Nothing is logged without a user file: /gate-setup write creates one.";
-
-/** One decision-log line as JSON: the verdict and what fired it, never the call's input or Claude Code's rule. */
-export function logLine(facts: {
-  decision: Pick<Decision, "verdict" | "source" | "rule" | "profile">;
-  ceiling: Verdict | undefined;
-  call: Call;
-  session: string | undefined;
-  now: number;
-}): string {
-  const { decision: d, call, session } = facts;
-  // Only the mod's own rule and version decisions name a rule; Claude Code's may hold secrets.
-  const named = d.source === "rule" || d.source === "version";
-  const entry = {
-    kind: "check",
-    time: new Date(facts.now).toISOString(),
-    verdict: facts.ceiling === "ask" && d.verdict === "allow" ? "ask" : d.verdict,
-    source: d.source,
-    rule: named ? (d.rule ?? null) : null,
-    profile: named ? (d.profile ?? null) : null,
-    agent: call.agentId ?? "main",
-    tool: typeof call.toolName === "string" ? call.toolName : null,
-    ...(call.toolCallId === undefined ? {} : { toolCallId: call.toolCallId }),
-    ...(session === undefined ? {} : { session }),
-  };
-  return JSON.stringify(entry);
-}
-
-/** Appends one line and keeps only the newest maxLines, so the log stays a bounded window. */
-export function appendLogLine(existingText: string, line: string, maxLines: number): string {
-  const lines = existingText === "" ? [] : existingText.replace(/\n$/, "").split("\n");
-  return [...lines, line].slice(-maxLines).join("\n") + "\n";
 }
 
 /** A session file past this many UTF-8 bytes continues in the next part. */
@@ -179,25 +142,16 @@ function whyRow(e: WhyEntry): string {
 }
 
 /**
- * The /gate-why text: the last n check lines of this session, from its files in order, or of all
- * sessions when the session id is unknown; other and malformed lines are skipped, and an invalid
- * n falls back to 10 after a usage line.
+ * The /gate-why text: the last n check lines of this session, from its files in order; other
+ * and malformed lines are skipped, and an invalid n falls back to 10 after a usage line.
  */
-export function whyText(
-  texts: readonly string[],
-  args: string,
-  session: string | undefined,
-): string {
+export function whyText(texts: readonly string[], args: string, session: string): string {
   const n = countOf(args);
   const all = texts.flatMap((t) => t.split("\n")).flatMap((l) => entryOf(l) ?? []);
-  const mine = session === undefined ? all : all.filter((e) => e["session"] === session);
-  const last = mine.slice(-(n ?? DEFAULT_WHY));
-  const scope = session === undefined ? "all sessions" : "this session";
-  const empty =
-    session === undefined ? "No verdicts logged yet." : "No verdicts logged in this session.";
+  const last = all.filter((e) => e["session"] === session).slice(-(n ?? DEFAULT_WHY));
   const body =
     last.length === 0
-      ? empty
-      : [`Last ${String(last.length)} verdicts (${scope}):`, ...last.map(whyRow)].join("\n");
+      ? "No verdicts logged in this session."
+      : [`Last ${String(last.length)} verdicts (this session):`, ...last.map(whyRow)].join("\n");
   return n === undefined ? `${WHY_USAGE}\n${body}` : body;
 }

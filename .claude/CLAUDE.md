@@ -160,7 +160,8 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks.
 - `plugin/hooks/assignment.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the subagent assignment logic: marker, check, effective set, revoke.
-- `plugin/hooks/log-format.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the decision-log line, the bounded append, the log file names and parts, the `/gate-why` text and the band text.
+- `plugin/hooks/log-format.ts` is pure: it imports nothing and uses no `$`. It holds the log file names and parts, the `/gate-why` text and the band text.
+- `plugin/hooks/log-hooks.ts` is the logging wiring: the write queue, the log file lookup and the `/gate-why` reads. Only `register.ts` imports it; it imports only types from `claude-code`, never writes `$.state` or `$.store`, and reaches `gate` only through the `LogWiring` callbacks `register.ts` binds.
 - `plugin/hooks/explain.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the `/gate-explain` argument parsing and the text of a dry-run decision with its notes.
 - `plugin/hooks/setup.ts` is pure: it imports `config.ts` and only types from `policy.ts`, and uses no `$`. It holds the `/gate-setup` decision and its texts.
 - `plugin/hooks/log-lines.ts` is pure: it imports only `paths.ts` and `policy.ts`, and uses no `$`. It holds the masking, the value cutting and the log line builders.

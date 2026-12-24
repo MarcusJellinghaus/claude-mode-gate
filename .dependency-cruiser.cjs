@@ -154,6 +154,13 @@ module.exports = {
       to: { dependencyTypesNot: ["type-only"] },
     },
     {
+      name: "log-hooks-imported-only-by-register",
+      comment: "log-hooks.ts is the logging wiring: only register.ts may import it.",
+      severity: "error",
+      from: { pathNot: "^plugin/hooks/register\\.ts$" },
+      to: { path: "^plugin/hooks/log-hooks\\.ts$" },
+    },
+    {
       name: "log-lines-imports-only-paths-and-policy",
       comment: "log-lines.ts is pure: it may import only paths.ts and policy.ts.",
       severity: "error",
