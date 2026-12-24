@@ -41,3 +41,17 @@ tasks
 **Changes**:
 
 applied
+
+## Round 3 — 2026-12-24
+
+**Findings**:
+
+plugin/hooks/log-hooks.ts:264 — medium — If the gate cannot be loaded at the start of a write round (`wiring.gate()` rejects, for example because the lazy config load or `$.state.get` fails), the whole round is dropped and no state is written. Every queued line is lost silently, and `/gate-status` keeps showing `Log: on`. The issue requires `Log: failing (<reason>)` until the next successful write. No critical or high findings.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
