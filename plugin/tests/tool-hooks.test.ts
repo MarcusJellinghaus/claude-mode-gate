@@ -695,7 +695,7 @@ test("a rejected log read sets logFailing and leaves the file unchanged", async 
   const h = harness(on, { files, read });
   await $.session.start(begin());
   expect(await $.tool.check(ASKED)).toMatchObject({ decision: "ask" });
-  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
   expect(h.file(LOG)).toBe("seed\n");
 });
 
@@ -703,7 +703,7 @@ test("a rejected clock sets logFailing and writes no entry", async ($, on) => {
   const h = harness(on, { ...configured({}), clock: false });
   await $.session.start(begin());
   await $.tool.check(ASKED);
-  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
   expect(h.file(LOG)).toBeUndefined();
 });
 
@@ -727,13 +727,13 @@ test("a failed first write does not stop the second", async ($, on) => {
   const h = harness(on, { ...configured({}), write: (_p, _t, call) => call === 0 });
   await $.session.start(begin());
   await $.tool.check(ASKED);
-  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
   await $.tool.check(ASKED);
   expect(linesOf(h)).toHaveLength(1);
-  expect(h.gate()?.logFailing).toBe(false);
+  expect(h.gate()?.logFailing).toBeUndefined();
 });
 
-test("a failed write leaves the verdict, shows log: failing and survives /clear", async ($, on) => {
+test("a failed write leaves the verdict, shows Log: failing and survives /clear", async ($, on) => {
   let refuse = true;
   const options = configured({ allow: ["Bash(ls)"], deny: ["Read"] });
   const h = harness(on, { ...options, write: () => refuse });
@@ -746,14 +746,21 @@ test("a failed write leaves the verdict, shows log: failing and survives /clear"
     decision: "deny",
     reason: "mode-gate: deny by rule Read (baseline)",
   });
-  expect(h.gate()?.logFailing).toBe(true);
-  expect((await $.command.run(run("gate-status"))).text).toContain("log: failing");
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
+  expect((await $.command.run(run("gate-status"))).text).toContain("Log: failing (");
   await $.session.end(clear);
-  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
   refuse = false;
   await $.tool.check(ASKED);
-  expect(h.gate()?.logFailing).toBe(false);
+  expect(h.gate()?.logFailing).toBeUndefined();
   expect(linesOf(h)).toHaveLength(1);
+});
+
+test("/gate-status ends with Log: on and the log path", async ($, on) => {
+  harness(on, configured({}));
+  await $.session.start(begin());
+  const status = await $.command.run(run("gate-status"));
+  expect(status.text?.split("\n").at(-1)).toBe(`Log: on, ${LOG}`);
 });
 
 test("a successful write while logFailing is unset writes no state", async ($, on) => {
@@ -841,7 +848,7 @@ test("Claude Code's deny stands when the log write fails", async ($, on) => {
   const h = harness(on, { ...configured({}), write: () => true, check: () => SECRET_DENY });
   await $.session.start(begin());
   expect(await $.tool.check(ASKED)).toEqual(SECRET_DENY);
-  expect(h.gate()?.logFailing).toBe(true);
+  expect(h.gate()?.logFailing).toEqual(expect.any(String));
 });
 
 test("Claude Code's deny stands without a session id, logged without one", async ($, on) => {

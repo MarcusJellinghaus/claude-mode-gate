@@ -182,13 +182,14 @@ Switched off: git-write
 Active: none
 ```
 
-- `/gate-status` shows the baseline, the active profiles and the config state. In native mode the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`. `/gate-status`:
+- `/gate-status` shows the baseline, the active profiles, the config state and the log. In native mode the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`. The last line is `Log: on, <file>`, `Log: failing (<reason>), <file>` while writes fail, or `Log: failing (no home folder)` when there is no log folder. `/gate-status`:
 
 ```text
 Baseline: 3 allow, 1 ask, 1 deny rules
 Active profiles: git-write (Commit and push with git)
 Config: /home/me/.config/mode-gate/config.json (loaded)
 Warnings: none
+Log: on, /home/me/.claude/mode-gate/logs/mode-gate.log.jsonl
 ```
 
 - `/gate-check` validates the config without applying it, and exits 1 on an error in a headless run. An allow rule containing a shell metacharacter gets a warning in `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings, because such a rule never matches.
@@ -278,7 +279,7 @@ The mod writes one JSON line per verdict to `mode-gate.log.jsonl` in its log fol
 - A rejected read, including a file over 4 MiB, fails the write and keeps the file as it is.
 - A UNC `logDir` (`\\server\share\...`) fails.
 - Waiting for queued log writes can push the permission check over Claude Code's hook budget; the call then fails closed.
-- While writes fail, `/gate-status` shows `log: failing`. The next successful write clears it.
+- While writes fail, `/gate-status` shows `Log: failing (<reason>)` with the error of the last failed write. The next successful write clears it.
 - A verdict from the gate's own failure path (the gate failed, call denied or asking) is not logged.
 
 ## Path guards

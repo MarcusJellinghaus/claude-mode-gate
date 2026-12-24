@@ -353,15 +353,15 @@ async function writeEntry(
   decision: Decision,
   ceiling: Verdict | undefined,
 ): Promise<void> {
-  let ok = true;
+  let reason: string | undefined;
   try {
     const session = await $.session.id().catch(() => undefined);
     const line = logLine({ decision, ceiling, call, session, now: await $.clock.now() });
     await $.fs.write(path, appendLogLine(await readLog($, path), line, MAX_LOG_LINES));
-  } catch {
-    ok = false;
+  } catch (e) {
+    reason = e instanceof Error ? e.message : "write failed";
   }
-  await transact($, (g) => ({ gate: withLogFailing(g, !ok), message: "" }));
+  await transact($, (g) => ({ gate: withLogFailing(g, reason), message: "" }));
 }
 
 // Queues one entry behind the earlier writes; never rejects, so a log error cannot reach a
@@ -599,7 +599,7 @@ export const register: Register = (on) => {
     const config = await loadConfig(await loadDeps($));
     const text = await transact($, (g) => {
       const lg = withConfig(g, config);
-      return { gate: lg, message: statusText(lg) };
+      return { gate: lg, message: statusText(lg, joinPath(lg.config.logDir, LOG_FILE_NAME)) };
     });
     return { text };
   }).catch(() => ({ text: failureText("gate-status") }));

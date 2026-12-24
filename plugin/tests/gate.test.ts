@@ -268,7 +268,8 @@ for (const end of [clear, other]) {
     const seed = {
       assignments: { a: { parent: "main", profiles: ["x"] } },
       pending: { p: { requested: ["x"], caller: "main" } },
-      logFailing: true,
+      logFailing: "disk full",
+      skills: { main: ["review"] },
     };
     const h = harness(on, { seed });
     await $.session.start(begin());
@@ -278,7 +279,7 @@ for (const end of [clear, other]) {
     expect(h.gate()).toEqual({
       active: [],
       started: true,
-      logFailing: true,
+      logFailing: "disk full",
       headless: false,
       versionOk: true,
     });
