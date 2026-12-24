@@ -25,6 +25,8 @@ args: >-
 
 The wider input now also checks `docs/*.md`, `docs/architecture/`, `.claude/CLAUDE.md`, `.claude/README.md` and `.claude/knowledge_base/`. Before committing, look at the relative links and `#fragment` links in those files (`search_files` with pattern `\]\((?!https?:)[^)]+\)`) and fix any that do not resolve. The knowledge base has no relative links today, so it needs no exclude.
 
+If the mod's path guard denies the write to `.github/workflows/ci.yml` (for example in a headless run, where its asks are denies), write one line to `pr_info/.blocked.txt` naming the denied path and stop.
+
 ## ALGORITHM
 
 None.
