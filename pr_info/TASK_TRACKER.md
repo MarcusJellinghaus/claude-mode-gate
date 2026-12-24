@@ -60,9 +60,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 [Detail](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `log-format.ts` — file names, parts and `/gate-why` over several files
 

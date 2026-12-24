@@ -411,3 +411,71 @@ export function doneFields(e: ClassicPostToolLike, failed: boolean): Fields {
     durationMs: e.duration_ms,
   });
 }
+
+/** The machine name: MODE_GATE_MACHINE, the config key, COMPUTERNAME, HOSTNAME, /etc/hostname, else null. */
+export function machineName(s: {
+  envMachine?: string;
+  configMachine?: string;
+  computerName?: string;
+  hostName?: string;
+  etcHostname?: string;
+}): string | null {
+  const names = [s.envMachine, s.configMachine, s.computerName, s.hostName, s.etcHostname];
+  return names.map((n) => n?.trim()).find((n) => n !== undefined && n !== "") ?? null;
+}
+
+type SettingsLayer = "user" | "project" | "local" | "flag" | "policy";
+
+/** Everything the session line records, gathered by the wiring. */
+interface SessionFacts {
+  /** new-session: the first line under a session id not seen yet, for example after /clear. */
+  trigger: "start" | "gate-on" | "gate-off" | "new-session" | "config-change";
+  machine: string | null;
+  platform?: string;
+  hosted?: boolean;
+  os: { name: string | null; release: string | null; arch: string | null };
+  container: boolean;
+  interactive: boolean;
+  versions: { claudeCode: string | null; mod: string | null; model: string | null };
+  pluginRoot: string | null;
+  cwd: string | null;
+  root: string | null;
+  /** Logged as given; the write queue masks the credentials a remote can hold. */
+  repo: unknown;
+  mod: {
+    base: string;
+    configPath: string | null;
+    active: string[];
+    startProfiles: string[];
+    repoProfiles: string[];
+  };
+  /** Spelled out, not imported: the shape of setup.ts's SourceRead, which this file may not import. */
+  settings: Record<SettingsLayer, { value: unknown } | { error: string }>;
+}
+
+const PERMISSION_KEYS = ["allow", "ask", "deny", "defaultMode", "additionalDirectories"];
+
+// Only the permission parts and the plugin names: other settings such as `env` can hold secrets.
+function permissionsOf(settings: unknown): Fields {
+  if (!isPlainObject(settings)) return {};
+  const permissions = fieldOf(settings, "permissions");
+  const plugins = fieldOf(settings, "enabledPlugins");
+  return defined({
+    ...Object.fromEntries(PERMISSION_KEYS.map((key) => [key, fieldOf(permissions, key)])),
+    plugins: isPlainObject(plugins) ? Object.keys(plugins) : [],
+  });
+}
+
+/** The fields of a session line: the environment and every permission setting, per layer, in full. */
+export function sessionFields(f: SessionFacts): Fields {
+  const { settings, ...environment } = f;
+  return {
+    ...environment,
+    permissions: Object.fromEntries(
+      Object.entries(settings).map(([layer, read]) => [
+        layer,
+        "error" in read ? { error: read.error } : permissionsOf(read.value),
+      ]),
+    ),
+  };
+}
