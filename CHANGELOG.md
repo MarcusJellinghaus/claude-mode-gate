@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The path guard denies the whole log folder `logDir` and everything below it (`<logDir>/**`), not only the old log file; `delete_directory` on the folder or a parent of it is denied too. A sibling folder such as `logs-old` is not hit.
 - The log folder defaults to `~/.claude/mode-gate/logs/` instead of `logs/` in the session root; a relative `logDir` still resolves against the session root. Without a home folder and without `logDir` nothing is logged, and a `HOME` set by the repo's settings does not move the log. A `logDir` that equals or contains the project root or the home folder (`.`, `..`, a parent folder) is ignored with a warning, and the default folder is used; the rest of the config still loads.
 - The user config takes `machine`, the name of this machine in the log; a project's `.mode-gate.json` cannot set it. `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME` are read, and like the other mode-gate variables they are ignored when a repo's project or local settings set them.
 - The mod now needs Claude Code 2.1.331 or newer (was 2.1.326): it registers the `tool.offer` event with the `{ for: "list" }` matcher, which older releases do not know, and a release that does not know an event refuses the whole mod.

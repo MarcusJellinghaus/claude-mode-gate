@@ -12,7 +12,7 @@ import {
 import type { NormalPath, Resolved } from "./paths";
 import type { BaseMode, Call, Decision, GuardResult } from "./policy";
 
-/** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
+/** File name of the old decision log inside `logDir`; the guard denies the whole folder. */
 export const LOG_FILE_NAME = "mode-gate.log.jsonl";
 
 /** The folders and files the entries hang off, each spelled form first, then its walked realPath. */
@@ -25,7 +25,8 @@ export interface GuardContext {
   homeDirs: readonly string[];
   /** Empty when the mod has no config path. */
   configFiles: readonly string[];
-  logFiles: readonly string[];
+  /** Empty when there is no log folder. */
+  logDirs: readonly string[];
 }
 
 /** One path field and where its candidates resolved to. */
@@ -167,11 +168,7 @@ const ENTRIES: readonly Entry[] = [
     result: protect("~/Documents/…/*profile*.ps1", "PowerShell runs it at start"),
   })),
   { base: "config", at: [], result: protect("the mod's config file", "it holds the mod's rules") },
-  {
-    base: "log",
-    at: [],
-    result: protect("the mod's log file", "it records the mod's decisions"),
-  },
+  { base: "log", at: [], tree: true, result: protect("<logDir>/**", "the mod's log") },
   {
     base: "project",
     at: ["package.json"],
@@ -244,7 +241,7 @@ function baseDirsOf(ctx: GuardContext, drive: string | undefined): BaseDir[] {
     ["project", ctx.projectDirs],
     ["home", ctx.homeDirs],
     ["config", ctx.configFiles],
-    ["log", ctx.logFiles],
+    ["log", ctx.logDirs],
   ];
   return groups.flatMap(([base, paths]) =>
     paths

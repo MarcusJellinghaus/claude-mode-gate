@@ -11,7 +11,7 @@ export const CTX: GuardContext = {
   projectDirs: [PROJECT],
   homeDirs: [HOME],
   configFiles: ["C:\\Users\\x\\.config\\mode-gate\\config.json"],
-  logFiles: ["C:\\Users\\x\\proj\\logs\\mode-gate.log.jsonl"],
+  logDirs: ["C:\\Users\\x\\proj\\logs"],
 };
 
 /** A native Edit call on one path. */

@@ -14,7 +14,8 @@ describe("checkPaths in native mode", () => {
   it.each([
     [".claude/settings.json", ".claude/settings*.json is protected"],
     [`${HOME}\\.config\\mode-gate\\config.json`, "the mod's config file is protected"],
-    ["logs/mode-gate.log.jsonl", "the mod's log file is protected"],
+    ["logs/tool-calls-2026-10-09-s1.jsonl", "<logDir>/** is protected"],
+    ["logs/a/new.txt", "<logDir>/** is protected"],
   ])("denies the protected path %s", (path, start) => {
     const result = native(edit(path))?.result;
     expect(result?.kind).toBe("deny");

@@ -19,7 +19,7 @@ The path guard covers these tools: the native `Edit` and `Write`; the mcp-worksp
 
 Denied:
 
-- the mod's config file and its log file `mode-gate.log.jsonl` in `logDir` (the file, not the folder);
+- the mod's config file and the whole log folder `logDir` with everything below it (`<logDir>/**`); a `logDir` that equals or contains the project root or the home folder is ignored, so the deny never covers the project by its spelling;
 - `settings*.json` directly inside any `.claude` folder, at any depth in the project and the home folder;
 - `~/.claude/plugins/**`, the installed copy of the mod;
 - the shell profiles in the home folder: `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.config/fish/config.fish`, and the PowerShell `*profile*.ps1` files under `Documents/PowerShell` and `Documents/WindowsPowerShell`.

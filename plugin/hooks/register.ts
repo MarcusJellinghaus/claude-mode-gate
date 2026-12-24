@@ -241,7 +241,7 @@ async function guardContext($: EngineInterface, config: LoadResult): Promise<Gua
     rootRealPath: rootReal,
     homeDirs: await withRealPaths([home], stat),
     configFiles: await withRealPaths([config.configPath], stat),
-    logFiles: await withRealPaths([joinPath(config.logDir, LOG_FILE_NAME)], stat),
+    logDirs: await withRealPaths([config.logDir], stat),
   };
 }
 
