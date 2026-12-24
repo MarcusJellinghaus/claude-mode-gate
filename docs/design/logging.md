@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [Logging](../guide/logging.md).
+
 ## Decision log
 
 - **Logging is always on**, in native mode and without a user file too (a reversal: the first log wrote verdicts only, and only with a user file). The folder is the config key `logDir` (default `<home>/.claude/mode-gate/logs`, from the trusted home folder; without one `logDir` is empty and nothing is written), a relative `logDir` resolved against the session's project directory; an absolute path is allowed. There is one file per UTC day and session, `tool-calls-YYYY-MM-DD-<session>.jsonl`, continued in `…-<session>-2.jsonl` past 1 MiB (`log-format.ts`). The mod no longer writes the old `mode-gate.log.jsonl` and never deletes a log file: the user deletes old ones.

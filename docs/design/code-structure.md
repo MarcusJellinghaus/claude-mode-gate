@@ -53,7 +53,7 @@ claude-mode-gate/
     tests/                 kit tests (claude-code/testing)
   examples/                config.json (this repo's baseline, the issues profile and a git-write override)
   tests/                   vitest unit tests, fixtures/
-  docs/                    design.md, design/, architecture/, mods-api-notes.md, repo-settings.md
+  docs/                    design.md, design/, guide/, architecture/, mods-api-notes.md, repo-settings.md
   scripts/                 check scripts
 ```
 
