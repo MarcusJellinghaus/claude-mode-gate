@@ -25,3 +25,19 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-24
+
+**Findings**:
+
+log-hooks.ts:164 — low — A session id is marked as seen when its session line is built, before the write. If that round's write fails, or the line's fields throw, the session line is lost for good: later rounds under the same id write their lines without the environment and permissions line, and nothing retries it. Mark the id as seen only once its write lands.
+
+**Decisions**:
+
+tasks
+
+- plugin/hooks/log-hooks.ts:164 — Mark a session id as seen only after its session line's write succeeds, not when the line is built. If building the line throws or the write fails, the next round under the same id must retry the session line. Write a failing test first: a failed first write, then a successful round under the same session id, and that round must include the session line.
+
+**Changes**:
+
+applied
