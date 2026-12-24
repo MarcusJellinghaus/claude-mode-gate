@@ -49,3 +49,18 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-25
+
+**Findings**:
+
+pr_info/steps/step_5.md:15 — medium — The commands guide puts a `###` heading for each command straight under the `# Commands` H1, with no `##` between them. markdownlint's MD001 (heading levels go up one at a time) is on by default and `.markdownlint-cli2.jsonc` does not turn it off, so `npm run docs:lint` fails in this step until a `##` level is added, for example `## Command list`.
+pr_info/steps/step_8.md:21 — low — Step 7 already re-points SECURITY.md's `README.md#native-mode` link, because it deletes that README section (`step_7.md:13`). Step 8 lists the same link update again, so in step 8 it does nothing.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
