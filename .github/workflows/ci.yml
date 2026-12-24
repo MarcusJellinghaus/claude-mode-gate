@@ -211,7 +211,8 @@ jobs:
             --no-progress --offline --include-fragments
             --exclude-path node_modules --exclude-path .claude/skills
             --exclude-path .claude/agents --exclude-path coverage
-            "./*.md"
+            --exclude-path pr_info
+            "./**/*.md"
           fail: true
 
   # Backup checks: run on PR, main push, schedule and dispatch.
