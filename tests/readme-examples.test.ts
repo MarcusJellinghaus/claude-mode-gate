@@ -5,13 +5,13 @@ import { findDocProblems } from "../scripts/check-docs.mjs";
 
 // Which doc shows which fixture; later moves edit only this list and the two files below.
 const EXAMPLES: readonly (readonly [file: string, fixture: string])[] = [
-  ["README.md", "gate-on"],
-  ["README.md", "gate-off"],
-  ["README.md", "gate-status"],
-  ["README.md", "gate-why"],
-  ["README.md", "gate-explain-bash"],
-  ["README.md", "gate-explain-json"],
-  ["README.md", "gate-explain-agent"],
+  ["docs/guide/commands.md", "gate-on"],
+  ["docs/guide/commands.md", "gate-off"],
+  ["docs/guide/commands.md", "gate-status"],
+  ["docs/guide/commands.md", "gate-why"],
+  ["docs/guide/commands.md", "gate-explain-bash"],
+  ["docs/guide/commands.md", "gate-explain-json"],
+  ["docs/guide/commands.md", "gate-explain-agent"],
 ];
 const SCRIPTS_FILE = "README.md";
 const METACHARACTERS_FILE = "README.md";
