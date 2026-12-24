@@ -31,3 +31,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+pr_info/steps/step_1.md:39 — medium — Step 1 edits `.github/workflows/ci.yml`, which the mod's path guard puts in the ask tier (`.github/workflows/**`), so a headless implementer run gets a deny. Steps 2 and 11 have a blocker rule for this case (write the denied path to `pr_info/.blocked.txt` and stop), but step 1 only has one for an unfixable link. Add the same rule.
+pr_info/steps/step_6.md:17 — medium — Step 6 deletes README's correct list of untrusted `env` names and links to SECURITY.md's Threat model instead. That list is still missing `MODE_GATE_MACHINE`, `COMPUTERNAME` and `HOSTNAME` until step 8 fixes it, so the commits from step 6 to step 7 point users at a wrong list. Move the fix of SECURITY.md's list into step 6, and keep only the "only full copy" note in step 8.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md: add the same blocker rule that steps 2 and 11 have. If the mod's path guard denies the edit to .github/workflows/ci.yml, write the denied path to pr_info/.blocked.txt and stop.
+
+**Changes**:
+
+applied
+applied
