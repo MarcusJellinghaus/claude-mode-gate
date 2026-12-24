@@ -222,7 +222,7 @@ test("a Skill call that ran goes into its loop's history, and another loop's sta
 
 test("a Skill call answered ask and then refused stays out of the history", async ($, on) => {
   const h = harness(on, { check: () => ({ decision: "ask" }) });
-  on("classic.PermissionDenied", () => ({ retry: false }));
+  on("classic.PermissionDenied", () => ({}));
   await $.session.start(begin());
   await $.tool.check(SKILL);
   await $.classic.PermissionDenied({ ...RAN, reason: "no" });
