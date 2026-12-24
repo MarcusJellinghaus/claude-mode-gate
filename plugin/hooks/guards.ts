@@ -1,5 +1,15 @@
-import { candidatesOf, isRooted, joinPath, normalisePath, PROJECT_FILE_NAME } from "./paths";
-import type { NormalPath, Resolved, Unverifiable } from "./paths";
+import {
+  candidatesOf,
+  driveOf,
+  isNormal,
+  isRooted,
+  isUnder,
+  joinPath,
+  normalisePath,
+  PROJECT_FILE_NAME,
+  startsWith,
+} from "./paths";
+import type { NormalPath, Resolved } from "./paths";
 import type { BaseMode, Call, Decision, GuardResult } from "./policy";
 
 /** File name of the mod's decision log inside `logDir`; #9 writes it, the guard denies it. */
@@ -205,11 +215,6 @@ const CLAUDE_DIR = approve(".claude/", "Claude Code loads skills, agents and ins
 const NPMRC = approve(".npmrc", "npm reads its settings from it");
 const CLAUDE_SETTINGS_TAIL = /^\.claude\/settings[^/]*\.json$/;
 
-const isNormal = (p: NormalPath | Unverifiable): p is NormalPath => !("unverifiable" in p);
-
-const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
-  prefix.length <= segments.length && prefix.every((seg, i) => segments.at(i) === seg);
-
 function entryHits({ at, tree, name }: Entry, rel: readonly string[]): boolean {
   if (!startsWith(rel, at)) return false;
   const rest = rel.slice(at.length);
@@ -249,13 +254,6 @@ function baseDirsOf(ctx: GuardContext, drive: string | undefined): BaseDir[] {
   );
 }
 
-// A drive-less path like `\x` takes the project's drive.
-function driveOf(projectDir: string | undefined): string | undefined {
-  if (projectDir === undefined) return undefined;
-  const p = normalisePath(projectDir, undefined);
-  return isNormal(p) && /^[a-z]:$/.test(p.root) ? p.root : undefined;
-}
-
 // A folder that holds an entry's fixed location hits that entry; any-depth rules are not reached.
 function containedHits(form: NormalPath, { base, dir }: BaseDir): GuardResult[] {
   return ENTRIES.filter(
@@ -291,15 +289,6 @@ const cannotVerify = (path: string, reason: string): Ranked => ({
 
 const NO_HOME = "no home folder to check a path outside the project";
 const SHORT_NAME = "a short 8.3 name it cannot resolve";
-
-const isInside = (form: NormalPath, dir: NormalPath): boolean =>
-  form.root === dir.root && startsWith(form.segments, dir.segments);
-
-function isUnder(path: string, dir: string, drive: string | undefined): boolean {
-  const dirForm = normalisePath(dir, drive);
-  const form = normalisePath(path, drive);
-  return isNormal(dirForm) && isNormal(form) && isInside(form, dirForm);
-}
 
 // Only the root counts, spelled or where it lands: other project folders must not make a path
 // escape. A symlink inside the project can land outside it, where no home entry can be checked.
