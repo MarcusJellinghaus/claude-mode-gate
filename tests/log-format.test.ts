@@ -74,13 +74,14 @@ const facts = (over: Partial<LogFacts> = {}): LogFacts => ({ ...pushDeny, ...ove
 const parsed = (line: string): Record<string, unknown> =>
   JSON.parse(line) as Record<string, unknown>;
 
-const BASE_KEYS = ["time", "verdict", "source", "rule", "profile", "agent", "tool"];
+const BASE_KEYS = ["kind", "time", "verdict", "source", "rule", "profile", "agent", "tool"];
 
 describe("logLine", () => {
   it("writes the verdict and what fired it, never the input", () => {
     const line = logLine(pushDeny);
     expect(line).toBe(
       JSON.stringify({
+        kind: "check",
         time: "1970-01-01T00:00:00.000Z",
         verdict: "deny",
         source: "rule",
@@ -201,7 +202,35 @@ describe("whyText", () => {
       now: T0 + 7000,
     });
     const pinned = readFileSync("tests/fixtures/readme-gate-why.txt", "utf8");
-    expect(whyText(logOf([ask(), commit]), "", "s1")).toBe(pinned);
+    expect(whyText([logOf([ask(), commit])], "", "s1")).toBe(pinned);
+  });
+
+  it("reads several texts in their order", () => {
+    const at = (i: number) => ask({ now: T0 + i * 1000 });
+    const text = whyText([logOf([at(0), at(1)]), logOf([at(2)])], "", "s1");
+    expect(rowsOf(text).map((r) => r.slice(0, 24))).toStrictEqual([
+      "2026-10-09T10:15:00.000Z",
+      "2026-10-09T10:15:01.000Z",
+      "2026-10-09T10:15:02.000Z",
+    ]);
+  });
+
+  it("takes the last n across texts", () => {
+    const at = (i: number) => ask({ now: T0 + i * 1000 });
+    const text = whyText([logOf([at(0), at(1)]), logOf([at(2)])], "2", "s1");
+    expect(rowsOf(text).map((r) => r.slice(0, 24))).toStrictEqual([
+      "2026-10-09T10:15:01.000Z",
+      "2026-10-09T10:15:02.000Z",
+    ]);
+  });
+
+  it("shows only check lines", () => {
+    const other = (kind: unknown) =>
+      JSON.stringify({ ...(JSON.parse(ask()) as object), kind, agent: `k-${String(kind)}` });
+    const noKind = JSON.stringify({ ...(JSON.parse(ask()) as object), kind: undefined });
+    const text = whyText([logOf([other("prompted"), other(7), noKind, ask()])], "", "s1");
+    expect(text.split("\n")[0]).toBe("Last 1 verdicts (this session):");
+    expect(text).not.toContain("agent=k-");
   });
 
   const s1 = ask({ call: { toolName: "Bash", input: {}, agentId: "one" } });
@@ -209,7 +238,7 @@ describe("whyText", () => {
   const none = ask({ session: undefined, call: { toolName: "Bash", input: {}, agentId: "x" } });
 
   it("shows only this session's entries", () => {
-    const text = whyText(logOf([s2, s1, none]), "", "s1");
+    const text = whyText([logOf([s2, s1, none])], "", "s1");
     expect(text.split("\n")[0]).toBe("Last 1 verdicts (this session):");
     expect(rowsOf(text)).toHaveLength(1);
     expect(text).toContain("agent=one");
@@ -218,32 +247,41 @@ describe("whyText", () => {
   });
 
   it("shows every session when the session is unknown", () => {
-    const text = whyText(logOf([s2, s1, none]), "", undefined);
+    const text = whyText([logOf([s2, s1, none])], "", undefined);
     expect(text.split("\n")[0]).toBe("Last 3 verdicts (all sessions):");
     expect(rowsOf(text)).toHaveLength(3);
   });
 
   it.each([
-    ["no entry of this session", logOf([s2]), "s1", "No verdicts logged in this session."],
-    ["an empty log", "", undefined, "No verdicts logged yet."],
-  ])("prints the empty text for %s", (_name, log, session, text) => {
-    expect(whyText(log, "", session)).toBe(text);
+    ["no entry of this session", [logOf([s2])], "s1", "No verdicts logged in this session."],
+    ["an empty log", [""], undefined, "No verdicts logged yet."],
+    ["no texts", [], "s1", "No verdicts logged in this session."],
+    ["empty texts", ["", ""], "s1", "No verdicts logged in this session."],
+  ])("prints the empty text for %s", (_name, texts, session, text) => {
+    expect(whyText(texts, "", session)).toBe(text);
   });
 
   it("prints - for an absent tool, rule and profile", () => {
     const line = ask({ call: { toolName: 42, input: {} } });
     expect(JSON.parse(line)).toMatchObject({ tool: null, rule: null });
-    expect(rowsOf(whyText(logOf([line]), "", "s1"))).toEqual([
+    expect(rowsOf(whyText([logOf([line])], "", "s1"))).toEqual([
       "2026-10-09T10:15:00.000Z ask - source=bash-downgrade rule=- profile=- agent=main",
     ]);
   });
 
   it("skips malformed lines", () => {
-    const log = logOf(["{oops", "[]", "42", "", s1, '{"time":1,"verdict":"ask","source":"x"}']);
-    expect(rowsOf(whyText(log, "", undefined))).toHaveLength(1);
+    const log = logOf([
+      "{oops",
+      "[]",
+      "42",
+      "",
+      s1,
+      '{"kind":"check","time":1,"verdict":"ask","source":"x"}',
+    ]);
+    expect(rowsOf(whyText([log, "{oops"], "", undefined))).toHaveLength(1);
   });
 
-  const twelve = logOf(Array.from({ length: 12 }, (_, i) => ask({ now: T0 + i * 1000 })));
+  const twelve = [logOf(Array.from({ length: 12 }, (_, i) => ask({ now: T0 + i * 1000 })))];
 
   it.each([
     ["", 10],

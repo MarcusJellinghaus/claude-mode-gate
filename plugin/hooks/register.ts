@@ -616,7 +616,7 @@ export const register: Register = (on) => {
     if (notSetUp(g.config)) return { text: NOT_LOGGED };
     const text = await readLog($, joinPath(g.config.logDir, LOG_FILE_NAME));
     const session = await $.session.id().catch(() => undefined);
-    return { text: whyText(text, e.args, session) };
+    return { text: whyText([text], e.args, session) };
   }).catch(() => ({ text: failureText("gate-why") }));
 
   // A dry run: no log line, toast, pending record or binding.

@@ -554,6 +554,7 @@ const COMMIT = { tool: "Bash", input: { command: "git commit -m x" }, approver: 
 const READ_X = { tool: "Read", input: { file_path: "x" }, approver: "person" } as const;
 const ASKED = { ...LS_INPUT, approver: "person" } as const;
 const entryOf = (more: Record<string, unknown>) => ({
+  kind: "check",
   time: TIME_0,
   agent: "main",
   session: "s1",
