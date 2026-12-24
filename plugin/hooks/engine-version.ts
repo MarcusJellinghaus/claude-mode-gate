@@ -1,7 +1,7 @@
 // Which Claude Code the mod accepts. Pure: no imports, no `$`.
 
 /** A constant tuple, so the floor itself never needs parsing. */
-const FLOOR_CORE = [2, 1, 331] as const;
+const FLOOR_CORE = [2, 1, 334] as const;
 /** The floor equals plugin.json's `engines`; tests/engine-version.test.ts fails while they differ. */
 export const FLOOR = FLOOR_CORE.join(".");
 

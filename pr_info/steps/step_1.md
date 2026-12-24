@@ -7,7 +7,7 @@ TDD: write the kit test first, then the registrations. This step makes exactly o
 
 ## Precondition
 
-Every event below must exist at the Claude Code floor in `plugin.json` (`engines`, 2.1.331). The
+Every event below must exist at the Claude Code floor in `plugin.json` (`engines`, 2.1.334). The
 engine refuses a whole module that registers an unknown event, and a refused module gates nothing.
 
 ## WHERE

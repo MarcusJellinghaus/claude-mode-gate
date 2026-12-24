@@ -5,9 +5,9 @@ import { FLOOR, versionPasses, versionWarning } from "../plugin/hooks/engine-ver
 describe("versionPasses", () => {
   it.each([
     ["undefined", undefined, false],
-    ["the pin", { version: "2.1.332", base: "2.1.332" }, true],
+    ["the pin", { version: "2.1.334", base: "2.1.334" }, true],
     ["the floor", { version: FLOOR, base: FLOOR }, true],
-    ["one patch below the floor", { version: "2.1.330", base: "2.1.330" }, false],
+    ["one patch below the floor", { version: "2.1.333", base: "2.1.333" }, false],
     ["a newer minor", { version: "2.2.0" }, true],
     ["a newer major", { version: "3.0.0" }, true],
     ["a four-digit patch", { version: "2.1.1000" }, true],
@@ -15,12 +15,12 @@ describe("versionPasses", () => {
     ["an older major", { version: "1.9.999" }, false],
     [
       "a -dev build at the floor",
-      { version: "2.1.331-dev.20260920.t101500.sha1a2b3c4", base: "2.1.331-dev" },
+      { version: "2.1.334-dev.20260920.t101500.sha1a2b3c4", base: "2.1.334-dev" },
       true,
     ],
     [
       "a -dev build below the floor",
-      { version: "2.1.330-dev.20260920.t101500.sha1a2b3c4", base: "2.1.330-dev" },
+      { version: "2.1.333-dev.20260920.t101500.sha1a2b3c4", base: "2.1.333-dev" },
       false,
     ],
     ["no base, above the floor", { version: "2.1.340" }, true],
@@ -28,7 +28,7 @@ describe("versionPasses", () => {
     ["a base that wins over the version", { version: "9.9.9", base: "2.1.0" }, false],
     ["letters", { version: "abc" }, false],
     ["two parts", { version: "2.1" }, false],
-    ["a trailing letter", { version: "2.1.331x" }, false],
+    ["a trailing letter", { version: "2.1.334x" }, false],
   ])("is %s for %s", (_name, found, expected) => {
     expect(versionPasses(found)).toBe(expected);
   });

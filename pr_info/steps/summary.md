@@ -88,7 +88,7 @@ keeps every requirement.
 ## Operations and fields at the floor
 
 Step 1 checks the new events. Steps 10 to 12 use new `$` operations and event fields, which may also be
-missing at the floor (2.1.331). A runtime guard alone does not make the floor `typecheck` pass, and
+missing at the floor (2.1.334). A runtime guard alone does not make the floor `typecheck` pass, and
 `floor-checks` is not a required check. So each of these steps reads the `(floor)` jobs by name after its
 push. When an operation or field is unknown there:
 
@@ -98,8 +98,10 @@ push. When an operation or field is unknown there:
 3. Only when that is not possible, or the missing item makes a required line impossible: write one line to
    `pr_info/.blocked.txt` (`<item> missing at the floor (issue #89)`), and stop.
 
-The floor was raised from 2.1.326 to 2.1.331 for `tool.offer` (step 1). Never raise it further without
-asking.
+The floor was raised from 2.1.326 to 2.1.331 for `tool.offer` (step 1), then to 2.1.334 (the pin, user
+decision) for `$.session.waitUntil`: a `$` call the engine does not know refuses the whole module at
+load, so a local type (point 2) does not help for a `$` operation, only for an event field. Never raise
+it further without asking.
 
 ## Folders, modules and files
 

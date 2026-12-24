@@ -169,10 +169,9 @@ test("a tool.check writes one check line to the default folder, native and witho
       promptId: "p1",
     }),
   ]);
-  // The floor (2.1.331) has no session.waitUntil, and a test cannot tell which engine runs it: the
-  // line is written either way, and a waitUntil call, where the engine has one, carries the label.
-  const waits = h.log.filter((l) => l.startsWith("session.waitUntil"));
-  expect(waits.every((l) => l === "session.waitUntil mode-gate log")).toBe(true);
+  expect(h.log.filter((l) => l.startsWith("session.waitUntil"))).toEqual([
+    "session.waitUntil mode-gate log",
+  ]);
 });
 
 test("the first write creates the folder's part 1; before it the folder shows and /gate-why is empty", async ($, on) => {

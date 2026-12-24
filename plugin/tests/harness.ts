@@ -22,12 +22,6 @@ export const USER_CONFIG = `${HOME}/.config/mode-gate/config.json`;
 // On Windows the engine hands hooks `/home/u/x` as `C:\home\u\x`; tests name files the POSIX way.
 const posix = (path: string): string => path.replace(/^[A-Za-z]:/, "").replaceAll("\\", "/");
 
-// `on` for an event the floor's Pattern lacks.
-type LooseOn = (
-  pattern: string,
-  hook: (_$: unknown, e: { label?: string }) => { value: undefined },
-) => unknown;
-
 export interface HarnessOptions {
   env?: Readonly<Record<string, string>>;
   files?: Readonly<Record<string, string>>;
@@ -212,16 +206,11 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   const answer = (v: string | (() => string)): string => (typeof v === "function" ? v() : v);
   if (sessionId !== null) on("session.id", () => ({ value: answer(sessionId) }));
   on("session.info", () => ({ value: { transcriptPath: "", promptId: answer(promptId) } }));
-  // The event carries only the label, never the work. The floor (2.1.331) has no such event, so it
-  // is registered through a loose type, and skipped where the kit refuses it.
-  try {
-    (on as unknown as LooseOn)("session.waitUntil", (_$, e) => {
-      h.log.push(`session.waitUntil ${e.label ?? ""}`);
-      return { value: undefined };
-    });
-  } catch {
-    // The floor's kit: nothing calls session.waitUntil there.
-  }
+  // The event carries only the label, never the work.
+  on("session.waitUntil", (_$, e) => {
+    h.log.push(`session.waitUntil ${e.label ?? ""}`);
+    return { value: undefined };
+  });
   if (clock !== false) {
     const kitClock = mock.clock(on, { now: clock });
     h.drained = () => kitClock.settle();
