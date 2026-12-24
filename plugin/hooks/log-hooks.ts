@@ -132,6 +132,8 @@ interface Written {
   day: string;
   session: string;
   text: string;
+  /** A session line: its id counts as seen only once this write lands. */
+  opens: boolean;
 }
 
 // One file group: the current part read once, then rewritten, continuing in new parts past the limit.
@@ -155,17 +157,13 @@ async function writeGroup(
   }
 }
 
-// What a queued line writes under its session id. A start whose id has a session line writes
-// nothing; the first other line under an unseen id of a started gate writes a new-session line
-// first. A line drained before the start finds the gate not started, and the start's own follows.
-function linesUnder(line: QueuedLine, session: string, started: boolean): QueuedLine[] {
-  if (line.trigger !== undefined) {
-    if (line.trigger === "start" && seen.has(session)) return [];
-    seen.add(session);
-    return [line];
-  }
-  if (!started || seen.has(session)) return [line];
-  seen.add(session);
+// What a queued line writes under its session id, given whether the id has a session line
+// (written, or built earlier this round). A start whose id has one writes nothing; the first
+// other line under an id without one, of a started gate, writes a new-session line first. A line
+// drained before the start finds the gate not started, and the start's own follows.
+function linesUnder(line: QueuedLine, opened: boolean, started: boolean): QueuedLine[] {
+  if (line.trigger !== undefined) return line.trigger === "start" && opened ? [] : [line];
+  if (!started || opened) return [line];
   return [{ kind: "session", stamp: line.stamp, trigger: "new-session" }, line];
 }
 
@@ -189,19 +187,25 @@ async function textsOf(
   let reason: string | undefined;
   let gate = g;
   const out: Written[] = [];
+  // The ids given a session line this round; `seen` takes them only once their write lands.
+  const opened = new Set<string>();
   for (const queued of lines) {
     const time = await queued.stamp.time;
     const session = await queued.stamp.session;
     if (time === undefined) reason = "no clock";
     else if (session === undefined) reason = "no session id";
     else {
-      for (const line of linesUnder(queued, session, gate.started)) {
+      const has = seen.has(session) || opened.has(session);
+      for (const line of linesUnder(queued, has, gate.started)) {
         try {
           const iso = new Date(time).toISOString();
           const fields = await fieldsOf($, wiring, gate, line);
           noteAgentType(line.kind, fields);
           const entry = { kind: line.kind, time: iso, session, ...fields };
-          out.push({ day: iso.slice(0, 10), session, text: JSON.stringify(maskDeep(entry)) });
+          const opens = line.trigger !== undefined;
+          const text = JSON.stringify(maskDeep(entry));
+          out.push({ day: iso.slice(0, 10), session, text, opens });
+          if (opens) opened.add(session);
         } catch (e) {
           reason = messageOf(e, "line failed");
         }
@@ -234,6 +238,7 @@ async function writeRound(
     try {
       const texts = group.map((w) => w.text);
       await writeGroup($, logDir, first.day, first.session, texts);
+      if (group.some((w) => w.opens)) seen.add(first.session);
     } catch (e) {
       reason = messageOf(e, "write failed");
     }

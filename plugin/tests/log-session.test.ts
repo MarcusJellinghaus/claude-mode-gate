@@ -90,6 +90,18 @@ test("a started gate's first line under an unseen id comes after a new-session l
   expect(lines[0]).toMatchObject({ trigger: "new-session", session: "st4" });
 });
 
+test("a session line whose write failed is written again by the next round under that id", async ($, on) => {
+  const write = (_path: string, _text: string, call: number): boolean => call === 0;
+  const h = harness(on, { sessionId: "st12", seed: { started: true }, write });
+  await $.tool.check(READ);
+  await h.drained();
+  await $.tool.check(READ);
+  await h.drained();
+  const lines = allLines(h, fileOf("st12"));
+  expect(lines.map((l) => l["kind"])).toEqual(["session", "check"]);
+  expect(lines[0]).toMatchObject({ trigger: "new-session", session: "st12" });
+});
+
 test("/gate-on and /gate-off write a session line with the new active profiles", async ($, on) => {
   const h = harness(on, { sessionId: "st5" });
   await $.session.start(begin());
