@@ -42,6 +42,12 @@ interface Queued {
   line: QueuedLine;
 }
 
+// The floor (2.1.331) has no session.waitUntil: typed here so typecheck passes there, and the catch
+// covers a call there. The engine takes only a plain $.noun.event(...) call, so no `?.`.
+interface WaitUntilSession {
+  readonly waitUntil: (work: PromiseLike<unknown>, options?: { label?: string }) => void;
+}
+
 // Module variables: a hot reload empties them, and they hold nothing that must survive one.
 let queue: Queued[] = [];
 let chain: Promise<void> = Promise.resolve();
@@ -193,7 +199,7 @@ export function enqueue($: EngineInterface, wiring: LogWiring, line: QueuedLine)
   queue.push({ run: (lines) => round($, wiring, lines), line });
   chain = chain.then(drain).catch(() => undefined);
   try {
-    $.session.waitUntil(chain, { label: "mode-gate log" });
+    ($.session as unknown as WaitUntilSession).waitUntil(chain, { label: "mode-gate log" });
   } catch {
     // An engine without waitUntil still writes; only a headless exit may cut the round.
   }

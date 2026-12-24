@@ -103,7 +103,7 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 - [x] Implementation (tests + production code)
 - [x] Quality checks — fix all issues
 - [x] Commit message prepared
-- [ ] Floor jobs read after push (green, or fixed / blocker written as the summary describes)
+- [x] Floor jobs read after push (green, or fixed / blocker written as the summary describes)
 
 ### Step 11: Wire the event lines, the skill history and the agent types
 
