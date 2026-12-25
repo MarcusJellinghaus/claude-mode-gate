@@ -36,7 +36,7 @@ A spelling the guard cannot read asks "cannot verify". In native mode, and in he
 
 ## Native mode trade-off
 
-[Native mode](README.md#native-mode) (no user file, or `"base": "native"`) gives up the design goal that Bash needs manual approval unless a rule allows the call. While it is on:
+[Native mode](docs/guide/configuration.md#native-and-baseline-mode) (no user file, or `"base": "native"`) gives up the design goal that Bash needs manual approval unless a rule allows the call. While it is on:
 
 - A repo can allow itself Bash through its own settings, as in plain Claude Code, and can offer profiles that one explicit `/gate-on` switches on. Claude cannot change such a profile through the covered write tools without an ask, and a switched-on profile is a snapshot. A Bash command can still write `.mode-gate.json`, the known Bash gap of every guarded file.
 - The risky-file asks do not apply (`.git/**`, the rest of `.claude/`, `package.json`, `scripts/**`, `.npmrc` and the others above). A user who moves from a mod file to a native file loses them; the protected-path denies stay.

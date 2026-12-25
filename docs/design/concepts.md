@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [Configuration](../guide/configuration.md).
+
 ## Concepts
 
 - **Base mode.** Where decisions start: `native` (Claude Code's own permissions, no baseline) or `mod` (the baseline). The `BaseMode` type in `policy.ts`; `modeOf` in `commands.ts` reads it from a load result, and a failed load reads as `mod`, the stricter side.

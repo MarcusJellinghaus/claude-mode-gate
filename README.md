@@ -1,6 +1,6 @@
 # claude-mode-gate
 
-A Claude Code mod with switchable permission profiles. It starts from Claude Code's own permissions ([native mode](#native-mode), the default without a user config) or from a baseline you set up, in which Bash that no active rule allows asks. Named profiles you switch on and off add allows, asks and denies. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
+A Claude Code mod with switchable permission profiles. It starts from Claude Code's own permissions ([native mode](docs/guide/configuration.md#native-and-baseline-mode), the default without a user config) or from a baseline you set up, in which Bash that no active rule allows asks. Named profiles you switch on and off add allows, asks and denies. For other tools the mod adds only its own rules and guards; Claude Code's own verdict applies to the rest.
 
 **Status:** version 0, pre-release. The features of Drafts 01 to 15 are implemented: the config loader, the [commands](docs/guide/commands.md), the permission gate, the path guards and the subagent profile assignments. See [docs/design.md](docs/design.md) for goals, decisions and open points.
 
@@ -10,6 +10,7 @@ The mod is built for Claude Code's default permission modes. Auto and bypass mod
 
 ## Documentation
 
+- [Configuration](docs/guide/configuration.md): config file, native and baseline mode, /gate-setup, profiles, what the mod allows.
 - [Logging](docs/guide/logging.md): where the logs are and what they hold.
 - [Commands](docs/guide/commands.md): every /gate-* command and the band.
 - [Subagents and headless runs](docs/guide/subagents-headless.md): subagent profiles, MODE_GATE_PROFILES, CI.
@@ -28,64 +29,13 @@ Add the marketplace from `MarcusJellinghaus/claude-mode-gate`, then install `mod
 1. `/plugin marketplace add MarcusJellinghaus/claude-mode-gate`
 2. `/plugin install mode-gate@claude-mode-gate`
 
-Then run `/gate-setup` (see [Setup](#setup)).
-
-## Setup
-
-Until you set it up, the mod runs in [native mode](#native-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band says `mode-gate: native`, `/gate-status` and `/gate-check` say `no file, native mode`. The [log](docs/guide/logging.md) is on from the start.
-
-`/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
-
-- `/gate-setup` alone is a preview and writes nothing. With a config present it shows only what `add` would change.
-- `/gate-setup write [name]` creates the user config file. It refuses when one exists.
-- `/gate-setup add [name]` merges this repo's profile and the new asks into an existing file. A profile of that name that exists is skipped, and the asks are still added. So numbered clones of one repo (`my-repo_1` … `my-repo_5`) share one profile: run `/gate-setup add my-repo` in each, then `/gate-on my-repo`.
-- `write` and `add` run only from the prompt, print exactly what they wrote and load the new config at once: the band redraws and the mod gates from the next tool call.
-- `add` rewrites the file as JSON with two-space indentation: its own formatting (indentation, CRLF, BOM) is not kept, and duplicate keys collapse to the last one.
-- Writing the file switches from native mode to baseline mode in every repo: Bash that no baseline or active-profile rule allows asks. The preview and `write` say so. The reload switches off the repo profiles `/gate-on` took from `.mode-gate.json` and takes them from every subagent assignment.
-- A user file with `"base": "native"` has no baseline to merge into: the preview, `write` and `add` refuse and say how to switch (remove `"base": "native"`, then run `/gate-setup add`). `add` without a user file refuses with `No config yet (native mode): run /gate-setup write to create one.`
-
-Where the rules go:
-
-- `user` and `policy` allows go into the baseline.
-- `project` and `local` allows go into a profile for this repo, named after its folder unless you give a name. Most "don't ask again" allows are saved in local settings, so they land here.
-- Asks the mod can express, from every source, go into the baseline. They become the mod's own asks, so in headless and SDK runs they are denies, where Claude Code's ask used to reach the host.
-- Rules the mod cannot express, deny rules and `flag` (`--settings`) rules are not imported. An allow that an inexpressible ask narrows is left out.
-
-Ask gaps that remain: Claude Code asks added after setup and `flag` asks are not imported, so a mod allow can override them. Plugin-supplied permission rules are not imported. Another mod can rewrite what `settings.read` returns; the preview and the written output are the defence.
-
-An allow rule containing a shell metacharacter never matches. `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings flag such a rule.
-
-A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) set `MODE_GATE_PROFILES=<profile>`, since nobody can type `/gate-on` there; see [`MODE_GATE_PROFILES`](docs/guide/subagents-headless.md#mode_gate_profiles).
-
-With `MODE_GATE_CONFIG` set, `write` cannot create the file: a `MODE_GATE_CONFIG` that names a missing file is a load error. Unset it, run `/gate-setup write` (it writes the default path), then move the file to the `MODE_GATE_CONFIG` path.
-
-[`examples/config.json`](examples/config.json), this repo's own config, is a further starting point.
-
-## Native mode
-
-The user config's `base` key picks where the mod starts from: `"mod"` (the default) is the mod's own `baseline`, `"native"` is Claude Code's own permissions (user, project and local settings, as Claude Code evaluates them). Any other value is a config error, and so is a `baseline` in a native config. No user file at all means native mode.
-
-In native mode the mod skips:
-
-- the Bash downgrade: a Bash call Claude Code allows stays allowed unless an active profile asks or denies it;
-- the subagent Bash rule: a subagent's Bash call Claude Code allows stays allowed;
-- the risky-file asks of the [path guards](#path-guards).
-
-What still applies: Claude Code's deny, the protected-path denies, the "cannot verify" deny, the field asks, the `.mode-gate.json` ask, the active profiles' rules, the assignment check on Agent calls, the version check, an organisation `deny` ceiling and the headless rule (the mod's own asks are denies where nobody can answer). A profile allow never lifts a Claude Code ask that comes from a rule, setting, hook or plugin. An unknown Claude Code verdict asks as malformed input.
-
-The [log](docs/guide/logging.md) is on in native mode too, with or without a user file.
-
-The built-in profiles work without a user file: `/gate-on git-write` switches one on, and `MODE_GATE_PROFILES=git-write` starts it (see [`MODE_GATE_PROFILES`](docs/guide/subagents-headless.md#mode_gate_profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
-
-In native mode `/gate-on <name>` also switches on a repo profile from the project's `.mode-gate.json`, read fresh from the session root; its `Available:` list marks them `(repo)`. The mod keeps a snapshot of the profile as it was then: a later edit of the file does not change it, and `/gate-on` again answers `Already active`. `/gate-off` drops the snapshot, so the next `/gate-on` takes the edited profile. When the user config fails to load, `/gate-on` refuses every name outside the stored and active profiles, with the load's first error. A broken `.mode-gate.json` does not fail the load: it only warns, its profiles are missing, and `/gate-on` answers `Unknown: <name>` followed by the file's warnings. `MODE_GATE_PROFILES` cannot start a repo profile. In mod mode repo profiles stay proposals.
-
-In native mode a user or built-in profile wins over a repo profile of the same name in `.mode-gate.json`: the repo profile is ignored, with a warning in `/gate-check` and `/gate-status`, and `/gate-on <name>` switches on the user or built-in profile. `/gate-check` lists the other repo profiles as `Repo profiles (switch on with /gate-on): ...`; in mod mode it keeps `Proposals: ...` and warns about no clash.
+Then run `/gate-setup` (see [Setup](docs/guide/configuration.md#setup)).
 
 ## What it can reach
 
 **The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, its log folder and files, Claude Code's settings (through `$.settings.read`) and, for the log's session line, its own `plugin.json`, `/etc/hostname`, `/.dockerenv` and `/run/.containerenv`; it calls `$.fs.stat` to resolve paths. It writes the log files, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
 
-**The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under What it allows, git.
+**The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under [What the mod allows](docs/guide/configuration.md#what-the-mod-allows), Git.
 
 **`examples/config.json`** is an example, not something the mod ships. Its baseline allows:
 
@@ -128,49 +78,6 @@ The example's `issues` profile allows the mcp-workspace GitHub writes plus `gith
 
 **What stays unprotected.** The working tree, Bash commands an allow rule holds and the write routes the guards do not cover are open; see [Known limits](#known-limits).
 
-## What it allows
-
-A Claude Code deny passes through unchanged: the mod never overrides it. Then deny beats ask beats allow across the active rule sets; within a class, guards come before rules.
-
-Bash asks unless an active rule allows the call, and only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). In [native mode](#native-mode), the default without a user config, there is no baseline and no Bash downgrade: Claude Code decides what no active profile matches.
-
-Where nobody can answer an ask (a headless run), only the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there. See [Headless and CI runs](docs/guide/subagents-headless.md#headless-and-ci-runs).
-
-The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` overrides them (see [Redirect hints](#redirect-hints)).
-
-The mod's allow rules override asks from Claude Code's `permissions.ask` rules, which is why `/gate-setup` imports them. They never override a Claude Code deny or a protected ask: one carrying `setting`, `hook` or `plugin`. An ask with `setting` comes from an option's own check, such as `permissions.blockReadsOutsideWorkingDirectories`, not from a settings-file ask rule. Use a deny rule for a hard stop on a non-Bash tool.
-
-`npm ci` and `npm install` ask. No rule allows them, because they run install scripts, and a Claude Code allow rule does not lift the Bash downgrade while the mod is active.
-
-**Rule syntax** is a subset of Claude Code's: exact rules and a trailing ` *` prefix rule. A trailing `:*` means exactly ` *` (`Bash(git push:*)` is `Bash(git push *)`, a word boundary); a `:` anywhere else is literal. These are rule errors: a mid-string `*` (`Bash(git push * --force)`), a `*` glued to a word (`Bash(git*)`), leading whitespace, an empty argument and an exact argument with trailing whitespace. Globs in deny and ask rules are a later item.
-
-**Bash matching.** These are the Bash metacharacters:
-
-<!-- readme-metacharacters -->
-
-| Character | Name                |
-| --------- | ------------------- |
-| `&`       | ampersand           |
-| `;`       | semicolon           |
-| `\|`      | pipe                |
-| `$`       | dollar sign         |
-| `(`       | opening parenthesis |
-| `)`       | closing parenthesis |
-| `` ` ``   | backtick            |
-| `<`       | less-than sign      |
-| `>`       | greater-than sign   |
-| newline   | line break          |
-
-<!-- /readme-metacharacters -->
-
-A command containing one never matches an allow rule. In mod mode it then asks, a subagent's unmatched Bash call is denied, and a headless run turns the ask into a deny; for example, `git commit -m "a;b"` asks. In native mode Claude Code's verdict stands, and there is no subagent Bash deny. Deny and ask rules match by a boundary-checked substring, so they fire with metacharacters present. The backslash is not a metacharacter.
-
-**Version check.** Until the Claude Code version check at session start passes, the mod's allow rules are off; its denies and asks and Claude Code's verdict still apply. An organisation `deny` ceiling denies, in native mode too. When the gate itself fails, it denies, or asks where someone can answer.
-
-**Git** (built-in `git-write`). Only the exact `git push` is allowed. Every other push asks, force forms (`--force-with-lease` included) and `git push -u origin HEAD` among them. An approved force push can overwrite remote history. The first push of a new branch needs `git config push.autoSetupRemote true`. `git commit -F <path>` and the heredoc form ask. A commit message with a metacharacter asks: use the `git_commit` tool for conventional `type(scope): description` messages (parentheses are metacharacters, so Bash `git commit -m "feat(x): y"` asks), and one-line messages without metacharacters for Bash.
-
-**Staging.** `.claude/CLAUDE.md`'s rule "`git_commit`: always pass `paths`, never `all=True`" is advice, not enforcement: `git-write` allows `git add *`, and the example's `git_commit` allows `all=True`.
-
 ## Path guards
 
 The guards check the paths that native `Edit` and `Write`, the mcp-workspace write tools (`edit_file`, `save_file`, `append_file`, both fields of `move_file`, `delete_this_file`, `delete_directory`) and `github_issue_view` with a `body_file` name, also through symlinks and for files not there yet.
@@ -182,10 +89,6 @@ The guards check the paths that native `Edit` and `Write`, the mcp-workspace wri
 - In native mode a "cannot verify" ask is a deny, and the risky-file asks leave the call to Claude Code; the field asks and the `.mode-gate.json` ask still ask.
 
 These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/workflows/**` and `.git/**`. The full tiers are in [docs/design/protected-paths.md](docs/design/protected-paths.md#protected-paths) and in [SECURITY.md](SECURITY.md). No profile unlocks a protected path for these tools.
-
-## Redirect hints
-
-`redirectHints` in the user config maps a Bash command prefix to a hint, for example `"cat": "use mcp__mcp-workspace__read_file"`. The hint names the tool to use instead when the mod asks or denies that command. A bad entry is a warning and is dropped; the key is ignored in a project's `.mode-gate.json`.
 
 ## Known limits
 
@@ -202,7 +105,7 @@ These lists are a summary: the ask tier is not limited to `.npmrc`, `.github/wor
 - **`tool.call`** is registered for Bash only, and costs Bash its background move, live output and Code Mode wait.
 - **Git.** `--amend`, `--no-verify`, `git add -f`, `git checkout -b x -f`, `--pathspec-from-file=` and `-e` pass after an allowed prefix, and the example's `git_commit` allows `all=True`. With `--pathspec-from-file=<path>`, git prints the named file's content into Claude's context (reasoned from git's behaviour, not run).
 - **`issues`** cannot restrict arguments: `reference_name` (a write to another repository) and `state: closed` pass.
-- **Claude Code asks** from a tool's own check stay overridable by a mod allow, and the `/gate-setup` ask gaps remain (see [Setup](#setup)).
+- **Claude Code asks** from a tool's own check stay overridable by a mod allow, and the `/gate-setup` ask gaps remain (see [Setup](docs/guide/configuration.md#setup)).
 - **`/gate-explain`** decides with a stand-in `allow` for Claude Code; `--agent` and headless-converted results are approximations.
 - **Other plugins** can read `$.state` and rewrite `gate` or a command's `args`.
 - **`/clear` reset.** A reset that throws or overruns the `session.end` bound leaves profiles active after `/clear`.

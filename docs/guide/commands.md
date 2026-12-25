@@ -33,7 +33,7 @@ Warnings: none
 Log: on, /home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl
 ```
 
-- In [native mode](../../README.md#native-mode) the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`.
+- In [native mode](configuration.md#native-and-baseline-mode) the first line is `Base: native (Claude Code's own permissions; no baseline)` and the config state ends in `native mode`.
 - The last line is `Log: on, <file>`, `Log: failing (<reason>), <file>` while writes fail, or `Log: failing (no home folder)` when there is no log folder.
 - The file is this session's current log file. Before its first line, or when it cannot be looked up, the folder shows instead.
 
@@ -113,7 +113,7 @@ The notes come in a fixed order:
 
 ## /gate-setup
 
-`/gate-setup [write|add] [name]` builds a config from your Claude Code permission rules. Alone it previews; `write` and `add` change the file. See [Setup](../../README.md#setup).
+`/gate-setup [write|add] [name]` builds a config from your Claude Code permission rules. Alone it previews; `write` and `add` change the file. See [Setup](configuration.md#setup).
 
 ## Band
 
@@ -122,7 +122,7 @@ A line above the prompt shows the rule sets in force, so a forgotten profile sta
 - `mode-gate: baseline + git-write, issues` with profiles active, in switch-on order.
 - `mode-gate: baseline` with no profile active.
 - `mode-gate: baseline (config invalid)` when the config has an error.
-- `mode-gate: native` or `mode-gate: native + git-write` in [native mode](../../README.md#native-mode), with or without a user config.
+- `mode-gate: native` or `mode-gate: native + git-write` in [native mode](configuration.md#native-and-baseline-mode), with or without a user config.
 - `mode-gate: config not loaded yet` after `/clear`, until a command or tool call loads the config.
 
 While the Claude Code version check has not passed, the line ends with ` (version check failed)`. The band gives way to a survey. The exact rules are in [the design's decision log](../design/logging.md#decision-log).
