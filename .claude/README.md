@@ -57,6 +57,7 @@ A refresh redeploys the skills, agents and knowledge base and overwrites local e
 - the npm-script mapping in `.claude/CLAUDE.md` ("Skills, agents and knowledge base": format, ruff, pylint, mypy, pytest, vulture and import-linter to their `npm run` scripts);
 - `python.md` dropped;
 - in the four Bash-using agents, Bash plus the `scripts/agent-bash-guard.mjs` hook in place of upstream's `mcp-tools-py` tools;
+- the behaviour-change rule in `.claude/knowledge_base/planning_principles.md` ("README.md or the guide that describes it");
 - re-run the dependency grep over `.claude/skills` and `.claude/agents` with the pattern `mcp-coder|mcp_coder|vscodeclaude_status` and update this README.
 
 Chores go to the chore list issue #40.
