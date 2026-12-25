@@ -3,28 +3,37 @@ import { describe, expect, it } from "vitest";
 import { BASH_METACHARACTERS } from "../plugin/hooks/policy";
 import { findDocProblems } from "../scripts/check-docs.mjs";
 
-const readme = readFileSync("README.md", "utf8").replaceAll("\r", "");
-
-const EXAMPLES: readonly string[] = [
-  "gate-on",
-  "gate-off",
-  "gate-status",
-  "gate-why",
-  "gate-explain-bash",
-  "gate-explain-json",
-  "gate-explain-agent",
+// Which doc shows which fixture.
+const EXAMPLES: readonly (readonly [file: string, fixture: string])[] = [
+  ["README.md", "gate-status-native"],
+  ["docs/guide/commands.md", "gate-on"],
+  ["docs/guide/commands.md", "gate-off"],
+  ["docs/guide/commands.md", "gate-status"],
+  ["docs/guide/commands.md", "gate-why"],
+  ["docs/guide/commands.md", "gate-explain-bash"],
+  ["docs/guide/commands.md", "gate-explain-json"],
+  ["docs/guide/commands.md", "gate-explain-agent"],
 ];
+const SCRIPTS_FILE = "SECURITY.md";
+const METACHARACTERS_FILE = "docs/guide/configuration.md";
 
-/** The text between `<!-- name -->` and `<!-- /name -->`; throws when a marker is missing. */
-function between(text: string, name: string): string {
+/** A doc file's text with CR removed. */
+function doc(file: string): string {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- file comes from the fixed EXAMPLES list and file constants
+  return readFileSync(file, "utf8").replaceAll("\r", "");
+}
+
+/** The text between `<!-- name -->` and `<!-- /name -->` in `file`; throws naming the file when a marker is missing. */
+function between(file: string, name: string): string {
+  const text = doc(file);
   const i = text.indexOf(`<!-- ${name} -->`);
   const j = text.indexOf(`<!-- /${name} -->`);
-  if (i < 0 || j < i) throw new Error(`README has no ${name} block`);
+  if (i < 0 || j < i) throw new Error(`${file} has no ${name} block`);
   return text.slice(i, j);
 }
 
-function readmeScripts(): string[] {
-  return [...between(readme, "readme-scripts").matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
+function docScripts(): string[] {
+  return [...between(SCRIPTS_FILE, "readme-scripts").matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
 }
 
 function exampleScripts(): string[] {
@@ -37,7 +46,7 @@ function exampleScripts(): string[] {
 }
 
 function tableCharacters(): string[] {
-  const rows = between(readme, "readme-metacharacters")
+  const rows = between(METACHARACTERS_FILE, "readme-metacharacters")
     .split("\n")
     .filter((line) => line.startsWith("|"))
     .slice(2);
@@ -49,18 +58,18 @@ function tableCharacters(): string[] {
   });
 }
 
-describe("README examples", () => {
-  it.each(EXAMPLES)("README shows the %s fixture", (name) => {
+describe("docs examples", () => {
+  it.each(EXAMPLES)("%s shows the %s fixture", (file, name) => {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- name comes from the fixed EXAMPLES list
     const fixture = readFileSync(`tests/fixtures/readme-${name}.txt`, "utf8");
-    expect(readme).toContain("```text\n" + fixture + "\n```");
+    expect(doc(file)).toContain("```text\n" + fixture + "\n```");
   });
 
-  it("README lists the example baseline's npm run scripts", () => {
-    expect(readmeScripts()).toEqual(exampleScripts());
+  it("the docs list the example baseline's npm run scripts", () => {
+    expect(docScripts()).toEqual(exampleScripts());
   });
 
-  it("README's metacharacter table matches BASH_METACHARACTERS", () => {
+  it("the docs' metacharacter table matches BASH_METACHARACTERS", () => {
     expect(tableCharacters()).toEqual([...BASH_METACHARACTERS]);
   });
 

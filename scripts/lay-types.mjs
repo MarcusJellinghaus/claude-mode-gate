@@ -1,7 +1,7 @@
 // Lays the engine's `claude-code` types under plugin/.claude-plugin/types/ so `tsc` can resolve them,
 // with the Claude Code version pinned in package.json, started through scripts/claude.mjs on the
 // plugin/ folder. Claude Code writes them when it loads the mod from a folder it watches, before it
-// checks the login, so a `-p` run that fails to authenticate is enough (docs/design.md,
+// checks the login, so a `-p` run that fails to authenticate is enough (docs/design/assumptions.md,
 // "Assumptions", rows 16 and 23). The laid types are fine only when they come from the pin.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

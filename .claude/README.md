@@ -45,7 +45,7 @@
 
 ## Agents under a gated config
 
-- Privileged agents (`commit-pusher`, `issue-updater`, `issue-approver`): their frontmatter hook's allow holds only while no mode-gate ask or deny rule matches `git_commit`, `git_push`, `github_issue_edit` or `github_issue_set_status`; see "Subagents" in `docs/design.md`.
+- Privileged agents (`commit-pusher`, `issue-updater`, `issue-approver`): their frontmatter hook's allow holds only while no mode-gate ask or deny rule matches `git_commit`, `git_push`, `github_issue_edit` or `github_issue_set_status`; see "Subagents" in `docs/design/subagents-headless.md`.
 - Bash-using agents (`code-engineer`, `issue-analyst`, `plan-engineer`, `commit-pusher`): a subagent's Bash call is denied unless an active mode-gate allow rule matches; a hook allow does not help. Their scripts, from the `agent-bash-guard.mjs` lines in their frontmatter: `format`, `format:check`, `typecheck`, `lint`, `lint:fast`, `arch`, `deadcode`, `docs:lint`, `check:manifests`, `check:catch`, `check:pins`, `check:docs`, `plugin:validate`, `plugin:test`, `test`, `test:coverage` and `check`, plus `test -- tests/<name>.test.ts`. `format` is the only one that writes source files.
 - When reviewing a generated config, keep these `Bash(npm run …)` rules in the baseline, not in a project profile. `tests/example-config.test.ts` checks them against `examples/config.json`.
 - The example baseline has no `Bash(mcp-coder gh-tool checkout-issue-branch *)`, so `implement_direct` asks under a gated config.
@@ -57,6 +57,7 @@ A refresh redeploys the skills, agents and knowledge base and overwrites local e
 - the npm-script mapping in `.claude/CLAUDE.md` ("Skills, agents and knowledge base": format, ruff, pylint, mypy, pytest, vulture and import-linter to their `npm run` scripts);
 - `python.md` dropped;
 - in the four Bash-using agents, Bash plus the `scripts/agent-bash-guard.mjs` hook in place of upstream's `mcp-tools-py` tools;
+- the behaviour-change rule in `.claude/knowledge_base/planning_principles.md` ("README.md or the guide that describes it");
 - re-run the dependency grep over `.claude/skills` and `.claude/agents` with the pattern `mcp-coder|mcp_coder|vscodeclaude_status` and update this README.
 
 Chores go to the chore list issue #40.

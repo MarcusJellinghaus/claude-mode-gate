@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-claude-mode-gate is a Claude Code mod (TypeScript, strict mode) with switchable permission profiles. Goals, decisions and open items live in [docs/design.md](../docs/design.md). Read it first.
+claude-mode-gate is a Claude Code mod (TypeScript, strict mode) with switchable permission profiles. Goals and open items live in [docs/design.md](../docs/design.md), the entry point of the spec; the detailed decisions live under [docs/design/](../docs/design/). Read it first.
 
 ## MCP tools — mandatory
 
@@ -134,10 +134,10 @@ The strategy is layered. Cheap, deterministic gates run first, and the security 
    - Bash with chained commands (`&&`, `;`, `|`), substitution (`$()`, backticks), newlines and odd spacing;
    - that a deny from Claude Code is never overridden;
    - that unknown input falls back to `ask` or `deny`, never `allow`.
-4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design.md`). Include fail-closed tests (when a hook throws, `tool.call` denies; `tool.check` denies without an `approver` and asks with one), the reset test (after `/clear` no switched-on profile stays active; in native mode the start profiles return from the next config load) and the band test.
+4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design/assumptions.md`). Include fail-closed tests (when a hook throws, `tool.call` denies; `tool.check` denies without an `approver` and asks with one), the reset test (after `/clear` no switched-on profile stays active; in native mode the start profiles return from the next config load) and the band test.
 5. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate --strict` and `claude plugin test` run on `plugin/` in `npm run check` and CI, with the Claude Code version pinned in `package.json`. CI also runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the floor in `plugin.json` (`floor-checks`, not required), and daily on the latest Claude Code release (`claude-code-latest.yml`, not required).
-6. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md and CHANGELOG.md in the same commit.
-7. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design.md`.
+6. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md or the guide that describes it, and CHANGELOG.md, in the same commit.
+7. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design/security-model.md`.
 
 Rules for writing tests:
 

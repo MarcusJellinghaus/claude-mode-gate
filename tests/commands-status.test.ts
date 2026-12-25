@@ -51,6 +51,12 @@ describe("statusText: active profiles", () => {
     expect(status(["git-write"], okResult(), {}, log)).toBe(pinned);
   });
 
+  it("prints the pinned native /gate-status output", () => {
+    const pinned = readFileSync("tests/fixtures/readme-gate-status-native.txt", "utf8");
+    const log = "/home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl";
+    expect(status([], notSetUpResult(), {}, log)).toBe(pinned);
+  });
+
   it("lists several active profiles in switch-on order", () => {
     expect(status(["review", "git-write"])).toBe(
       text(

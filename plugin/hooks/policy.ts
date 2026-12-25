@@ -1,4 +1,4 @@
-// Pure decision logic: no `$`, no state. See docs/design.md, "Decision order".
+// Pure decision logic: no `$`, no state. See docs/design/decision-order.md, "Decision order".
 
 /** The three answers a permission check can give. */
 export type Verdict = "allow" | "ask" | "deny";
