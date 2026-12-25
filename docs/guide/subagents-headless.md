@@ -15,7 +15,7 @@ Commit the staged changes and open an issue for the failing test.
 - The Agent call is denied when the marker names a profile the caller does not hold, a non-delegable one or an unknown one.
 - The assignment applies to the spawned subagent by its agent id. Any call with an agent id is a subagent call. Engine forks (compaction, memory) and teammates carry one, which is documented, not observed (assumption row 21 in [the assumptions](../design/assumptions.md#assumptions)).
 - A subagent's Bash call needs an active allow rule. An unbound subagent gets only the deny and ask rules of the active profiles, so it needs a baseline allow rule; a bound subagent also gets the allow rules of its assigned profiles. A hook's allow does not help, so the `npm run` scripts that Bash-using agents run belong in the baseline, not in a project profile.
-- A start profile from `MODE_GATE_PROFILES` is not a baseline: unbound subagents and engine forks get only its deny and ask lists.
+- A start profile from `MODE_GATE_PROFILES` is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
 - A subagent's refused Bash call ends with a profile hint: the profiles its parent could assign, the profiles only the main session can switch on (`/gate-on <names>` there), or `stop and report this step to your parent` when no profile would help. A headless subagent's converted ask carries the same hint instead of the profile list.
 - `/gate-off` takes a profile from every subagent it was assigned to; `/gate-on` does not give the delegated copies back.
 

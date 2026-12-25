@@ -14,7 +14,7 @@ Active: git-write
 
 ## /gate-off
 
-`/gate-off <profile>... | all` switches profiles off. It also takes them from every subagent they were assigned to; `/gate-on` does not give them back. `/gate-off git-write`:
+`/gate-off <profile>... | all` switches profiles off. What it does to subagents is under [Subagent profiles](subagents-headless.md#subagent-profiles). `/gate-off git-write`:
 
 ```text
 Switched off: git-write

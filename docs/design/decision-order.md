@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [What the mod allows](../guide/configuration.md#what-the-mod-allows).
+
 ## Decision order
 
 Claude Code's own verdict for the call arrives from `next(e)` in the `tool.check` hook as `{ decision, reason, rule, setting, hook, plugin }`. The engine lets a hook answer in either direction, so the mod could override a deny. It must not: **a deny from Claude Code is returned unchanged** (source `claude-code`), before the steps below. An unknown `decision` (anything but exactly `allow`, `ask` or `deny`, a missing one included) is never passed through: it is handled like malformed input after the denies, so any matching deny still wins, in both modes.

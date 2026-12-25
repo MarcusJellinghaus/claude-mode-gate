@@ -69,7 +69,7 @@ Where the rules go:
 
 Ask gaps that remain: Claude Code asks added after setup and `flag` asks are not imported, so a mod allow can override them. Plugin-supplied permission rules are not imported. Another mod can rewrite what `settings.read` returns; the preview and the written output are the defence.
 
-An allow rule containing a shell metacharacter never matches. `/gate-check`, `/gate-status` and the `.mode-gate.json` proposal warnings flag such a rule.
+An allow rule with a shell metacharacter gets a warning; see [/gate-check](commands.md#gate-check).
 
 A repo profile still needs switching on. In a headless run (mcp-coder, Jenkins) set `MODE_GATE_PROFILES=<profile>`, since nobody can type `/gate-on` there; see [`MODE_GATE_PROFILES`](subagents-headless.md#mode_gate_profiles).
 
@@ -83,7 +83,7 @@ A profile is a named set of `allow`, `ask` and `deny` rules you switch on and of
 - **User profiles:** the `profiles` key of the user config. A user profile named `git-write` replaces the built-in one.
 - **Repo profiles:** the `profiles` key of the project's `.mode-gate.json`.
 
-`MODE_GATE_PROFILES=git-write` starts a profile without `/gate-on` (see [`MODE_GATE_PROFILES`](subagents-headless.md#mode_gate_profiles)). A start profile is not a baseline: unbound subagents and engine forks get only its deny and ask lists, and `/gate-off all` switches it off.
+`MODE_GATE_PROFILES=git-write` starts a profile without `/gate-on` (see [`MODE_GATE_PROFILES`](subagents-headless.md#mode_gate_profiles)). What a start profile gives subagents is under [Subagent profiles](subagents-headless.md#subagent-profiles).
 
 **Repo profiles in native mode.** `/gate-on <name>` also switches on a repo profile from `.mode-gate.json`, read fresh from the session root; its `Available:` list marks them `(repo)`. The mod keeps a snapshot of the profile as it was then: a later edit of the file does not change it, and `/gate-on` again answers `Already active`. `/gate-off` drops the snapshot, so the next `/gate-on` takes the edited profile.
 
@@ -100,7 +100,7 @@ A Claude Code deny passes through unchanged: the mod never overrides it. Then de
 
 Bash asks unless an active rule allows the call, and only Bash is downgraded to ask. A non-Bash tool that no rule or guard matches keeps Claude Code's own verdict (allow stays allow). In [native mode](#native-and-baseline-mode), the default without a user config, there is no baseline and no Bash downgrade: Claude Code decides what no active profile matches.
 
-Where nobody can answer an ask (a headless run), only the mod's own asks become denies. The message names the profiles that would allow the call, since nobody can run `/gate-on` there. See [Headless and CI runs](subagents-headless.md#headless-and-ci-runs).
+Where nobody can answer an ask, see [Headless and CI runs](subagents-headless.md#headless-and-ci-runs).
 
 The mod's Bash asks and a subagent's refused Bash call end with a redirect hint, for example `Bash runs only the commands an allow rule holds. use Glob to find files` for `ls`. Built-in hints cover `cat`, `head`, `tail`, `grep`, `rg`, `find`, `ls` and the read-only git commands; `redirectHints` overrides them (see [Redirect hints](#redirect-hints)).
 
@@ -136,6 +136,8 @@ A command containing one never matches an allow rule. In mod mode it then asks, 
 **Git** (built-in `git-write`). Only the exact `git push` is allowed. Every other push asks, force forms (`--force-with-lease` included) and `git push -u origin HEAD` among them. An approved force push can overwrite remote history. The first push of a new branch needs `git config push.autoSetupRemote true`. `git commit -F <path>` and the heredoc form ask. A commit message with a metacharacter asks: use the `git_commit` tool for conventional `type(scope): description` messages (parentheses are metacharacters, so Bash `git commit -m "feat(x): y"` asks), and one-line messages without metacharacters for Bash.
 
 **Staging.** `.claude/CLAUDE.md`'s rule "`git_commit`: always pass `paths`, never `all=True`" is advice, not enforcement: `git-write` allows `git add *`, and the example's `git_commit` allows `all=True`.
+
+The exact rule syntax, matching and decision order are in [the design's decision order](../design/decision-order.md#decision-order).
 
 ## Redirect hints
 
