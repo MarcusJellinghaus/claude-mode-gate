@@ -40,3 +40,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+SECURITY.md:57 — low — It says three times that the arguments of `npm run test -- *` are not restricted (lines 9, 57 and 94). The issue's rule is that each fact appears once among the user docs. Keep the copy in Known limits and drop the other two.
+docs/guide/configuration.md:146 — low — "The exact rules are in the design's concepts" links to `concepts.md`. The redirect-hint rules (longest prefix, built-in hints, overrides, which asks get a hint) are in `docs/design/decision-order.md#matching`. Point the link there.
+tests/readme-examples.test.ts:6 — low — The comment "later moves edit only this list and the two files below" is left over from the plan's steps. Also, `readmeScripts()` now reads SECURITY.md, so the name is out of date. Reword the comment so it only says what the list holds, and rename the function to `docScripts`.
+
+**Decisions**:
+
+tasks
+
+- SECURITY.md says three times that `npm run test -- *` does not restrict its arguments (around lines 9, 57 and 94). Keep the statement in Known limits (around line 94) and remove it from lines 9 and 57. Where either spot still needs the point, link to Known limits instead.
+- At docs/guide/configuration.md:146, the 'exact rules' link goes to docs/design/concepts.md. Point it to docs/design/decision-order.md#matching, where the redirect-hint rules live.
+- At tests/readme-examples.test.ts:6, reword the comment so it only says what the list holds, and drop the plan-step wording 'later moves edit only this list and the two files below'. Rename `readmeScripts()` to `docScripts()` and update every call, since it now reads SECURITY.md as well as README.md.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
