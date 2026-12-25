@@ -63,3 +63,19 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-25
+
+**Findings**:
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+CI status is `UNKNOWN` — CI status could not be collected (GitHub lookup failed) — re-run the review; if it persists, check GitHub API availability and rate limits.
+
+**Escalate reason**: ci_unknown
