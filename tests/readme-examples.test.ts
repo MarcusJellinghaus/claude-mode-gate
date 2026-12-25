@@ -5,6 +5,7 @@ import { findDocProblems } from "../scripts/check-docs.mjs";
 
 // Which doc shows which fixture; later moves edit only this list and the two files below.
 const EXAMPLES: readonly (readonly [file: string, fixture: string])[] = [
+  ["README.md", "gate-status-native"],
   ["docs/guide/commands.md", "gate-on"],
   ["docs/guide/commands.md", "gate-off"],
   ["docs/guide/commands.md", "gate-status"],
