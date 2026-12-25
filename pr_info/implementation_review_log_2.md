@@ -19,3 +19,26 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+docs/design/assumptions.md:14 — low — Row 4 still says 'see "Impact on the drafts"' in plain text, but that section is now in `docs/design/probes.md`, so the reference points nowhere in this file. Make it a link to `probes.md#impact-on-the-drafts`, as was done for "(see Failure)" in round 1.
+docs/design/assumptions.md:18 — low — Row 8 still says 'See "Findings that change the design"', a section that moved to `docs/design/probes.md`. Make it a link to `probes.md#findings-that-change-the-design`.
+docs/design/assumptions.md:31 — low — Row 21's "(see Subagents)" points to a section that now lives in `docs/design/subagents-headless.md`. Make it a link to `subagents-headless.md#subagents`.
+SECURITY.md:121 — low — "Supported Claude Code versions" says again that the mod's allow rules are off while the version check has not passed, and that Claude Code's verdict and the mod's denies and asks still apply. The configuration guide's **Version check** paragraph at docs/guide/configuration.md:118 already says this. Keep it in one place and link from the other.
+SECURITY.md:67 — low — The Path guards section says the risky-file asks do not apply in native mode. The Native mode trade-off section (SECURITY.md:74) says it again, and so does docs/guide/configuration.md:39. That is three copies of one behaviour among the user docs; keep one and link to it.
+
+**Decisions**:
+
+tasks
+
+- In docs/design/assumptions.md row 4 (line 14), replace the plain-text 'see "Impact on the drafts"' with a link to `probes.md#impact-on-the-drafts`.
+- In docs/design/assumptions.md row 8 (line 18), replace the plain-text 'See "Findings that change the design"' with a link to `probes.md#findings-that-change-the-design`.
+- In docs/design/assumptions.md row 21 (line 31), replace '(see Subagents)' with a link to `subagents-headless.md#subagents`.
+- In SECURITY.md, the Path guards section (around line 67) and the Native mode trade-off section (around line 74) both say that the risky-file asks do not apply in native mode. Keep that statement only in the Native mode trade-off section, and in the Path guards section replace it with a short link to that section. Leave docs/guide/configuration.md:39 as it is.
+
+**Changes**:
+
+applied
