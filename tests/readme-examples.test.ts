@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BASH_METACHARACTERS } from "../plugin/hooks/policy";
 import { findDocProblems } from "../scripts/check-docs.mjs";
 
-// Which doc shows which fixture; later moves edit only this list and the two files below.
+// Which doc shows which fixture.
 const EXAMPLES: readonly (readonly [file: string, fixture: string])[] = [
   ["README.md", "gate-status-native"],
   ["docs/guide/commands.md", "gate-on"],
@@ -32,7 +32,7 @@ function between(file: string, name: string): string {
   return text.slice(i, j);
 }
 
-function readmeScripts(): string[] {
+function docScripts(): string[] {
   return [...between(SCRIPTS_FILE, "readme-scripts").matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
 }
 
@@ -66,7 +66,7 @@ describe("docs examples", () => {
   });
 
   it("the docs list the example baseline's npm run scripts", () => {
-    expect(readmeScripts()).toEqual(exampleScripts());
+    expect(docScripts()).toEqual(exampleScripts());
   });
 
   it("the docs' metacharacter table matches BASH_METACHARACTERS", () => {

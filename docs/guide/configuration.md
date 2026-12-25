@@ -143,4 +143,4 @@ The exact rule syntax, matching and decision order are in [the design's decision
 
 `redirectHints` in the user config maps a Bash command prefix to a hint, for example `"cat": "use mcp__mcp-workspace__read_file"`. The hint names the tool to use instead when the mod asks or denies that command. A bad entry is a warning and is dropped; the key is ignored in a project's `.mode-gate.json`.
 
-The exact rules are in [the design's concepts](../design/concepts.md).
+The exact rules are in [the design's matching rules](../design/decision-order.md#matching).

@@ -6,7 +6,7 @@ See [the design's security model](docs/design/security-model.md#security-model) 
 
 ## Threat model
 
-The mod guards against mistakes (a model that wanders off or picks the wrong command) and prompt injection (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it: Claude can write a test file under `tests/` and run it with the allowed `npm run test`, and the arguments of `npm run test -- *` are not restricted.
+The mod guards against mistakes (a model that wanders off or picks the wrong command) and prompt injection (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it: Claude can write a test file under `tests/` and run it with the allowed `npm run test` (see [Known limits](#known-limits)).
 
 - Only the user switches profiles, and the mod registers no tool for it.
 - A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `MODE_GATE_MACHINE`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `COMPUTERNAME` and `HOSTNAME`. A project `.mode-gate.json` profile is never active by itself: in mod mode it is a proposal, and in native mode only the user's explicit `/gate-on <name>` switches it on, as a snapshot.
@@ -53,8 +53,6 @@ The scripts, in config order:
 - `npm run test -- *`
 
 <!-- /readme-scripts -->
-
-The arguments of `npm run test -- *` are not restricted.
 
 The example's `issues` profile allows the mcp-workspace GitHub writes plus `github_label_list` and `github_subissue_list`. It hardcodes the server name `mcp-workspace`, so users of another server write their own. Its `git-write` replaces the built-in one and adds `git_branch`, `git_commit` and `git_push`.
 
