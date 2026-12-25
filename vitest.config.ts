@@ -17,6 +17,7 @@ export default defineConfig({
         "plugin/hooks/log-format.ts",
         "plugin/hooks/explain.ts",
         "plugin/hooks/setup.ts",
+        "plugin/hooks/log-lines.ts",
       ],
       reporter: ["text", "lcov"],
       // The policy and the config parser are the security boundary: each file must reach the bar on its own.

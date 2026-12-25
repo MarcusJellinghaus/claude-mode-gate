@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-claude-mode-gate is a Claude Code mod (TypeScript, strict mode) with switchable permission profiles. Goals, decisions and open items live in [docs/design.md](../docs/design.md). Read it first.
+claude-mode-gate is a Claude Code mod (TypeScript, strict mode) with switchable permission profiles. Goals and open items live in [docs/design.md](../docs/design.md), the entry point of the spec; the detailed decisions live under [docs/design/](../docs/design/). Read it first.
 
 ## MCP tools — mandatory
 
@@ -23,24 +23,24 @@ If you can't name the gap, use the MCP tool. Exempt: the approved `npm run` scri
 
 ### Tool mapping
 
-| Task                                                   | Tool                                                                                                                                                                      |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read, edit, write, append files                        | `read_file`, `edit_file`, `save_file`, `append_file`                                                                                                                      |
-| Delete file or directory, move                         | `delete_this_file`, `delete_directory`, `move_file`                                                                                                                       |
-| List, search                                           | `list_directory`, `search_files`                                                                                                                                          |
-| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `plugin/.claude-plugin/types/claude-code/index.d.ts`                                                                                      |
-| Dependency source                                      | `read_file` / `search_files` under `node_modules/<package>/`                                                                                                              |
-| Reference projects                                     | `get_reference_projects`, `read_reference_file`, `list_reference_directory`, `search_reference_files`                                                                     |
-| Branch status, base branch, file size                  | `check_branch_status`, `get_base_branch`, `check_file_size`                                                                                                               |
-| Git read (status, diff, log, show, fetch, ls_files, …) | `git`                                                                                                                                                                     |
-| Git write (branch, commit, push, force-push)           | `git_branch`, `git_branch_delete`, `git_commit`, `git_push`, `git_push_force`                                                                                             |
-| GitHub read                                            | `github_issue_view`, `github_issue_list`, `github_pr_view`, `github_search`, `github_label_list`                                                                          |
-| GitHub write                                           | `github_issue_create`, `github_issue_edit`, `github_issue_comment`, `github_pr_create`                                                                                    |
-| Issue workflow status                                  | `github_issue_set_status`                                                                                                                                                 |
-| PR review threads                                      | `github_review_comment_reply`, `github_review_thread_resolve`                                                                                                             |
-| Format, type-check, lint, test, every other gate       | `npm run <script>` via Bash (see Commands)                                                                                                                                |
-| Check a JS/TS/Node behaviour before claiming it        | scratch probe (below)                                                                                                                                                     |
-| Follow mcp-coder's Jenkins builds for an issue         | `/jenkins_watch` (`python tools/jenkins_watch.py`, followed in the chat by a Monitor on `python tools/jenkins_watch_follow.py`; tests: `python -m pytest tests/tools -q`) |
+| Task                                                   | Tool                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Read, edit, write, append files                        | `read_file`, `edit_file`, `save_file`, `append_file`                                                                    |
+| Delete file or directory, move                         | `delete_this_file`, `delete_directory`, `move_file`                                                                     |
+| List, search                                           | `list_directory`, `search_files`                                                                                        |
+| Engine API (`claude-code` types)                       | `read_file` / `search_files` on `plugin/.claude-plugin/types/claude-code/index.d.ts`                                    |
+| Dependency source                                      | `read_file` / `search_files` under `node_modules/<package>/`                                                            |
+| Reference projects                                     | `get_reference_projects`, `read_reference_file`, `list_reference_directory`, `search_reference_files`                   |
+| Branch status, base branch, file size                  | `check_branch_status`, `get_base_branch`, `check_file_size`                                                             |
+| Git read (status, diff, log, show, fetch, ls_files, …) | `git`                                                                                                                   |
+| Git write (branch, commit, push, force-push)           | `git_branch`, `git_branch_delete`, `git_commit`, `git_push`, `git_push_force`                                           |
+| GitHub read                                            | `github_issue_view`, `github_issue_list`, `github_pr_view`, `github_search`, `github_label_list`                        |
+| GitHub write                                           | `github_issue_create`, `github_issue_edit`, `github_issue_comment`, `github_pr_create`                                  |
+| Issue workflow status                                  | `github_issue_set_status`                                                                                               |
+| PR review threads                                      | `github_review_comment_reply`, `github_review_thread_resolve`                                                           |
+| Format, type-check, lint, test, every other gate       | `npm run <script>` via Bash (see Commands)                                                                              |
+| Check a JS/TS/Node behaviour before claiming it        | scratch probe (below)                                                                                                   |
+| Follow mcp-coder's Jenkins builds for an issue         | `/jenkins_watch` (`mcp-coder watch` in the background, followed in the chat by a Monitor on `mcp-coder watch --follow`) |
 
 `.mcp-file-access` exposes `plugin/.claude-plugin/types/` and `node_modules/` read-only, although both are gitignored.
 
@@ -87,6 +87,15 @@ Ask questions as plain text in the chat, never with a question tool. Say at once
 - **Doc comments.** Exported declarations in `plugin/hooks/` carry a short `/** */` saying what it is for and why; `npm run lint` enforces it.
 - **Concise writing.** Chat, commit messages, PR text, docs and comments are short and readable. Lead with the outcome, say it once, and use complete sentences.
 
+**Chat answers: short and plain.** Aim for one screen.
+
+- First line answers the question asked, in plain words.
+- Explain _what it does_ and _why it matters_, not where it lives. File paths, line numbers, function names and contract IDs only when I need them to act.
+- One recommendation, not a menu. Options only when the choice is really mine — at most three, one line each.
+- A three-line example beats a table or a paragraph.
+- Detail goes into the issue, plan or file, not the chat.
+- Before sending: would someone who hasn't seen the code follow it? If not, cut and simplify.
+
 ## Commands
 
 Run everything with `npm run check`. It runs each gate below in order (`scripts/check.mjs`) and stops at the first failure. It prints one line per gate and only the failing gate's last 60 lines, so read its output as it is, without `tail` or `grep`. Individual gates:
@@ -107,7 +116,7 @@ Run everything with `npm run check`. It runs each gate below in order (`scripts/
 | `npm run plugin:validate` | `claude plugin validate plugin --strict`, locally with the pinned Claude Code; CI also runs it on the floor                                                                                                                                                                                                                    |
 | `npm run plugin:test`     | kit tests in `plugin/tests/`, run by `claude plugin test` in the engine's sandbox                                                                                                                                                                                                                                              |
 | `npm run test`            | vitest unit tests; the engine types must be laid first (`npm run typecheck` or `npm run types:lay`), since `plugin/tsconfig.json` extends them                                                                                                                                                                                 |
-| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts`, `gate.ts`, `paths.ts`, `guards.ts`, `assignment.ts`, `log-format.ts`, `explain.ts` and `setup.ts`                                                                                                                    |
+| `npm run test:coverage`   | unit tests with a 95% threshold per file on `policy.ts`, `config.ts`, `commands.ts`, `engine-version.ts`, `gate.ts`, `paths.ts`, `guards.ts`, `assignment.ts`, `log-format.ts`, `explain.ts`, `setup.ts` and `log-lines.ts`                                                                                                    |
 | `npm run audit`           | `npm audit` at high severity, minus `audit-allowlist.json`                                                                                                                                                                                                                                                                     |
 
 These commands, plus `npm run types:lay` and `npm run test -- <file>`, are pre-approved in `.claude/settings.json`, so run them freely without asking. Run `npm run check` before every commit.
@@ -125,10 +134,10 @@ The strategy is layered. Cheap, deterministic gates run first, and the security 
    - Bash with chained commands (`&&`, `;`, `|`), substitution (`$()`, backticks), newlines and odd spacing;
    - that a deny from Claude Code is never overridden;
    - that unknown input falls back to `ask` or `deny`, never `allow`.
-4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design.md`). Include fail-closed tests (when a hook throws, `tool.call` denies; `tool.check` denies without an `approver` and asks with one), the reset test (after `/clear` no switched-on profile stays active; in native mode the start profiles return from the next config load) and the band test.
+4. **Wiring tests.** `register.ts` is thin and is tested through the plugin test kit once its API is verified (assumption 4 in `docs/design/assumptions.md`). Include fail-closed tests (when a hook throws, `tool.call` denies; `tool.check` denies without an `approver` and asks with one), the reset test (after `/clear` no switched-on profile stays active; in native mode the start profiles return from the next config load) and the band test.
 5. **Contract checks.** `check:manifests` validates the manifests and `check:catch` validates the fail-closed rule. `claude plugin validate --strict` and `claude plugin test` run on `plugin/` in `npm run check` and CI, with the Claude Code version pinned in `package.json`. CI also runs `typecheck`, `lint`, `plugin:validate` and `plugin:test` on the floor in `plugin.json` (`floor-checks`, not required), and daily on the latest Claude Code release (`claude-code-latest.yml`, not required).
-6. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md and CHANGELOG.md in the same commit.
-7. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design.md`.
+6. **Documentation checks.** markdownlint, a link check (lychee, CI only) and `check:docs`. A change that alters behaviour updates README.md or the guide that describes it, and CHANGELOG.md, in the same commit.
+7. **Security checks.** `npm run lint` runs eslint-plugin-security's recommended rules: any warning fails, and each suppression is inline and names the rule and a reason. `npm audit` and gitleaks in CI. SECURITY.md is kept in step with the security model in `docs/design/security-model.md`.
 
 Rules for writing tests:
 
@@ -151,13 +160,15 @@ Enforced by `npm run arch` and `tests/repo-structure.test.ts`.
 - `plugin/hooks/engine-version.ts` is pure: it imports nothing and uses no `$`. It holds the Claude Code floor and the version check.
 - `plugin/hooks/gate.ts` is pure: it imports only `policy.ts` and uses no `$`. It holds the shared decision path of the tool hooks.
 - `plugin/hooks/assignment.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the subagent assignment logic: marker, check, effective set, revoke.
-- `plugin/hooks/log-format.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the decision-log line, the bounded append, the `/gate-why` text and the band text.
+- `plugin/hooks/log-format.ts` is pure: it imports nothing and uses no `$`. It holds the log file names and parts, the `/gate-why` text and the band text.
+- `plugin/hooks/log-hooks.ts` is the logging wiring: the write queue, the log file lookup and the `/gate-why` reads. Only `register.ts` imports it; it imports only types from `claude-code`, never writes `$.state` or `$.store`, and reaches `gate` only through the `LogWiring` callbacks `register.ts` binds.
 - `plugin/hooks/explain.ts` is pure: it imports only types from `policy.ts` and uses no `$`. It holds the `/gate-explain` argument parsing and the text of a dry-run decision with its notes.
 - `plugin/hooks/setup.ts` is pure: it imports `config.ts` and only types from `policy.ts`, and uses no `$`. It holds the `/gate-setup` decision and its texts.
+- `plugin/hooks/log-lines.ts` is pure: it imports only `paths.ts` and `policy.ts`, and uses no `$`. It holds the masking, the value cutting and the log line builders.
 - `plugin/types/index.d.ts` is the engine's `PluginState` contract. It imports nothing and holds a copy of the state types from `plugin/hooks/`; change both in the same commit (`tests/commands-types.test.ts` fails while they differ).
 - Production code (`plugin/hooks/`, `plugin/types/`) never imports from `tests/` or from devDependencies.
 - No circular imports.
-- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`). The one exception is the `agent.spawn` `.catch`, which passes through with `next(e)`: the subagent then starts unbound, the restrictive side for assignment.
+- Every gating hook has a `.catch` that fails closed (`ask` or `deny`, never `allow`). Two exceptions: the `agent.spawn` `.catch` passes through with `next(e)`, so the subagent starts unbound, the restrictive side for assignment; and the catch-all `command.run` logging hook, which decides nothing, has no `.catch`. The engine hands an error inside `next` to the outermost `.catch` of the mod's chain, so one there would answer in place of the `gate-*` hooks' own.
 
 ## Workflow
 

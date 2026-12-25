@@ -116,6 +116,12 @@ describe("repo structure", () => {
     expect(runtime.filter((statement) => !statement.endsWith('"./config"'))).toEqual([]);
   });
 
+  it("keeps plugin/hooks/log-lines.ts free of the `$` runtime and of claude-code", () => {
+    const source = read("plugin/hooks/log-lines.ts");
+    expect(source).not.toMatch(/\$\.(state|store|ui|on)\b/);
+    expect(source).not.toMatch(/from\s+["']claude-code["']/);
+  });
+
   it("names exactly one hooks module, and the file exists", () => {
     const hooks = JSON.parse(read("plugin/hooks/hooks.json")) as { modules?: string[] };
     expect(hooks.modules).toEqual(["./register.ts"]);
@@ -187,6 +193,10 @@ describe("the gate state writer", () => {
 
   it("never writes state, the store or tools directly from register.ts", () => {
     expect(register).not.toMatch(/\$\.state\.set|\$\.store\b|\$\.tool\.register/);
+  });
+
+  it("never writes state or the store directly from log-hooks.ts", () => {
+    expect(read("plugin/hooks/log-hooks.ts")).not.toMatch(/\$\.state\.set|\$\.store\b/);
   });
 
   it('uses the "mode-gate" and "gate" literals only in GATE_REF', () => {

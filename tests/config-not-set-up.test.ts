@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../plugin/hooks/config";
 import type { LoadDeps } from "../plugin/hooks/config";
-import { DEFAULT_CONFIG, fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { DEFAULT_CONFIG, DEFAULT_LOG_DIR, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const HOME = { HOME: "/home/u" };
 const PROJECT = "/repo/.mode-gate.json";
@@ -128,7 +128,7 @@ describe("loadConfig: no user file", () => {
         redirectHints: {},
       },
       configPath: DEFAULT_CONFIG,
-      logDir: "/repo/logs",
+      logDir: DEFAULT_LOG_DIR,
       startProfiles,
       warnings,
     });

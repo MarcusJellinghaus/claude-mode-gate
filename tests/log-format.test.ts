@@ -1,10 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { appendLogLine, bandText, logLine, NOT_LOGGED, whyText } from "../plugin/hooks/log-format";
-import type { Source } from "../plugin/hooks/policy";
+import { bandText, whyText } from "../plugin/hooks/log-format";
 
 type BandInput = Parameters<typeof bandText>[0];
-type LogFacts = Parameters<typeof logLine>[0];
 
 const SUFFIX = " (version check failed)";
 
@@ -46,170 +44,85 @@ describe("bandText", () => {
   });
 });
 
-describe("NOT_LOGGED", () => {
-  it("points to /gate-setup write", () => {
-    expect(NOT_LOGGED).toBe(
-      "Nothing is logged without a user file: /gate-setup write creates one.",
-    );
-  });
-});
-
-const SECRET = "FAKE-SECRET-123";
-
-const pushDeny: LogFacts = {
-  decision: {
-    verdict: "deny",
-    source: "rule",
-    rule: "Bash(git push *)",
-    profile: "git-write",
-  },
-  ceiling: undefined,
-  call: { toolName: "Bash", input: { command: "git push origin main" } },
-  session: undefined,
-  now: 0,
-};
-
-const facts = (over: Partial<LogFacts> = {}): LogFacts => ({ ...pushDeny, ...over });
-
-const parsed = (line: string): Record<string, unknown> =>
-  JSON.parse(line) as Record<string, unknown>;
-
-const BASE_KEYS = ["time", "verdict", "source", "rule", "profile", "agent", "tool"];
-
-describe("logLine", () => {
-  it("writes the verdict and what fired it, never the input", () => {
-    const line = logLine(pushDeny);
-    expect(line).toBe(
-      JSON.stringify({
-        time: "1970-01-01T00:00:00.000Z",
-        verdict: "deny",
-        source: "rule",
-        rule: "Bash(git push *)",
-        profile: "git-write",
-        agent: "main",
-        tool: "Bash",
-      }),
-    );
-    expect(line).not.toContain("git push origin");
-  });
-
-  const sources: [Source, boolean][] = [
-    ["rule", true],
-    ["version", true],
-    ["guard", false],
-    ["bash-downgrade", false],
-    ["subagent-bash", false],
-    ["malformed", false],
-    ["ceiling", false],
-    ["claude-code", false],
-  ];
-
-  it.each(sources)("logs source %s with named rule and profile: %s", (source, named) => {
-    const rule = `Bash(curl -H "Authorization: Bearer ${SECRET}" *)`;
-    const line = logLine(facts({ decision: { verdict: "deny", source, rule, profile: "p" } }));
-    const entry = parsed(line);
-    expect(entry["source"]).toBe(source);
-    expect(entry["rule"]).toBe(named ? rule : null);
-    expect(entry["profile"]).toBe(named ? "p" : null);
-    if (!named) expect(line).not.toContain(SECRET);
-  });
-
-  it("logs null rule and profile for a named source without them", () => {
-    const entry = parsed(logLine(facts({ decision: { verdict: "ask", source: "version" } })));
-    expect(entry["rule"]).toBeNull();
-    expect(entry["profile"]).toBeNull();
-  });
-
-  it("has exactly the base keys without toolCallId and session", () => {
-    expect(Object.keys(parsed(logLine(pushDeny)))).toStrictEqual(BASE_KEYS);
-  });
-
-  it("adds toolCallId and session when given", () => {
-    const line = logLine(facts({ call: { ...pushDeny.call, toolCallId: "t1" }, session: "s1" }));
-    expect(Object.keys(parsed(line))).toStrictEqual([...BASE_KEYS, "toolCallId", "session"]);
-    expect(parsed(line)["toolCallId"]).toBe("t1");
-    expect(parsed(line)["session"]).toBe("s1");
-  });
-
-  it("names the agent, else main", () => {
-    expect(parsed(logLine(pushDeny))["agent"]).toBe("main");
-    const line = logLine(facts({ call: { ...pushDeny.call, agentId: "a7" } }));
-    expect(parsed(line)["agent"]).toBe("a7");
-  });
-
-  it("logs a null tool when toolName is not a string", () => {
-    const line = logLine(facts({ call: { toolName: 42, input: {} } }));
-    expect(parsed(line)["tool"]).toBeNull();
-  });
-
-  it("never writes a secret from the input", () => {
-    const line = logLine(
-      facts({ call: { toolName: "Bash", input: { command: `curl -H ${SECRET}` } } }),
-    );
-    expect(line).not.toContain(SECRET);
-  });
-
-  const ceilings: [LogFacts["ceiling"], "allow" | "deny", string][] = [
-    ["ask", "allow", "ask"],
-    ["ask", "deny", "deny"],
-    [undefined, "allow", "allow"],
-  ];
-
-  it.each(ceilings)("under ceiling %s logs %s as %s", (ceiling, verdict, logged) => {
-    const line = logLine(facts({ ceiling, decision: { ...pushDeny.decision, verdict } }));
-    expect(parsed(line)["verdict"]).toBe(logged);
-  });
-});
-
-describe("appendLogLine", () => {
-  const rows: [string, string, string][] = [
-    ["empty text", "", "n\n"],
-    ["one line", "a\n", "a\nn\n"],
-    ["text without a trailing newline", "a", "a\nn\n"],
-    ["exactly maxLines", "a\nb\nc\n", "b\nc\nn\n"],
-    ["one less than maxLines", "a\nb\n", "a\nb\nn\n"],
-    ["a malformed old line", "{oops\nb\n", "{oops\nb\nn\n"],
-  ];
-
-  it.each(rows)("appends to %s", (_name, existing, expected) => {
-    expect(appendLogLine(existing, "n", 3)).toBe(expected);
-  });
-});
-
 const T0 = Date.parse("2026-10-09T10:15:00.000Z");
 const USAGE = "Usage: /gate-why [n]  (n is a positive integer, default 10)";
-const askLs: LogFacts = {
-  decision: { verdict: "ask", source: "bash-downgrade" },
-  ceiling: undefined,
-  call: { toolName: "Bash", input: {} },
-  session: "s1",
-  now: T0,
+
+// A check line as the queue writes it, built from a plain object.
+interface CheckOver {
+  now?: number;
+  session?: string | undefined;
+  verdict?: string;
+  source?: string;
+  rule?: string | null;
+  profile?: string | null;
+  agent?: string;
+  tool?: string | null;
+}
+const ask = (over: CheckOver = {}): string => {
+  const { now = T0, ...rest } = over;
+  return JSON.stringify({
+    kind: "check",
+    time: new Date(now).toISOString(),
+    session: "s1",
+    tool: "Bash",
+    agent: "main",
+    verdict: "ask",
+    source: "bash-downgrade",
+    rule: null,
+    profile: null,
+    ...rest,
+  });
 };
-const ask = (over: Partial<LogFacts> = {}): string => logLine({ ...askLs, ...over });
 const logOf = (lines: readonly string[]): string => lines.map((l) => l + "\n").join("");
 const rowsOf = (text: string): string[] => text.split("\n").slice(1);
 
 describe("whyText", () => {
   it("prints the pinned README example", () => {
     const commit = ask({
-      decision: {
-        verdict: "allow",
-        source: "rule",
-        rule: "Bash(git commit -m *)",
-        profile: "git-write",
-      },
+      verdict: "allow",
+      source: "rule",
+      rule: "Bash(git commit -m *)",
+      profile: "git-write",
       now: T0 + 7000,
     });
     const pinned = readFileSync("tests/fixtures/readme-gate-why.txt", "utf8");
-    expect(whyText(logOf([ask(), commit]), "", "s1")).toBe(pinned);
+    expect(whyText([logOf([ask(), commit])], "", "s1")).toBe(pinned);
   });
 
-  const s1 = ask({ call: { toolName: "Bash", input: {}, agentId: "one" } });
-  const s2 = ask({ session: "s2", call: { toolName: "Bash", input: {}, agentId: "two" } });
-  const none = ask({ session: undefined, call: { toolName: "Bash", input: {}, agentId: "x" } });
+  it("reads several texts in their order", () => {
+    const at = (i: number) => ask({ now: T0 + i * 1000 });
+    const text = whyText([logOf([at(0), at(1)]), logOf([at(2)])], "", "s1");
+    expect(rowsOf(text).map((r) => r.slice(0, 24))).toStrictEqual([
+      "2026-10-09T10:15:00.000Z",
+      "2026-10-09T10:15:01.000Z",
+      "2026-10-09T10:15:02.000Z",
+    ]);
+  });
+
+  it("takes the last n across texts", () => {
+    const at = (i: number) => ask({ now: T0 + i * 1000 });
+    const text = whyText([logOf([at(0), at(1)]), logOf([at(2)])], "2", "s1");
+    expect(rowsOf(text).map((r) => r.slice(0, 24))).toStrictEqual([
+      "2026-10-09T10:15:01.000Z",
+      "2026-10-09T10:15:02.000Z",
+    ]);
+  });
+
+  it("shows only check lines", () => {
+    const other = (kind: unknown) =>
+      JSON.stringify({ ...(JSON.parse(ask()) as object), kind, agent: `k-${String(kind)}` });
+    const noKind = JSON.stringify({ ...(JSON.parse(ask()) as object), kind: undefined });
+    const text = whyText([logOf([other("prompted"), other(7), noKind, ask()])], "", "s1");
+    expect(text.split("\n")[0]).toBe("Last 1 verdicts (this session):");
+    expect(text).not.toContain("agent=k-");
+  });
+
+  const s1 = ask({ agent: "one" });
+  const s2 = ask({ session: "s2", agent: "two" });
+  const none = ask({ session: undefined, agent: "x" });
 
   it("shows only this session's entries", () => {
-    const text = whyText(logOf([s2, s1, none]), "", "s1");
+    const text = whyText([logOf([s2, s1, none])], "", "s1");
     expect(text.split("\n")[0]).toBe("Last 1 verdicts (this session):");
     expect(rowsOf(text)).toHaveLength(1);
     expect(text).toContain("agent=one");
@@ -217,33 +130,37 @@ describe("whyText", () => {
     expect(text).not.toContain("agent=x");
   });
 
-  it("shows every session when the session is unknown", () => {
-    const text = whyText(logOf([s2, s1, none]), "", undefined);
-    expect(text.split("\n")[0]).toBe("Last 3 verdicts (all sessions):");
-    expect(rowsOf(text)).toHaveLength(3);
-  });
-
   it.each([
-    ["no entry of this session", logOf([s2]), "s1", "No verdicts logged in this session."],
-    ["an empty log", "", undefined, "No verdicts logged yet."],
-  ])("prints the empty text for %s", (_name, log, session, text) => {
-    expect(whyText(log, "", session)).toBe(text);
+    ["no entry of this session", [logOf([s2])]],
+    ["a line without a session", [logOf([none])]],
+    ["an empty log", [""]],
+    ["no texts", []],
+    ["empty texts", ["", ""]],
+  ])("prints the empty text for %s", (_name, texts) => {
+    expect(whyText(texts, "", "s1")).toBe("No verdicts logged in this session.");
   });
 
   it("prints - for an absent tool, rule and profile", () => {
-    const line = ask({ call: { toolName: 42, input: {} } });
+    const line = ask({ tool: null });
     expect(JSON.parse(line)).toMatchObject({ tool: null, rule: null });
-    expect(rowsOf(whyText(logOf([line]), "", "s1"))).toEqual([
+    expect(rowsOf(whyText([logOf([line])], "", "s1"))).toEqual([
       "2026-10-09T10:15:00.000Z ask - source=bash-downgrade rule=- profile=- agent=main",
     ]);
   });
 
   it("skips malformed lines", () => {
-    const log = logOf(["{oops", "[]", "42", "", s1, '{"time":1,"verdict":"ask","source":"x"}']);
-    expect(rowsOf(whyText(log, "", undefined))).toHaveLength(1);
+    const log = logOf([
+      "{oops",
+      "[]",
+      "42",
+      "",
+      s1,
+      '{"kind":"check","time":1,"verdict":"ask","source":"x"}',
+    ]);
+    expect(rowsOf(whyText([log, "{oops"], "", "s1"))).toHaveLength(1);
   });
 
-  const twelve = logOf(Array.from({ length: 12 }, (_, i) => ask({ now: T0 + i * 1000 })));
+  const twelve = [logOf(Array.from({ length: 12 }, (_, i) => ask({ now: T0 + i * 1000 })))];
 
   it.each([
     ["", 10],

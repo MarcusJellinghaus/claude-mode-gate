@@ -23,13 +23,18 @@ const config = okResult({
 
 const nativeFile = okResult({ base: "native", baseline: EMPTY });
 
+const LOG = "/repo/logs/tool-calls-2026-10-09-s1.jsonl";
+const LOG_ON = `Log: on, ${LOG}`;
+
 const status = (
   active: string[] = [],
   result: LoadResult = config,
   extra: Partial<GateState> = {},
-): string => statusText(withConfig({ active, started: true, ...extra }, result));
+  log = LOG,
+): string => statusText(withConfig({ active, started: true, ...extra }, result), log);
 
-const text = (...parts: string[]): string => parts.join("\n");
+// Every /gate-status text ends with the Log line; while writes succeed it is LOG_ON.
+const text = (...parts: string[]): string => [...parts, LOG_ON].join("\n");
 
 const broken: Issue = { severity: "error", source: "user", path: "", message: "invalid JSON" };
 const badRule: Issue = {
@@ -42,7 +47,14 @@ const badRule: Issue = {
 describe("statusText: active profiles", () => {
   it("prints the pinned /gate-status output", () => {
     const pinned = readFileSync("tests/fixtures/readme-gate-status.txt", "utf8");
-    expect(status(["git-write"], okResult())).toBe(pinned);
+    const log = "/home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl";
+    expect(status(["git-write"], okResult(), {}, log)).toBe(pinned);
+  });
+
+  it("prints the pinned native /gate-status output", () => {
+    const pinned = readFileSync("tests/fixtures/readme-gate-status-native.txt", "utf8");
+    const log = "/home/me/.claude/mode-gate/logs/tool-calls-2026-10-09-s1.jsonl";
+    expect(status([], notSetUpResult(), {}, log)).toBe(pinned);
   });
 
   it("lists several active profiles in switch-on order", () => {
@@ -179,17 +191,41 @@ describe("statusText: warnings", () => {
   });
 });
 
-describe("statusText: the log flag", () => {
-  it("adds log: failing as the last line", () => {
-    expect(status([], config, { logFailing: true })).toBe(
-      text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS, "log: failing"),
+describe("statusText: the Log line", () => {
+  const lastLine = (output: string): string | undefined => output.split("\n").at(-1);
+
+  it("shows the log as on with its path while writes succeed", () => {
+    expect(lastLine(status([], config, {}, "/logs/tool-calls.jsonl"))).toBe(
+      "Log: on, /logs/tool-calls.jsonl",
     );
   });
 
-  it.each([false, undefined])("adds nothing for logFailing %s", (logFailing) => {
-    const extra = logFailing === undefined ? {} : { logFailing };
-    expect(status([], config, extra)).toBe(
-      text(BASELINE, "Active profiles: none", LOADED, NO_WARNINGS),
+  it("shows the reason and the path while writes fail", () => {
+    expect(lastLine(status([], config, { logFailing: "disk full" }))).toBe(
+      `Log: failing (disk full), ${LOG}`,
     );
+  });
+
+  it("shows the folder when the caller passes it", () => {
+    expect(lastLine(status([], config, {}, "/repo/logs"))).toBe("Log: on, /repo/logs");
+  });
+
+  it.each([
+    ["writes succeed", {}],
+    ["a reason is stored", { logFailing: "disk full" }],
+  ])("shows no home folder without a log folder, even when %s", (_name, extra) => {
+    const noHome: LoadResult = { ...config, logDir: "" };
+    expect(lastLine(status([], noHome, extra, ""))).toBe("Log: failing (no home folder)");
+  });
+
+  it("keeps the other lines before it", () => {
+    const output = status([], config, { logFailing: "disk full" });
+    expect(output.split("\n")).toStrictEqual([
+      BASELINE,
+      "Active profiles: none",
+      LOADED,
+      NO_WARNINGS,
+      `Log: failing (disk full), ${LOG}`,
+    ]);
   });
 });

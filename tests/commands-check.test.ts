@@ -165,9 +165,8 @@ describe("the metacharacter warning in the reports", () => {
     const result = await loadConfig(fakeDeps({ [USER_CONFIG]: user }));
     const line = `Warning: user baseline.allow[0]: ${METACHARACTER_WARNING}`;
     expect(checkReport(result).text.split("\n")).toContain(line);
-    expect(statusText(withConfig({ active: [], started: true }, result)).split("\n")).toContain(
-      line,
-    );
+    const status = statusText(withConfig({ active: [], started: true }, result), result.logDir);
+    expect(status.split("\n")).toContain(line);
   });
 
   it("is among the proposal warnings for .mode-gate.json", async () => {

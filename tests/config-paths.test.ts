@@ -108,27 +108,34 @@ describe("trustedEnv", () => {
     XDG_CONFIG_HOME: "/xdg",
     HOME: "/home/u",
     USERPROFILE: "C:\\Users\\u",
+    MODE_GATE_MACHINE: "work-laptop",
+    COMPUTERNAME: "WORK-PC",
+    HOSTNAME: "work.local",
   };
 
-  it.each(["MODE_GATE_CONFIG", "HOME", "MODE_GATE_PROFILES"] as const)(
-    "drops an untrusted %s with one warning",
-    (name) => {
-      const rest = Object.fromEntries(Object.entries(full).filter(([key]) => key !== name));
-      expect(trustedEnv(full, [name])).toEqual({
-        env: rest,
-        warnings: [
-          {
-            severity: "warning",
-            source: "env",
-            path: `env.${name}`,
-            message: expect.stringContaining(name) as unknown,
-          },
-        ],
-      });
-    },
-  );
+  it.each([
+    "MODE_GATE_CONFIG",
+    "HOME",
+    "MODE_GATE_PROFILES",
+    "MODE_GATE_MACHINE",
+    "COMPUTERNAME",
+    "HOSTNAME",
+  ] as const)("drops an untrusted %s with one warning", (name) => {
+    const rest = Object.fromEntries(Object.entries(full).filter(([key]) => key !== name));
+    expect(trustedEnv(full, [name])).toEqual({
+      env: rest,
+      warnings: [
+        {
+          severity: "warning",
+          source: "env",
+          path: `env.${name}`,
+          message: expect.stringContaining(name) as unknown,
+        },
+      ],
+    });
+  });
 
-  it("keeps only the five names", () => {
+  it("keeps only the eight names", () => {
     const env = { ...full, PATH: "/usr/bin", FOO: "bar" };
     expect(trustedEnv(env, [])).toEqual({ env: full, warnings: [] });
   });

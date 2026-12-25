@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../plugin/hooks/config";
 import type { LoadDeps } from "../plugin/hooks/config";
-import { fakeDeps, USER_CONFIG } from "./config-fixtures";
+import { DEFAULT_LOG_DIR, fakeDeps, USER_CONFIG } from "./config-fixtures";
 
 const PROJECT = "/repo/.mode-gate.json";
 const USER = JSON.stringify({ profiles: { u: { description: "u", allow: ["Read"] } } });
@@ -69,12 +69,25 @@ describe("loadConfig: project proposals", () => {
 
   it("ignores a logDir in the project file", async () => {
     const result = await loadOk(withProject(JSON.stringify({ logDir: "/elsewhere" })));
-    expect(result.logDir).toBe("/repo/logs");
+    expect(result.logDir).toBe(DEFAULT_LOG_DIR);
     expect(result.warnings).toStrictEqual([
       {
         severity: "warning",
         source: "project",
         path: "logDir",
+        message: "ignored in a project file",
+      },
+    ]);
+  });
+
+  it("ignores a machine in the project file", async () => {
+    const result = await loadOk(withProject(JSON.stringify({ machine: "repo-box" })));
+    expect(result.machine).toBeUndefined();
+    expect(result.warnings).toStrictEqual([
+      {
+        severity: "warning",
+        source: "project",
+        path: "machine",
         message: "ignored in a project file",
       },
     ]);

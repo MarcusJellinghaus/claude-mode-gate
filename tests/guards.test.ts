@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import { loadConfig } from "../plugin/hooks/config";
 import {
   guardTargets,
-  LOG_FILE_NAME,
   type GuardContext,
   type GuardTargets,
   type PathHit,
 } from "../plugin/hooks/guards";
-import { joinPath } from "../plugin/hooks/paths";
 import { decide, type GuardResult, type RuleSet } from "../plugin/hooks/policy";
 import { fakeDeps, USER_CONFIG } from "./config-fixtures";
 import { CTX, edit, HOME, hitOf, PROJECT, resultOf, ws } from "./guards-fixtures";
@@ -129,7 +127,7 @@ const PLUGINS = deny("~/.claude/plugins/** is protected: installed plugins run a
 const shell = (name: string) => deny(`~/${name} is protected: the shell runs it at start`);
 const PWSH = deny("~/Documents/…/*profile*.ps1 is protected: PowerShell runs it at start");
 const CONFIG = deny("the mod's config file is protected: it holds the mod's rules");
-const LOG = deny("the mod's log file is protected: it records the mod's decisions");
+const LOG = deny("<logDir>/** is protected: the mod's log");
 const PACKAGE = ask("package.json needs approval: npm runs its scripts");
 const SCRIPTS = ask("scripts/** needs approval: the allowed npm scripts run it");
 const toolConfig = (name: string) => ask(`${name} needs approval: the allowed npm scripts load it`);
@@ -176,8 +174,10 @@ describe("checkPaths: deny", () => {
     [`${HOME}\\Documents\\WindowsPowerShell\\profile.ps1`, PWSH],
     ["../.claude/settings.json", SETTINGS],
     [`${HOME}\\.config\\mode-gate\\config.json`, CONFIG],
-    ["logs/mode-gate.log.jsonl", LOG],
-    [`${PROJECT}\\logs\\mode-gate.log.jsonl`, LOG],
+    ["logs/tool-calls-2026-10-09-s1.jsonl", LOG],
+    [`${PROJECT}\\logs\\new.txt`, LOG],
+    ["logs/a/b/c.jsonl", LOG],
+    ["logs", LOG],
   ])("Edit of %s", (path, expected) => {
     expect(resultOf(path)).toStrictEqual(expected);
   });
@@ -187,17 +187,36 @@ describe("checkPaths: deny", () => {
     expect(resultOf("D:\\cfg\\mg.json", ctx)).toStrictEqual(CONFIG);
   });
 
-  it("protects the log file in a custom absolute logDir", () => {
-    const ctx = ctxWith({ logFiles: [joinPath("D:\\mg", LOG_FILE_NAME)] });
-    expect(resultOf("D:\\mg\\mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
-    expect(resultOf("logs/mode-gate.log.jsonl", ctx)).toBeUndefined();
+  it("protects every file in a custom absolute logDir", () => {
+    const ctx = ctxWith({ logDirs: ["D:\\mg\\logs"] });
+    expect(resultOf("D:\\mg\\logs\\new.jsonl", ctx)).toStrictEqual(LOG);
+    expect(resultOf("logs/new.jsonl", ctx)).toBeUndefined();
   });
 
-  it("protects the log file in a relative logDir from the loaded config", async () => {
+  it("protects a file in a relative logDir from the loaded config", async () => {
     const user = JSON.stringify({ logDir: "x" });
     const { logDir } = await loadConfig(fakeDeps({ [USER_CONFIG]: user }, { cwd: PROJECT }));
-    const ctx = ctxWith({ logFiles: [joinPath(logDir, LOG_FILE_NAME)] });
-    expect(resultOf("x/mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
+    const ctx = ctxWith({ logDirs: [logDir] });
+    expect(resultOf("x/tool-calls-2026-10-09-s1.jsonl", ctx)).toStrictEqual(LOG);
+  });
+
+  it.each(["D:\\mg\\logs", "D:\\mg", "D:\\"])("denies delete_directory on %s", (dir) => {
+    const ctx = ctxWith({ logDirs: ["D:\\mg\\logs"] });
+    expect(hitOf(ws("delete_directory", { dir_path: dir }), ctx)?.result).toStrictEqual(LOG);
+  });
+
+  it.each(["D:\\mg\\logs-old\\a.jsonl", "D:\\mg\\logs-old", "D:\\mg\\log"])(
+    "leaves the sibling %s alone",
+    (path) => {
+      const ctx = ctxWith({ logDirs: ["D:\\mg\\logs"] });
+      expect(resultOf(path, ctx)).toBeUndefined();
+    },
+  );
+
+  it.each([[[]], [[""]]])("adds no log entry for the log folders %j", (logDirs) => {
+    const ctx = ctxWith({ logDirs });
+    expect(resultOf("logs/new.jsonl", ctx)).toBeUndefined();
+    expect(resultOf("new.jsonl", ctx)).toBeUndefined();
   });
 
   it("works without project folders and still protects the home folder", () => {
@@ -282,7 +301,7 @@ describe("checkPaths: not protected", () => {
     "plugin/tests/gate.test.ts",
     "tests/policy.test.ts",
     "plugin/.claude-plugin/plugin.json",
-    "logs/other.log",
+    "logs-old/other.log",
     "settings.json",
     "src/../../package.json",
   ])("Edit of %s", (path) => {
@@ -389,12 +408,12 @@ describe("checkPaths: normalisation", () => {
       projectDirs: ["c:/users/X/PROJ"],
       homeDirs: ["/c/Users/x"],
       configFiles: ["C:/USERS/x\\.config/mode-gate/CONFIG.json"],
-      logFiles: ["/c/users/x/proj/logs/mode-gate.log.jsonl"],
+      logDirs: ["/c/users/x/proj/LOGS"],
     };
     expect(resultOf("package.json", ctx)).toStrictEqual(PACKAGE);
     expect(resultOf("C:\\Users\\x\\.bashrc", ctx)).toStrictEqual(shell(".bashrc"));
     expect(resultOf("C:\\Users\\x\\.config\\mode-gate\\config.json", ctx)).toStrictEqual(CONFIG);
-    expect(resultOf("logs\\mode-gate.log.jsonl", ctx)).toStrictEqual(LOG);
+    expect(resultOf("logs\\new.jsonl", ctx)).toStrictEqual(LOG);
   });
 });
 

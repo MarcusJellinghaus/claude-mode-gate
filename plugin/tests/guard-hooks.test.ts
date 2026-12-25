@@ -1,6 +1,6 @@
 import { expect, test } from "claude-code/testing";
 import type { Plugin, TestBody } from "claude-code/testing";
-import { USER_CONFIG, begin, harness, run } from "./harness";
+import { HOME, USER_CONFIG, begin, harness, run } from "./harness";
 import type { Harness } from "./harness";
 
 const MISSING = "/repo/missing";
@@ -79,6 +79,8 @@ const stats = (log: readonly string[]): string[] => log.filter((c) => c.startsWi
 test("an uncovered tool makes no guard call", async ($, on) => {
   const h = harness(on);
   await $.session.start(begin());
+  // The start's session line reads session.cwd in the background.
+  await h.drained();
   const from = h.log.length;
   await $.tool.check({ tool: "Read", input: { file_path: SETTINGS }, approver: "person" });
   await $.tool.check({ tool: "Bash", input: { command: "ls" }, approver: "person" });
@@ -209,6 +211,31 @@ test("no user file: a write to the user config file is denied", async ($, on) =>
   harness(on, { files: {} });
   await $.session.start(begin());
   expect(await $.tool.check(edit(USER_CONFIG, "person"))).toMatchObject({ decision: "deny" });
+});
+
+const LOG_DIR = `${HOME}/.claude/mode-gate/logs`;
+const LOG_DENY = "<logDir>/** is protected: the mod's log";
+
+for (const [name, files] of [
+  ["a user file", { [USER_CONFIG]: "{}" }],
+  ["no user file", {}],
+] as const)
+  test(`${name}: a new file in the log folder is denied`, async ($, on) => {
+    harness(on, { files });
+    await $.session.start(begin());
+    const result = await $.tool.check(save(`${LOG_DIR}/new.jsonl`));
+    expect(result).toMatchObject({ decision: "deny" });
+    expect(result.reason).toContain(LOG_DENY);
+  });
+
+test('"logDir": "." leaves an ordinary project file alone', async ($, on) => {
+  harness(on, { files: { [USER_CONFIG]: '{"logDir":"."}' } });
+  await $.session.start(begin());
+  const result = await $.tool.check(save("src/a.ts"));
+  expect(result.decision).not.toBe("deny");
+  expect(result.reason ?? "").not.toContain(LOG_DENY);
+  const logged = await $.tool.check(save(`${LOG_DIR}/new.jsonl`));
+  expect(logged.reason).toContain(LOG_DENY);
 });
 
 test("headless, an ask path is denied", async ($, on) => {

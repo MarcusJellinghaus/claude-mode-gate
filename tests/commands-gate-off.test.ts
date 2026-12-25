@@ -86,7 +86,7 @@ describe("gateOff: switching off", () => {
   });
 
   it("keeps the rest of the gate", () => {
-    const before = { ...gate(["review", "git-write"]), headless: false, logFailing: true };
+    const before = { ...gate(["review", "git-write"]), headless: false, logFailing: "disk full" };
     const outcome = gateOff(before, "review", "composer");
     expect(outcome.gate).toStrictEqual({ ...before, active: ["git-write"] });
   });

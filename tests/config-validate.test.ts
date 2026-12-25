@@ -10,6 +10,7 @@ const errorPaths = (input: unknown): string[] =>
 const VALID: [string, unknown][] = [
   ["an empty object", {}],
   ["a relative logDir", { logDir: "x" }],
+  ["a machine", { machine: "work-laptop" }],
   ["a $schema", { $schema: "./mode-gate.schema.json" }],
   ["a profile with only a description", profile({ description: "d" })],
   [
@@ -51,6 +52,9 @@ const INVALID: [string, unknown, string[]][] = [
   ["a drive-relative logDir", { logDir: "C:logs" }, ["logDir"]],
   ["a root-relative logDir", { logDir: "\\logs" }, ["logDir"]],
   ["a home-relative logDir", { logDir: "~/logs" }, ["logDir"]],
+  ["an empty machine", { machine: "" }, ["machine"]],
+  ["a numeric machine", { machine: 3 }, ["machine"]],
+  ["a null machine", { machine: null }, ["machine"]],
   ["a top-level array", [], [""]],
   ["null", null, [""]],
   ["a string", "x", [""]],

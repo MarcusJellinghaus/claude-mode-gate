@@ -102,6 +102,30 @@ export function normalisePath(path: string, drive: string | undefined): NormalPa
   return "unverifiable" in rooted ? rooted : foldSegments(rooted.root, rooted.rest);
 }
 
+/** Whether a fold succeeded, so callers can drop the spellings the guard cannot read. */
+export const isNormal = (p: NormalPath | Unverifiable): p is NormalPath => !("unverifiable" in p);
+
+/** Whether segments begin with a prefix, segment by segment, so `logs-old` never matches `logs`. */
+export const startsWith = (segments: readonly string[], prefix: readonly string[]): boolean =>
+  prefix.length <= segments.length && prefix.every((seg, i) => segments.at(i) === seg);
+
+const isInside = (form: NormalPath, dir: NormalPath): boolean =>
+  form.root === dir.root && startsWith(form.segments, dir.segments);
+
+/** Whether a path is a folder or lies under it, both in compare form; false when either cannot be read. */
+export function isUnder(path: string, dir: string, drive: string | undefined): boolean {
+  const dirForm = normalisePath(dir, drive);
+  const form = normalisePath(path, drive);
+  return isNormal(dirForm) && isNormal(form) && isInside(form, dirForm);
+}
+
+/** The drive a drive-less path takes: the one of the project folder, so `\x` stays on that drive. */
+export function driveOf(projectDir: string | undefined): string | undefined {
+  if (projectDir === undefined) return undefined;
+  const p = normalisePath(projectDir, undefined);
+  return isNormal(p) && /^[a-z]:$/.test(p.root) ? p.root : undefined;
+}
+
 /** The stat the walk calls; the wiring passes `p => $.fs.stat(p, { resolve: true })`. */
 export type StatFn = (path: string) => Promise<{ realPath?: string | undefined }>;
 

@@ -9,7 +9,8 @@ export interface GateState {
   active: string[];
   started: boolean;
   headless?: boolean;
-  logFailing?: boolean;
+  // Why the last log write failed; absent while writes succeed.
+  logFailing?: string;
   assignments?: Record<string, { parent: string; profiles: string[] }>;
   pending?: Record<string, { requested: string[]; caller: string }>;
   // True only when the session.start version check passed.
@@ -17,6 +18,8 @@ export interface GateState {
   // Repo profiles /gate-on switched on in native mode, as they were then: later file edits
   // cannot widen them.
   repoProfiles?: Record<string, Profile>;
+  // Per loop ("main" or an agent id), the last skills it ran, newest first.
+  skills?: Record<string, string[]>;
 }
 
 /** A gate whose config is stored, as every hook sees it after the lazy load. */
@@ -61,10 +64,28 @@ export function reset(gate: GateState | undefined): GateState {
   return kept;
 }
 
-/** Sets or clears the log-failing flag; the same gate comes back when nothing changes, so nothing is written. */
-export function withLogFailing(gate: GateState | undefined, failing: boolean): GateState {
+/** Sets or clears the log failure reason; the same gate comes back when nothing changes, so nothing is written. */
+export function withLogFailing(gate: GateState | undefined, reason: string | undefined): GateState {
   const base = gate ?? initial();
-  return (base.logFailing === true) === failing ? base : { ...base, logFailing: failing };
+  if (base.logFailing === reason) return base;
+  if (reason !== undefined) return { ...base, logFailing: reason };
+  const cleared = { ...base };
+  delete cleared.logFailing;
+  return cleared;
+}
+
+const SKILL_HISTORY = 5;
+
+/** Puts a skill first in its loop's history, keeping the newest 5; returns a new gate. */
+export function withSkill(gate: GateState | undefined, loop: string, skill: string): GateState {
+  const base = gate ?? initial();
+  // Own keys only, so an agent id such as __proto__ is stored, not resolved.
+  const skills = Object.entries(base.skills ?? {});
+  const old = new Map(skills).get(loop);
+  // State read from disk is not trusted to hold an array.
+  const list = [skill, ...(Array.isArray(old) ? old : [])].slice(0, SKILL_HISTORY);
+  const others = skills.filter(([key]) => key !== loop);
+  return { ...base, skills: Object.fromEntries([...others, [loop, list]]) };
 }
 
 const isLoaded = (gate: GateState | undefined): gate is LoadedGate => gate?.config !== undefined;
@@ -549,8 +570,18 @@ function configState(result: LoadResult): string {
   return result.ok ? okState(result, "loaded") : "failed";
 }
 
-/** The /gate-status text, the same for every origin; it never shows per-profile source files. */
-export function statusText(gate: LoadedGate): string {
+// Without a home folder logDir is empty and nothing can be written, so no path is shown.
+function logLine(gate: LoadedGate, log: string): string {
+  if (gate.config.logDir === "") return "Log: failing (no home folder)";
+  if (gate.logFailing !== undefined) return `Log: failing (${gate.logFailing}), ${log}`;
+  return `Log: on, ${log}`;
+}
+
+/**
+ * The /gate-status text, the same for every origin; it never shows per-profile source files.
+ * `log` is the current log file, or the folder when no file exists yet.
+ */
+export function statusText(gate: LoadedGate, log: string): string {
   const result = gate.config;
   const errors = result.ok ? [] : result.errors.map((i) => issueLine("Error", i));
   const warnings = result.warnings.map((i) => issueLine("Warning", i));
@@ -560,7 +591,7 @@ export function statusText(gate: LoadedGate): string {
     `Config: ${result.configPath ?? "unknown path"} (${configState(result)})`,
     ...errors,
     ...(warnings.length === 0 ? ["Warnings: none"] : warnings),
-    gate.logFailing === true ? "log: failing" : undefined,
+    logLine(gate, log),
   );
 }
 

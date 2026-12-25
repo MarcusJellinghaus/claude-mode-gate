@@ -25,4 +25,4 @@
 ## Documentation
 
 - **Comments** explain why, not what (see CLAUDE.md "Principles").
-- **Behaviour changes** update README.md and CHANGELOG.md in the same commit.
+- **Behaviour changes** update README.md or the guide that describes it, and CHANGELOG.md, in the same commit.

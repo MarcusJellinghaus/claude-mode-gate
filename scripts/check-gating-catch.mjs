@@ -1,5 +1,5 @@
 // Fail-closed guard: every gating hook registered in plugin/hooks/register.ts must have a .catch handler.
-// Gating events are those that can allow or deny a call (see docs/design.md, "Failure").
+// Gating events are those that can allow or deny a call (see docs/design/security-model.md, "Failure").
 // A registration is a call to the `on` parameter of `register`: on(event, matcher?, hook).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,17 @@ function callEnd(source, openIndex) {
 }
 
 /**
+ * The catch-all command.run (no matcher) is exempt: it decides nothing, and in the engine its
+ * .catch would answer in place of the gate-* hooks' own, which nest inside it.
+ * @param {string} source
+ * @param {RegExpExecArray} m
+ * @returns {boolean}
+ */
+function isCatchAllCommand(source, m) {
+  return m[1] === "command.run" && !/^\s*,\s*\{/.test(source.slice(m.index + m[0].length));
+}
+
+/**
  * Each gating registration must be followed directly by .catch( after its closing parenthesis.
  * @param {string} source
  * @returns {{ scanned: number, uncaught: string[] }}
@@ -35,7 +46,7 @@ export function findUncaught(source) {
   const uncaught = matches
     .filter((m) => {
       const event = m[1] ?? "";
-      if (!GATING_EVENTS.includes(event)) return false;
+      if (!GATING_EVENTS.includes(event) || isCatchAllCommand(source, m)) return false;
       const end = callEnd(source, m.index + m[0].indexOf("("));
       return !/^\s*\.catch\(/.test(source.slice(end));
     })
