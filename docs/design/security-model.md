@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [SECURITY.md](../../SECURITY.md).
+
 ## Threat model
 
 The mod guards against **mistakes** (a model that wanders off or picks the wrong command) and **prompt injection** (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it. Claude can write a test file under `tests/`, `plugin/hooks/`, `plugin/types/` or `plugin/tests/` (deliberately unprotected, so the mod can be developed with itself active) and then run it with the allowed `npm run test`. The arguments of the allowed `npm run test -- *` are not restricted either. What the mod protects is the installed copy of itself and the user's own config, not the working tree. In native mode it adds nothing beyond Claude Code's own permissions, the path guards and the profiles the user switched on: a repo's own settings decide its Bash.

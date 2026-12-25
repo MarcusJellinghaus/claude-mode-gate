@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Users: see [SECURITY.md](../../SECURITY.md).
+
 ## Protected paths
 
 The path guard runs in `tool.check` only. Covered tools: the mcp-workspace write tools (`edit_file`, `save_file`, `append_file`, `move_file` with both of its fields, `delete_this_file`, `delete_directory`), `github_issue_view` when it has a `body_file` (it writes the issue body there), and the native `Edit` and `Write`. An MCP tool name matches on the part after the last `__`, so any server prefix counts. A path field that is missing or not a string gives an ordinary ask that names the field.

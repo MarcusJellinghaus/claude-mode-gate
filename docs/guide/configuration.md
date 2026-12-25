@@ -36,7 +36,7 @@ In native mode the mod skips:
 
 - the Bash downgrade: a Bash call Claude Code allows stays allowed unless an active profile asks or denies it;
 - the subagent Bash rule: a subagent's Bash call Claude Code allows stays allowed;
-- the risky-file asks of the [path guards](../../README.md#path-guards).
+- the risky-file asks of the [path guards](../../SECURITY.md#path-guards).
 
 What still applies: Claude Code's deny, the protected-path denies, the "cannot verify" deny, the field asks, the `.mode-gate.json` ask, the active profiles' rules, the assignment check on Agent calls, the version check, an organisation `deny` ceiling and the headless rule (the mod's own asks are denies where nobody can answer). A profile allow never lifts a Claude Code ask that comes from a rule, setting, hook or plugin. An unknown Claude Code verdict asks as malformed input.
 

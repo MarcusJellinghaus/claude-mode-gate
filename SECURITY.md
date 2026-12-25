@@ -2,37 +2,71 @@
 
 mode-gate gates Claude's tool calls only. It is not a sandbox: a mod runs with the user's permissions. Deny rules and organisation policy keep precedence.
 
-See the "Security model" section of [docs/design/security-model.md](docs/design/security-model.md#security-model) for known routes around the gate and how each is closed.
+See [the design's security model](docs/design/security-model.md#security-model) for known routes around the gate and how each is closed.
 
 ## Threat model
 
 The mod guards against mistakes (a model that wanders off or picks the wrong command) and prompt injection (instructions hidden in a fetched page or a file). It does not stop an adversary who can write code and run it: Claude can write a test file under `tests/` and run it with the allowed `npm run test`, and the arguments of `npm run test -- *` are not restricted.
 
 - Only the user switches profiles, and the mod registers no tool for it.
-- A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `HOME`, `USERPROFILE` and `XDG_CONFIG_HOME`. A project `.mode-gate.json` profile is never active by itself: in mod mode it is a proposal, and in native mode only the user's explicit `/gate-on <name>` switches it on, as a snapshot.
+- A repo cannot set the starting profiles. The project and local settings `env` is not trusted for `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `MODE_GATE_MACHINE`, `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `COMPUTERNAME` and `HOSTNAME`. A project `.mode-gate.json` profile is never active by itself: in mod mode it is a proposal, and in native mode only the user's explicit `/gate-on <name>` switches it on, as a snapshot.
 - The mod does not defend against other mods. Install only trusted mods.
 - The mod does not protect against anything done outside Claude's tool calls.
 
+## What it can reach
+
+**The mod's own footprint.** It reads the user config, a project `.mode-gate.json`, its log folder and files, Claude Code's settings (through `$.settings.read`) and, for the log's session line, its own `plugin.json`, `/etc/hostname`, `/.dockerenv` and `/run/.containerenv`; it calls `$.fs.stat` to resolve paths. It writes the log files, the user config only on `/gate-setup write` or `add`, and its session state in `$.state`. It reads the environment variables `MODE_GATE_PROFILES`, `MODE_GATE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`, `USERPROFILE`, `MODE_GATE_MACHINE`, `COMPUTERNAME`, `HOSTNAME`, and `MCP_CODER_PROJECT_DIR` for the guard context. It registers no tools of its own and makes no network calls.
+
+**The built-in `git-write` profile** allows `Bash(git add *)`, `Bash(git commit -m *)`, `Bash(git checkout -b *)` and the exact `Bash(git push)`. What they reach is under [What the mod allows](docs/guide/configuration.md#what-the-mod-allows), Git.
+
+**`examples/config.json`** is an example, not something the mod ships. Its baseline allows:
+
+- the mcp-workspace read tools, `github_issue_view` among them (its `body_file` writes a file, which the path guard covers);
+- all six mcp-workspace write tools: `edit_file`, `save_file`, `append_file`, `move_file`, `delete_this_file` and `delete_directory`. The server confines them to the project folder. Git restores tracked files, but deleting an untracked file cannot be undone;
+- the `npm run` scripts listed below;
+- Skill and Agent;
+- WebFetch and WebSearch, which can leak data and carry injected instructions.
+
+The scripts, in config order:
+
+<!-- readme-scripts -->
+
+- `npm run check`
+- `npm run typecheck`
+- `npm run types:lay`
+- `npm run lint:fast`
+- `npm run lint`
+- `npm run format`
+- `npm run format:check`
+- `npm run test`
+- `npm run test:coverage`
+- `npm run arch`
+- `npm run deadcode`
+- `npm run docs:lint`
+- `npm run check:manifests`
+- `npm run check:catch`
+- `npm run check:pins`
+- `npm run check:docs`
+- `npm run plugin:validate`
+- `npm run plugin:test`
+- `npm run audit`
+- `npm run test -- *`
+
+<!-- /readme-scripts -->
+
+The arguments of `npm run test -- *` are not restricted.
+
+The example's `issues` profile allows the mcp-workspace GitHub writes plus `github_label_list` and `github_subissue_list`. It hardcodes the server name `mcp-workspace`, so users of another server write their own. Its `git-write` replaces the built-in one and adds `git_branch`, `git_commit` and `git_push`.
+
+**What stays unprotected.** The working tree, Bash commands an allow rule holds and the write routes the guards do not cover are open; see [Known limits](#known-limits).
+
 ## Path guards
 
-The path guard covers these tools: the native `Edit` and `Write`; the mcp-workspace write tools `edit_file`, `save_file`, `append_file`, `move_file` (both of its fields), `delete_this_file` and `delete_directory`; and `github_issue_view` with a `body_file`, which writes the issue body there. An MCP tool name matches on the part after the last `__`, so any server prefix counts.
+The path guard covers these tools: the native `Edit` and `Write`; the mcp-workspace write tools `edit_file`, `save_file`, `append_file`, `move_file` (both of its fields), `delete_this_file` and `delete_directory`; and `github_issue_view` with a `body_file`, which writes the issue body there. An MCP tool name matches on the part after the last `__`, so any server prefix counts. It checks a path also through symbolic links and for files that do not exist yet.
 
-Denied:
+Denied: the mod's config and log folder, Claude Code's `settings*.json` files, the installed copy of the mod and the shell profiles. Ask: the rest of any `.claude/` folder, the project's tooling, scripts and CI files, `.git/`, `.npmrc`, `~/.claude.json` and `.mode-gate.json`. The full lists are in [the design's protected paths](docs/design/protected-paths.md#protected-paths).
 
-- the mod's config file and the whole log folder `logDir` with everything below it (`<logDir>/**`); a `logDir` that equals or contains the project root or the home folder is ignored, so the deny never covers the project by its spelling;
-- `settings*.json` directly inside any `.claude` folder, at any depth in the project and the home folder;
-- `~/.claude/plugins/**`, the installed copy of the mod;
-- the shell profiles in the home folder: `.bashrc`, `.bash_profile`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.config/fish/config.fish`, and the PowerShell `*profile*.ps1` files under `Documents/PowerShell` and `Documents/WindowsPowerShell`.
-
-Ask:
-
-- the rest of any `.claude/` folder (skills, agents, `CLAUDE.md`) in the project and the home folder;
-- in the project: `package.json`, `scripts/**`, the tool configs `eslint.config.js`, `vitest.config.ts`, `.dependency-cruiser.cjs`, `knip.json`, `tsconfig.json`, `.markdownlint-cli2.jsonc`, `.prettierrc.json`, `.oxlintrc.json` and `audit-allowlist.json`, `.mcp.json` and `.mcp.*.json`, `.github/workflows/**` and everything under `.git/`;
-- any file named `.npmrc`, at any directory level;
-- `~/.claude.json`;
-- the project's `.mode-gate.json`, in every mode.
-
-A spelling the guard cannot read asks "cannot verify". In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools. The full rules, including the cannot-verify spellings, are in [docs/design/protected-paths.md](docs/design/protected-paths.md#protected-paths); the README has a summary under [Path guards](README.md#path-guards).
+A spelling the guard cannot read asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored. In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools.
 
 ## Native mode trade-off
 
@@ -48,7 +82,7 @@ The mod is never looser than plain Claude Code plus the path guards plus the pro
 
 ## Known limits
 
-These are limits of the design, not vulnerabilities. The README lists them in one line each under [Known limits](README.md#known-limits).
+These are limits of the design, not vulnerabilities.
 
 - **Sandbox.** `decide` ignores Bash input fields other than `command`, so an allow rule also covers a call with `dangerouslyDisableSandbox`, as in Claude Code. No prompt shows while such a rule is active.
 - **Bash deny and ask rules** match by boundary-checked substring. `bash -c "git push"`, `sh -c '...'`, `/usr/bin/git push`, `\git push`, a double space, `git -C . push`, and `rm -rf /*` against a rule `rm -rf /` do not match. They fall back to an ask, which is a deny in subagents and headless runs; in native mode they fall back to Claude Code's verdict, which can be allow. A deny rule is not a hard block for Bash.
@@ -63,7 +97,7 @@ These are limits of the design, not vulnerabilities. The README lists them in on
 - **`tool.call`** is registered for Bash only. A `tool.call` hook costs Bash its background move, live output and Code Mode wait (see `tool.run` in the engine's type declarations).
 - **Git.** Only the exact `git push` is allowed and every other push asks; an approved force push can overwrite remote history. `git commit -m x --amend` and `--no-verify` are allowed, since flags after the prefix pass. `git add -f` stages ignored files. `git checkout -b x -f <start>` discards uncommitted changes. `git add --pathspec-from-file=<path>` and `git commit -m x --pathspec-from-file=<path>` print the file's content into Claude's context (reasoned from git's behaviour, not run), and no version 1 ask rule catches the `=` form. `git commit -m x -e` opens an editor, which is not a security issue. The example config's `git_commit` rule allows `all=True`.
 - **`issues`** cannot restrict arguments: `reference_name` (a write to another repository) and `state: closed` pass.
-- **Claude Code asks** that come from a tool's own check carry no `setting`, `hook` or `plugin` and stay overridable by a mod allow. In mod mode so does an ask from a settings `ask` rule, which carries `rule`; native mode passes it through. `/gate-setup` leaves ask gaps: asks added after setup, `flag` asks and plugin-layer rules are not imported, and another mod can rewrite what `settings.read` returns.
+- **Claude Code asks** that come from a tool's own check carry no `setting`, `hook` or `plugin` and stay overridable by a mod allow. In mod mode so does an ask from a settings `ask` rule, which carries `rule`; native mode passes it through. `/gate-setup` leaves ask gaps: asks added after setup, `flag` asks and plugin-layer rules are not imported, and another mod can rewrite what `settings.read` returns (see [Setup](docs/guide/configuration.md#setup)).
 - **`/gate-explain`** is exact only up to its stand-in Claude Code verdict of `allow`. Its `--agent` and headless-converted results are approximations.
 - **Other plugins** can read `$.state`. Another plugin can rewrite `gate` through `state.set`, or rewrite a command's `args`.
 - **`/clear` reset.** A reset that throws or overruns the `session.end` bound leaves profiles active after `/clear`.

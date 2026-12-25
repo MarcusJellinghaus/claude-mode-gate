@@ -13,7 +13,7 @@ const EXAMPLES: readonly (readonly [file: string, fixture: string])[] = [
   ["docs/guide/commands.md", "gate-explain-json"],
   ["docs/guide/commands.md", "gate-explain-agent"],
 ];
-const SCRIPTS_FILE = "README.md";
+const SCRIPTS_FILE = "SECURITY.md";
 const METACHARACTERS_FILE = "docs/guide/configuration.md";
 
 /** A doc file's text with CR removed. */
