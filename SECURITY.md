@@ -64,14 +64,14 @@ The path guard covers these tools: the native `Edit` and `Write`; the mcp-worksp
 
 Denied: the mod's config and log folder, Claude Code's `settings*.json` files, the installed copy of the mod and the shell profiles. Ask: the rest of any `.claude/` folder, the project's tooling, scripts and CI files, `.git/`, `.npmrc`, `~/.claude.json` and `.mode-gate.json`. The full lists are in [the design's protected paths](docs/design/protected-paths.md#protected-paths).
 
-A spelling the guard cannot read asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored. In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. In native mode the risky-file asks above do not apply, except the `.mode-gate.json` ask. No profile unlocks a protected path for the covered tools.
+A spelling the guard cannot read asks "cannot verify". So does a path outside the project when there is no home folder; a `HOME` set by the repo's settings is ignored. In native mode, and in headless runs, these asks are denies; in headless runs the ordinary path asks are denies too. What native mode drops is under [Native mode trade-off](#native-mode-trade-off). No profile unlocks a protected path for the covered tools.
 
 ## Native mode trade-off
 
 [Native mode](docs/guide/configuration.md#native-and-baseline-mode) (no user file, or `"base": "native"`) gives up the design goal that Bash needs manual approval unless a rule allows the call. While it is on:
 
 - A repo can allow itself Bash through its own settings, as in plain Claude Code, and can offer profiles that one explicit `/gate-on` switches on. Claude cannot change such a profile through the covered write tools without an ask, and a switched-on profile is a snapshot. A Bash command can still write `.mode-gate.json`, the known Bash gap of every guarded file.
-- The risky-file asks do not apply (`.git/**`, the rest of `.claude/`, `package.json`, `scripts/**`, `.npmrc` and the others above). A user who moves from a mod file to a native file loses them; the protected-path denies stay.
+- The risky-file asks do not apply (`.git/**`, the rest of `.claude/`, `package.json`, `scripts/**`, `.npmrc` and the others above); the `.mode-gate.json` ask stays. A user who moves from a mod file to a native file loses them; the protected-path denies stay.
 - A profile deny's known bypass forms (`/usr/bin/git push`, `bash -c "…"`) fall back to Claude Code's verdict, which can be allow, instead of degrading to an ask (see "Bash deny and ask rules" below).
 - Redirect hints and headless profile hints attach only to the mod's own asks, so Claude Code's Bash asks get none.
 - `bypassPermissions` agents and engine forks (compaction, memory) get Claude Code's Bash verdict.
