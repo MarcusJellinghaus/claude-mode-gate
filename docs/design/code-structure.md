@@ -2,6 +2,8 @@
 
 Part of the [design](../design.md).
 
+Developers: see [Development](../guide/development.md).
+
 ## Code structure
 
 - `policy.ts`: pure decision logic and the `Rule`, `Profile`, `RuleSet`, `Call`, `GuardResult`, `ClaudeVerdict`, `Decision`, `BaseMode` and `BASH_METACHARACTERS` definitions. `BaseMode` lives here so every module that needs it imports it as a type from `policy.ts`. No `$`, no state, no imports.

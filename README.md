@@ -15,6 +15,7 @@ The mod is built for Claude Code's default permission modes. Auto and bypass mod
 - [Commands](docs/guide/commands.md): every /gate-* command and the band.
 - [Subagents and headless runs](docs/guide/subagents-headless.md): subagent profiles, MODE_GATE_PROFILES, CI.
 - [Security](SECURITY.md): what the mod can reach, what it protects and its known limits.
+- [Development](docs/guide/development.md): work on the mod itself.
 
 ## Goals
 
