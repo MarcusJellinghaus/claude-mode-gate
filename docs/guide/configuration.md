@@ -46,11 +46,9 @@ Native mode gives up a security goal; see [the native mode trade-off](../../SECU
 
 ## Setup
 
-`/gate-setup` builds a baseline from your Claude Code allow and ask rules and shows it before writing anything.
+`/gate-setup` builds a baseline from your Claude Code allow and ask rules, read from each settings source, and shows it before writing anything: the mode-gate config it built and every rule it left out, with the reason.
 
-Until you set it up, the mod runs in [native mode](#native-and-baseline-mode): Claude Code's own permissions decide, and the mod adds its path guards and the profiles you switch on. The band says `mode-gate: native`, `/gate-status` and `/gate-check` say `no file, native mode`. The [log](logging.md) is on from the start.
-
-`/gate-setup` reads your Claude Code allow and ask rules from each settings source and builds a mode-gate config from them. It shows what it built and every rule it left out, with the reason.
+Until you set it up, the mod runs in [native mode](#native-and-baseline-mode).
 
 - `/gate-setup` alone is a preview and writes nothing. With a config present it shows only what `add` would change.
 - `/gate-setup write [name]` creates the user config file. It refuses when one exists.
