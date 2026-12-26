@@ -24,6 +24,7 @@ A `check` line is one permission decision. It names:
 - the tool, its call id and agent, and the subagent's type when its start was logged;
 - the verdict, its source, the matched rule and profile, and the active profiles;
 - Claude Code's own verdict (`claude`), the ceiling, the approver (`none` when nobody can be asked) and the prompt id;
+- the permission mode (`permissionMode`) on main-session calls, also when the call is denied. A subagent can run under a mode of its own, so its calls leave it out; their `done` and `denied` lines carry it;
 - what the call works on: a Bash command (cut at 1000 characters), a file path and whether it lies inside the project, a skill name, or an MCP tool's server and arguments (each cut at 200 characters);
 - the last 5 skills that ran in its loop (the main session or one subagent): a `Skill` call once it finished, and a typed `/name` that expanded its skill. A refused ask, built-in commands such as `/compact` and the `/gate-*` commands are left out.
 

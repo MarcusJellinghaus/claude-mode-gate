@@ -675,6 +675,27 @@ test("the line's time comes from the clock", async ($, on) => {
   expect(entries(h)[0]).toMatchObject({ time: "1970-01-01T00:00:01.000Z" });
 });
 
+// A denied call has no done line, so its check line is the only one with the mode.
+test("a check line carries the engine's permission mode, a denied call's too", async ($, on) => {
+  const h = harness(on, { ...configured({ deny: ["Bash(ls)"] }), permissionMode: "auto" });
+  await $.session.start(begin());
+  await $.tool.check(READ_X);
+  await $.tool.check(ASKED);
+  await h.drained();
+  expect(entries(h)).toEqual([
+    expect.objectContaining({ tool: "Read", permissionMode: "auto" }),
+    expect.objectContaining({ tool: "Bash", verdict: "deny", permissionMode: "auto" }),
+  ]);
+});
+
+test("a check line leaves the permission mode out when the engine gives none", async ($, on) => {
+  const h = harness(on);
+  await $.session.start(begin());
+  await $.tool.check(ASKED);
+  await h.drained();
+  expect(entries(h)[0]).not.toHaveProperty("permissionMode");
+});
+
 test("a tool.call deny is one line and never reaches tool.check", async ($, on) => {
   const h = harness(on, configured({}));
   await $.session.start(begin());

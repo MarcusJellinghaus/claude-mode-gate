@@ -69,9 +69,23 @@ describe("checkFields: the whole line", () => {
 
   it("leaves out the absent optional facts", () => {
     const fields = fieldsOf("Bash", { command: "ls" });
-    for (const key of ["toolCallId", "claude", "ceiling", "approver", "readOnly", "promptId"]) {
+    const optional = ["toolCallId", "claude", "ceiling", "approver", "readOnly", "promptId"];
+    for (const key of [...optional, "permissionMode"]) {
       expect(fields).not.toHaveProperty(key);
     }
+  });
+
+  it("logs the permission mode on a main-loop call", () => {
+    const fields = fieldsOf("Bash", { command: "ls" }, { permissionMode: "auto" });
+    expect(fields).toMatchObject({ agent: "main", permissionMode: "auto" });
+  });
+
+  // The engine's mode is the main conversation's; a subagent can run under another.
+  it("leaves the permission mode out of a subagent's call", () => {
+    const sub = call("Bash", { command: "ls" }, { agentId: "a1" });
+    expect(checkFields(facts(sub, { permissionMode: "auto" }))).not.toHaveProperty(
+      "permissionMode",
+    );
   });
 
   it("logs a tool name that is no string as null, with no input fields", () => {

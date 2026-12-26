@@ -40,6 +40,8 @@ export interface HarnessOptions {
   sessionId?: string | null | (() => string);
   // The promptId of $.session.info(); default "p1", asked at each call when a function.
   promptId?: string | (() => string);
+  // The engine's permission mode, as $.state.get({ plugin: "engine", key: "mode" }) reads it; default unanswered.
+  permissionMode?: string;
   // Where mock.clock starts, in ms; default 0. false leaves clock.now unanswered, so it rejects.
   clock?: number | false;
   // null leaves settings.read unanswered, so every read rejects.
@@ -229,6 +231,12 @@ export function harness(on: On, options: HarnessOptions = {}): Harness {
   on("session.info", () => ({
     value: { transcriptPath: "", promptId: answer(promptId), platform: "linux", isHosted: false },
   }));
+  const { permissionMode } = options;
+  if (permissionMode !== undefined) {
+    on("state.get", { plugin: "engine", key: "mode" }, () => ({
+      value: { value: permissionMode, version: 1 },
+    }));
+  }
   const { machine = MACHINE, repo = { root: ROOT, remote: null, internal: false, name: null } } =
     options;
   if (machine !== null) on("session.machine", () => ({ value: machine }));

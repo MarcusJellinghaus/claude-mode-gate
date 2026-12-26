@@ -112,9 +112,21 @@ export function stampOf($: EngineInterface): Stamp {
   return { time: started(() => $.clock.now()), session: started(() => $.session.id()) };
 }
 
-/** The current prompt id, started now; undefined on a rejection or a missing op. */
-export function promptIdOf($: EngineInterface): Promise<string | undefined> {
-  return started(async () => (await $.session.info()).promptId);
+/** What a check line records about the moment of its call, read when the call is checked. */
+export interface CheckContext {
+  promptId: Promise<string | undefined>;
+  permissionMode: Promise<string | undefined>;
+}
+
+/** The current prompt id and permission mode, started now; each undefined on a rejection or a missing op. */
+export function checkContextOf($: EngineInterface): CheckContext {
+  return {
+    promptId: started(async () => (await $.session.info()).promptId),
+    permissionMode: started(async () => {
+      const { value } = await $.state.get({ plugin: "engine", key: "mode" });
+      return typeof value === "string" ? value : undefined;
+    }),
+  };
 }
 
 // A missing folder lists as empty; a rejected call rejects.
@@ -352,7 +364,10 @@ export function ranSkill(e: {
 }
 
 type CheckFacts = Parameters<typeof checkFields>[0];
-type HookFacts = Omit<CheckFacts, "active" | "skills" | "root" | "promptId" | "agentType"> & {
+type HookFacts = Omit<
+  CheckFacts,
+  "active" | "skills" | "root" | "promptId" | "permissionMode" | "agentType"
+> & {
   active?: readonly string[];
 };
 
@@ -360,11 +375,7 @@ type HookFacts = Omit<CheckFacts, "active" | "skills" | "root" | "promptId" | "a
  * One check line; its fields are built in the drain, with the round's wiring and gate, so the root
  * and the agent type are read there. Without `active` the line takes the drain's.
  */
-export function checkLine(
-  stamp: Stamp,
-  promptId: Promise<string | undefined>,
-  facts: HookFacts,
-): QueuedLine {
+export function checkLine(stamp: Stamp, context: CheckContext, facts: HookFacts): QueuedLine {
   const loop = facts.call.agentId ?? "main";
   return {
     kind: "check",
@@ -375,7 +386,8 @@ export function checkLine(
         active: facts.active ?? g.active,
         skills: skillsOf(g, loop),
         root: await wiring.root(),
-        promptId: await promptId,
+        promptId: await context.promptId,
+        permissionMode: await context.permissionMode,
         agentType: agentTypeOf(facts.call.agentId),
       }),
   };

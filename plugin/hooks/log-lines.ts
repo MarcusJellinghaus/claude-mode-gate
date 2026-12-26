@@ -150,6 +150,8 @@ interface CheckFacts {
   skills: readonly string[];
   agentType?: string | undefined;
   promptId?: string | undefined;
+  /** The main conversation's mode, as the engine holds it; logged on main-loop calls only. */
+  permissionMode?: string | undefined;
   /** The session root; undefined when it could not be read. */
   root: string | undefined;
 }
@@ -180,6 +182,10 @@ export function checkFields(f: CheckFacts): Record<string, unknown> {
     skills: f.skills.slice(0, MAX_SKILLS),
     agentType: f.agentType ?? null,
     ...(f.promptId === undefined ? {} : { promptId: f.promptId }),
+    // A subagent can run under a mode of its own, so the main conversation's would mislead.
+    ...(f.permissionMode === undefined || call.agentId !== undefined
+      ? {}
+      : { permissionMode: f.permissionMode }),
     ...(path === undefined ? {} : { insideRoot: insideRoot(path, f.root) }),
   };
 }
