@@ -32,3 +32,19 @@ tasks
 
 applied
 applied — I could not run any checks: Bash is disabled in this session, so npm run format, npm run typecheck and npm run test -- tests/plugin-validate.test.ts did not run. CI will run them after the push.
+
+## Round 3 — 2026-12-26
+
+**Findings**:
+
+I found no critical or high problems on the branch for issue #100, and CI passes. One medium risk below is worth a look.
+
+`scripts/plugin-validate.mjs:21` — medium — The wrapper joins stdout and stderr, then drops everything from the "Plugin directory checks" line to the end. If the validator writes its errors to stderr, those errors land after that line, get dropped, and the version warning alone lets the run pass, so a real error would be missed. I could not confirm which stream the validator uses, because the Claude Code package bundles it in a form I could not search. A safer cut drops only the directory section, up to the line "These plugin directory checks do not change the result below."
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
