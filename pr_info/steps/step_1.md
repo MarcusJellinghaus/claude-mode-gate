@@ -13,6 +13,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1
 
 Note from the output how a warning line and an error line are marked, and which line starts the plugin-directory section. The code and tests use those exact markers.
 
+Confirm that the plugin-directory section is the last part of the output, since the algorithm counts everything before it. If it is not, write the reason as one line to `pr_info/.blocked.txt` and stop.
+
 ## WHERE
 
 - `scripts/claude.mjs` (modified)
@@ -76,7 +78,7 @@ Lines without the warning or error marker (headers, the plugin path, blank lines
   - the version warning plus another counted warning fails;
   - an error fails;
   - unrecognised output with exit 1 fails;
-  - the directory icon warning alone passes;
+  - exit 1, the version warning in the counted part and the icon warning only inside the plugin-directory section, passes: that section is left out of the count;
   - an exit code other than 0 or 1 fails.
 - `tests/check.test.ts`: expect `plugin:validate` to be `node scripts/plugin-validate.mjs`.
 - Integration: `npm run plugin:validate` itself (exit 0 while `plugin.json` still has its version).
