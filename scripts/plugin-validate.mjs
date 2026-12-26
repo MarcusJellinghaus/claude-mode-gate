@@ -11,6 +11,7 @@ const WARNING_HEADER = ["⚠", "‼"];
 const ERROR_HEADER = ["✘", "×"];
 const ITEM = ["❯", ">"];
 const VERSION_WARNING = "No version specified";
+const WARNING_COUNT = /Found (\d+) warnings?:/;
 
 /**
  * @param {string} output
@@ -33,28 +34,29 @@ function startsWithAny(line, markers) {
 
 /**
  * A warning is an item under a warning header, up to the blank line after the items; other items,
- * such as the hooks report, carry no verdict.
+ * such as the hooks report, carry no verdict. Each group keeps the count its header states, so a
+ * warning the parser missed shows as a mismatch; a header without a count states NaN.
  * @param {string[]} lines
- * @returns {{ errors: string[], warnings: string[] }}
+ * @returns {{ errors: string[], groups: { stated: number, items: string[] }[] }}
  */
 function markedLines(lines) {
   const errors = lines.filter((line) => startsWithAny(line, ERROR_HEADER));
-  /** @type {string[]} */
-  const warnings = [];
-  let inWarnings = false;
-  let itemSeen = false;
+  /** @type {{ stated: number, items: string[] }[]} */
+  const groups = [];
+  /** @type {{ stated: number, items: string[] } | undefined} */
+  let group;
   for (const line of lines) {
     if (startsWithAny(line, WARNING_HEADER)) {
-      inWarnings = true;
-      itemSeen = false;
-    } else if (line === "" && itemSeen) {
-      inWarnings = false;
-    } else if (inWarnings && startsWithAny(line, ITEM)) {
-      warnings.push(line);
-      itemSeen = true;
+      const stated = WARNING_COUNT.exec(line)?.[1];
+      group = { stated: stated === undefined ? NaN : Number(stated), items: [] };
+      groups.push(group);
+    } else if (line === "" && group !== undefined && group.items.length > 0) {
+      group = undefined;
+    } else if (group !== undefined && startsWithAny(line, ITEM)) {
+      group.items.push(line);
     }
   }
-  return { errors, warnings };
+  return { errors, groups };
 }
 
 /**
@@ -65,9 +67,14 @@ function markedLines(lines) {
 export function findValidateProblems(exitCode, output) {
   if (exitCode === 0) return [];
   if (exitCode !== 1) return [`claude plugin validate exited ${String(exitCode)}`];
-  const { errors, warnings } = markedLines(countedLines(output));
+  const { errors, groups } = markedLines(countedLines(output));
+  const warnings = groups.flatMap((group) => group.items);
+  const countsAgree = groups.every((group) => group.items.length === group.stated);
   const onlyVersion =
-    errors.length === 0 && warnings.length === 1 && warnings[0]?.includes(VERSION_WARNING);
+    errors.length === 0 &&
+    countsAgree &&
+    warnings.length === 1 &&
+    warnings[0]?.includes(VERSION_WARNING);
   return onlyVersion
     ? []
     : ["unexpected validator output: only the missing-version warning may fail --strict"];

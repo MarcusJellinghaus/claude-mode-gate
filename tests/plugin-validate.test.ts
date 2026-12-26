@@ -88,6 +88,18 @@ describe("findValidateProblems", () => {
       expected: UNEXPECTED,
     },
     {
+      name: "a header count above the warnings read fails",
+      code: 1,
+      output: `${HEADER}\n\n${versionWarning(2)}\n${INFO}\n${DIRECTORY}`,
+      expected: UNEXPECTED,
+    },
+    {
+      name: "a warning header without a count fails",
+      code: 1,
+      output: versionWarning().replace("Found 1 warning:", "Warnings:"),
+      expected: UNEXPECTED,
+    },
+    {
       name: "a warning that is not the version warning fails",
       code: 1,
       output: "⚠ Found 1 warning:\n\n  ❯ description: Description is short",
