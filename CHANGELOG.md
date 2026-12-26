@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `claude.sh` and `claude.bat` set `FORCE_AUTOUPDATE_PLUGINS=1`, so plugin auto-update stays on while the main auto-updater is off.
+- `plugin.json` and `package.json` set no `version`, so the commit SHA is the version and every push to `main` is a plugin update. `check:manifests` fails when `plugin.json` sets `version` and no longer compares it with `package.json`. The log's mod version is now null; `pluginRoot` still names the commit.
+- `npm run plugin:validate` runs `scripts/plugin-validate.mjs`, which calls `claude plugin validate plugin --strict` and fails on every counted warning except `plugin.json`'s missing version, on every error, and on output it doesn't recognise. `scripts/claude.mjs` gains `captureClaude`, which returns the exit code and the output.
 - A `check` line names the permission mode (`permissionMode`, such as `auto` or `plan`) on main-session calls, read from Claude Code as the check starts, so a call the mod or Claude Code denies, which gets no `done` line, keeps its mode. A subagent's calls leave it out: the value is the main conversation's. Kit tests in `plugin/tests/log-hooks.test.ts`.
 - Synced the skills and agents with mcp-coder again (chore list #40): `/epic_run` works on an epic's own base branch, closes issues after a merge into a non-default base and follows the watcher with `--important-only`; the issue analyst reports every error of the same kind in one round.
 - The README is now a Quick start and overview. The user guides live in `docs/guide/` (configuration, commands, logging, subagents and headless runs, development), what the mod can reach and its known limits in SECURITY.md, and the design's detail sections in `docs/design/`, with `docs/design.md` as the entry point.

@@ -1,6 +1,5 @@
 {
   "name": "mode-gate",
-  "version": "0.0.0",
   "author": { "name": "Marcus Jellinghaus" },
   "types": "./types/index.d.ts",
   "engines": { "claude-code": ">=2.1.334" },

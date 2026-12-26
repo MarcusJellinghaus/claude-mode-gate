@@ -38,6 +38,7 @@
 - `mcp-coder.toml`;
 - the `approve-command.yml` and `label-new-issues.yml` workflows;
 - the launcher's `MCP_CODER_*` variables and `mcp-coder setup --check` in `claude.bat` and `claude.sh`;
+- `FORCE_AUTOUPDATE_PLUGINS=1` in `claude.bat` and `claude.sh`, a change from mcp-coder's launchers: plugin auto-update stays on while `DISABLE_AUTOUPDATER` is set;
 - the `mcp-coder` reference project in `.mcp*.json`;
 - `.mcp-file-access` (read-only `.vscodeclaude_status.txt`);
 - the `.gitignore` entries `/.mcp-coder/*` and `.vscodeclaude_*`;

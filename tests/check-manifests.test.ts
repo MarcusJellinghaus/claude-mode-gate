@@ -4,14 +4,12 @@ import { findManifestProblems, findSourceProblems } from "../scripts/check-manif
 const valid = () => ({
   plugin: {
     name: "gate",
-    version: "1.0.0",
     description: "A gate.",
     engines: { "claude-code": ">=2.1.326" },
   } as Record<string, unknown>,
   market: { plugins: [{ name: "gate" }] } as Record<string, unknown>,
   hooks: { modules: ["./register.ts"] } as unknown,
   pkg: {
-    version: "1.0.0",
     devDependencies: { "@anthropic-ai/claude-code": "2.1.332" },
   } as Record<string, unknown>,
 });
@@ -23,7 +21,7 @@ describe("findManifestProblems", () => {
     expect(findManifestProblems(valid(), always)).toEqual([]);
   });
 
-  it.each(["name", "version", "description"])("reports a missing %s in plugin.json", (key) => {
+  it.each(["name", "description"])("reports a missing %s in plugin.json", (key) => {
     const manifests = valid();
     // eslint-disable-next-line security/detect-object-injection -- key comes from the test table
     manifests.plugin[key] = undefined;
@@ -36,12 +34,18 @@ describe("findManifestProblems", () => {
     expect(findManifestProblems(manifests, always)).toEqual(['plugin.json: missing "description"']);
   });
 
-  it("reports a plugin version that differs from package.json", () => {
+  it("reports a version in plugin.json", () => {
     const manifests = valid();
-    manifests.pkg["version"] = "2.0.0";
+    manifests.plugin["version"] = "1.0.0";
     expect(findManifestProblems(manifests, always)).toEqual([
-      "plugin.json version 1.0.0 differs from package.json 2.0.0",
+      'plugin.json: must not set "version" (the commit SHA is the version)',
     ]);
+  });
+
+  it("passes a version in package.json", () => {
+    const manifests = valid();
+    manifests.pkg["version"] = "1.0.0";
+    expect(findManifestProblems(manifests, always)).toEqual([]);
   });
 
   it("reports a marketplace that does not list the plugin", () => {

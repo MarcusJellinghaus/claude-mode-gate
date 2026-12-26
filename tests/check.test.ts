@@ -117,9 +117,7 @@ describe("GATES", () => {
   });
 
   it("run claude plugin validate and test on plugin/ with the pinned Claude Code", () => {
-    expect(scripts["plugin:validate"]).toBe(
-      "node scripts/claude.mjs plugin validate plugin --strict",
-    );
+    expect(scripts["plugin:validate"]).toBe("node scripts/plugin-validate.mjs");
     expect(scripts["plugin:test"]).toBe("node scripts/claude.mjs plugin test plugin");
   });
 

@@ -18,25 +18,71 @@ export function claudeCommand(pkgDir, args, nodePath) {
 }
 
 /**
+ * @overload
  * @param {readonly string[]} args
- * @param {{ env?: NodeJS.ProcessEnv, stdio?: "inherit" | "ignore" }} [options]
- * @returns {number} the exit code
+ * @param {{ env: NodeJS.ProcessEnv, stdio: "pipe", encoding: "utf8" }} options
+ * @returns {import("node:child_process").SpawnSyncReturns<string>}
  */
-export function runClaude(args, { env = process.env, stdio = "inherit" } = {}) {
+/**
+ * @overload
+ * @param {readonly string[]} args
+ * @param {{ env: NodeJS.ProcessEnv, stdio: "inherit" | "ignore" | "pipe" }} options
+ * @returns {import("node:child_process").SpawnSyncReturns<Buffer>} `stdout` and `stderr` are null unless piped
+ */
+/**
+ * @param {readonly string[]} args
+ * @param {{ env: NodeJS.ProcessEnv, stdio: "inherit" | "ignore" | "pipe", encoding?: "utf8" }} options
+ * @returns {import("node:child_process").SpawnSyncReturns<string | Buffer>}
+ */
+function spawnClaude(args, { env, stdio, encoding }) {
   // A literal specifier on a `require` binding, so knip counts the devDependency as used.
   const require = createRequire(import.meta.url);
   const pkgFile = require.resolve("@anthropic-ai/claude-code/package.json");
   const command = claudeCommand(dirname(pkgFile), args, process.execPath);
   const result = spawnSync(command.command, command.args, {
     stdio,
+    encoding,
     env: { ...env, DISABLE_AUTOUPDATER: "1" },
   });
   if (result.error) {
     // Without this, a failed spawn (ENOENT, EACCES) would exit 1 with no output.
     console.error(`claude: ${result.error.message}`);
-    return 1;
   }
-  return result.status ?? 1;
+  return result;
+}
+
+/**
+ * @param {readonly string[]} args
+ * @param {{ env?: NodeJS.ProcessEnv, stdio?: "inherit" | "ignore" }} [options]
+ * @returns {number} the exit code
+ */
+export function runClaude(args, { env = process.env, stdio = "inherit" } = {}) {
+  const result = spawnClaude(args, { env, stdio });
+  return result.error ? 1 : (result.status ?? 1);
+}
+
+/**
+ * The code for a run without an exit status, ended by a signal: not 1, the validator's own failure
+ * code, so a caller never judges the output of a run that was cut off.
+ */
+const NO_STATUS = 128;
+
+/**
+ * @param {Pick<import("node:child_process").SpawnSyncReturns<string>, "status" | "signal" | "stdout" | "stderr" | "error">} result
+ * @returns {{ code: number, output: string }} the exit code and stdout followed by stderr
+ */
+export function capturedResult(result) {
+  if (result.error) return { code: 1, output: "" };
+  return { code: result.status ?? NO_STATUS, output: result.stdout + result.stderr };
+}
+
+/**
+ * For a caller that judges the output itself, such as scripts/plugin-validate.mjs.
+ * @param {readonly string[]} args
+ * @returns {{ code: number, output: string }} the exit code and stdout followed by stderr
+ */
+export function captureClaude(args) {
+  return capturedResult(spawnClaude(args, { env: process.env, stdio: "pipe", encoding: "utf8" }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

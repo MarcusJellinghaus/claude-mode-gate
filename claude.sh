@@ -63,6 +63,8 @@ export MCP_CODER_VENV_PATH
 export MCP_CODER_VENV_DIR
 export MCP_CODER_PROJECT_DIR="$PWD"
 export DISABLE_AUTOUPDATER=1
+# DISABLE_AUTOUPDATER also stops plugin updates; this turns them back on, so mode-gate updates with each push.
+export FORCE_AUTOUPDATE_PLUGINS=1
 export MCP_TIMEOUT=30000
 export PATH="$MCP_CODER_VENV_PATH:$PATH"
 
