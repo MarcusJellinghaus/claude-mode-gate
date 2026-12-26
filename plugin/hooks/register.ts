@@ -51,6 +51,7 @@ import { checkPaths, guardTargets, redirectHint, toastFor } from "./guards";
 import type { GuardContext, PathHit } from "./guards";
 import { bandText, whyText } from "./log-format";
 import {
+  checkContextOf,
   checkLine,
   currentLogFile,
   enqueue,
@@ -59,7 +60,6 @@ import {
   logSession,
   logged,
   noteExpansion,
-  promptIdOf,
   ranSkill,
   readSettings,
   sessionLogTexts,
@@ -481,10 +481,10 @@ export const register: Register = (on) => {
   }).catch(($, e, next) => next(e));
 
   // Claude Code's deny is never overridden; a pass-through returns its own object.
-  // The log line's stamp and prompt id start before next(e); nothing here awaits the log.
+  // The log line's stamp and context start before next(e); nothing here awaits the log.
   on("tool.check", async ($, e, next) => {
     const stamp = stampOf($);
-    const promptId = promptIdOf($);
+    const context = checkContextOf($);
     const claude = await next(e);
     const call = callFromToolCheck(e);
     // The engine leaves the approver out when nobody can be asked.
@@ -497,7 +497,7 @@ export const register: Register = (on) => {
     if (claude.decision === "deny") {
       // No gate load here: the line takes the drain's active profiles.
       const facts = { ...logged, decision: { verdict: "deny", source: "claude-code" } } as const;
-      enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
+      enqueue($, wiringOf($), checkLine(stamp, context, facts));
       return claude;
     }
     const g = await loadedGate($);
@@ -519,7 +519,7 @@ export const register: Register = (on) => {
     if (requested !== undefined && d.verdict !== "deny") await recordSpawn($, call, requested);
     const ceiling = effectiveCeiling(e.ceiling, claude.ceiling);
     const facts = { ...logged, decision: d, ceiling, active: g.active };
-    enqueue($, wiringOf($), checkLine(stamp, promptId, facts));
+    enqueue($, wiringOf($), checkLine(stamp, context, facts));
     return d.source === "claude-code" ? claude : answerOf(d);
   }).catch(($, e, next) => catchAction("check", next.called, e.approver !== undefined));
 
@@ -558,7 +558,7 @@ export const register: Register = (on) => {
     if (d.verdict !== "deny") return next(e);
     // An allowed call is logged by its tool.check. A deny is asked of nobody: no approver.
     const facts = { call, decision: d, active: g.active };
-    enqueue($, wiringOf($), checkLine(stampOf($), promptIdOf($), facts));
+    enqueue($, wiringOf($), checkLine(stampOf($), checkContextOf($), facts));
     return { deny: answerOf(d).reason };
   }).catch(($, e, next) => {
     const action = catchAction("call", next.called, false);
