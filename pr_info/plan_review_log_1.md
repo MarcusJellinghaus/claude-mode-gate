@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-26
+
+**Findings**:
+
+`pr_info/steps/step_1.md:79` — high — The test case "the directory icon warning alone passes" has no exit code, and either choice breaks it. At exit 1 the algorithm at step_1.md:56-59 finds no counted warning and fails it, so the test contradicts the code. At exit 0 it passes before the output is read, so it tests nothing. No case checks that the plugin-directory section is left out of the count. Specify exit 1 with the version warning in the counted part plus the icon warning in the directory section, expected to pass.
+`pr_info/steps/step_1.md:14` — low — The algorithm counts everything before the plugin-directory section, which assumes that section comes last in the output. The capture precondition only asks for the line that starts the section. It should also check that the section is last, and write `pr_info/.blocked.txt` and stop if it is not.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md around line 79, replace the case "the directory icon warning alone passes" with a fully specified one. Exit code 1, the version warning in the counted part of the output, and the icon warning only inside the plugin-directory section; expected result: pass. This makes the test agree with the algorithm at step_1.md:56-59 and checks that the plugin-directory section is left out of the count.
+- In pr_info/steps/step_1.md around line 14, extend the capture precondition. Besides the line that starts the plugin-directory section, it must also confirm that the section is the last part of the output. If it is not, the step writes `pr_info/.blocked.txt` with the reason and stops.
+
+**Changes**:
+
+applied
+applied
+applied
