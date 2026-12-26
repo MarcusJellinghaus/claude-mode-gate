@@ -15,3 +15,20 @@ tasks
 **Changes**:
 
 applied
+
+## Round 2 — 2026-12-26
+
+**Findings**:
+
+`scripts/claude.mjs:72` — low — `captureClaude` turns a run killed by a signal (`status` null) into exit code 1, which is the same code the validator uses for its own failure. If the run is cut off right after the version warning prints, `plugin:validate` passes on incomplete output, which breaks "stop on doubt". Fix: when `status` is null, return a code other than 1 so `findValidateProblems` reports it.
+
+**Decisions**:
+
+tasks
+
+- In scripts/claude.mjs (around line 72, captureClaude), when the child's `status` is null (killed by a signal or timed out), return an exit code other than 1, for example the signal-based code or a dedicated non-1 value, so that findValidateProblems in scripts/plugin-validate.mjs reports it as a failure and never passes on incomplete output. Add a unit test where a run with null status and output that contains only the missing-version warning makes plugin:validate fail.
+
+**Changes**:
+
+applied
+applied — I could not run any checks: Bash is disabled in this session, so npm run format, npm run typecheck and npm run test -- tests/plugin-validate.test.ts did not run. CI will run them after the push.
