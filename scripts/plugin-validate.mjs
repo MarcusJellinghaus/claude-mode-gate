@@ -6,9 +6,10 @@ import { captureClaude } from "./claude.mjs";
 
 /** The line that opens the plugin-directory section, which `--strict` does not count. */
 const DIRECTORY_SECTION = "Plugin directory checks";
-const WARNING_HEADER = "⚠";
-const ERROR_HEADER = "✘";
-const ITEM = "❯";
+// Each marker with the fallback the validator prints on a console without Unicode (Windows).
+const WARNING_HEADER = ["⚠", "‼"];
+const ERROR_HEADER = ["✘", "×"];
+const ITEM = ["❯", ">"];
 const VERSION_WARNING = "No version specified";
 
 /**
@@ -22,24 +23,33 @@ function countedLines(output) {
 }
 
 /**
- * A warning is an item under a `⚠` header, up to the blank line after the items; other items,
+ * @param {string} line
+ * @param {string[]} markers
+ * @returns {boolean}
+ */
+function startsWithAny(line, markers) {
+  return markers.some((marker) => line.startsWith(marker));
+}
+
+/**
+ * A warning is an item under a warning header, up to the blank line after the items; other items,
  * such as the hooks report, carry no verdict.
  * @param {string[]} lines
  * @returns {{ errors: string[], warnings: string[] }}
  */
 function markedLines(lines) {
-  const errors = lines.filter((line) => line.startsWith(ERROR_HEADER));
+  const errors = lines.filter((line) => startsWithAny(line, ERROR_HEADER));
   /** @type {string[]} */
   const warnings = [];
   let inWarnings = false;
   let itemSeen = false;
   for (const line of lines) {
-    if (line.startsWith(WARNING_HEADER)) {
+    if (startsWithAny(line, WARNING_HEADER)) {
       inWarnings = true;
       itemSeen = false;
     } else if (line === "" && itemSeen) {
       inWarnings = false;
-    } else if (inWarnings && line.startsWith(ITEM)) {
+    } else if (inWarnings && startsWithAny(line, ITEM)) {
       warnings.push(line);
       itemSeen = true;
     }

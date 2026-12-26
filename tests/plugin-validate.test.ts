@@ -22,6 +22,9 @@ const DIRECTORY = [
   "",
   "✘ Validation failed (--strict treats warnings as errors)",
 ].join("\n");
+/** The same output as a console without Unicode prints it (the validator's fallback symbols). */
+const fallback = (output: string) =>
+  output.replaceAll("⚠", "‼").replaceAll("✘", "×").replaceAll("❯", ">");
 const UNEXPECTED = [
   "unexpected validator output: only the missing-version warning may fail --strict",
 ];
@@ -41,6 +44,24 @@ describe("findValidateProblems", () => {
       code: 1,
       output: `${HEADER}\n\n${versionWarning()}\n${INFO}\n${DIRECTORY}`,
       expected: [],
+    },
+    {
+      name: "the version warning in fallback symbols passes",
+      code: 1,
+      output: fallback(`${HEADER}\n\n${versionWarning()}\n${INFO}\n${DIRECTORY}`),
+      expected: [],
+    },
+    {
+      name: "another counted warning in fallback symbols fails",
+      code: 1,
+      output: fallback(`${versionWarning(2)}\n  ❯ description: Description is short\n${INFO}`),
+      expected: UNEXPECTED,
+    },
+    {
+      name: "an error in fallback symbols fails",
+      code: 1,
+      output: fallback(`✘ Found 1 error:\n\n  ❯ name: Required\n\n${versionWarning()}`),
+      expected: UNEXPECTED,
     },
     {
       name: "another counted warning fails",
