@@ -72,6 +72,8 @@ if not exist "!MCP_CODER_VENV_PATH!\mcp-workspace.exe" (
 REM === Step 4: Set env vars and launch ===
 set "MCP_CODER_PROJECT_DIR=%CD%"
 set "DISABLE_AUTOUPDATER=1"
+REM DISABLE_AUTOUPDATER also stops plugin updates; this turns them back on, so mode-gate updates with each push.
+set "FORCE_AUTOUPDATE_PLUGINS=1"
 set "MCP_TIMEOUT=30000"
 set "PATH=!MCP_CODER_VENV_PATH!;!PATH!"
 
