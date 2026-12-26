@@ -19,7 +19,7 @@ const ENGINES_HONOURED = "2.1.323";
  * @returns {string[]}
  */
 function pluginProblems(plugin) {
-  return ["name", "version", "description"]
+  return ["name", "description"]
     .filter((key) => {
       // eslint-disable-next-line security/detect-object-injection -- key comes from the fixed list above
       const value = plugin?.[/** @type {keyof Manifest} */ (key)];
@@ -29,14 +29,13 @@ function pluginProblems(plugin) {
 }
 
 /**
+ * Claude Code reads the version from plugin.json first, so a pinned one hides every update.
  * @param {Manifests} manifests
  * @returns {string[]}
  */
-function versionProblems({ plugin, pkg }) {
-  if (plugin === undefined || pkg === undefined || plugin.version === pkg.version) return [];
-  return [
-    `plugin.json version ${shown(plugin.version)} differs from package.json ${shown(pkg.version)}`,
-  ];
+function versionProblems({ plugin }) {
+  if (plugin === undefined || plugin.version === undefined) return [];
+  return ['plugin.json: must not set "version" (the commit SHA is the version)'];
 }
 
 /**

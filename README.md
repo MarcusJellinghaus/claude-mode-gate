@@ -28,7 +28,7 @@ Add the marketplace, then install the plugin from it:
 /plugin install mode-gate@claude-mode-gate
 ```
 
-Run `/reload-plugins` if the install summary asks for it. Everything else about plugins is in the [Claude Code plugin docs](https://code.claude.com/docs/en/plugins/install.md).
+Run `/reload-plugins` if the install summary asks for it. Each push to `main` is an update: turn on auto-update for the `claude-mode-gate` marketplace once in `/plugin`, or update by hand with `/plugin marketplace update claude-mode-gate`, then `/reload-plugins`. Everything else about plugins is in the [Claude Code plugin docs](https://code.claude.com/docs/en/plugins/install.md).
 
 ### Check that it runs
 
