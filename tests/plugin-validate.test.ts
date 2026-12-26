@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { capturedResult } from "../scripts/claude.mjs";
 import { findValidateProblems } from "../scripts/plugin-validate.mjs";
 
 // Short pieces of the real `claude plugin validate plugin --strict` output.
@@ -125,5 +126,26 @@ describe("findValidateProblems", () => {
     },
   ])("$name", ({ code, output, expected }) => {
     expect(findValidateProblems(code, output)).toEqual(expected);
+  });
+});
+
+describe("a captured run", () => {
+  const run = (status: number | null, signal: NodeJS.Signals | null = null) =>
+    capturedResult({ status, signal, stdout: versionWarning(), stderr: "" });
+
+  it("with exit 1 and the version warning alone passes", () => {
+    const { code, output } = run(1);
+    expect(findValidateProblems(code, output)).toEqual([]);
+  });
+
+  it("ended by a signal fails, even with the version warning alone", () => {
+    const { code, output } = run(null, "SIGTERM");
+    expect(findValidateProblems(code, output)).not.toEqual([]);
+  });
+
+  it("with an error and no status fails", () => {
+    const result = { status: null, signal: null, stdout: "", stderr: "", error: new Error("x") };
+    const { code, output } = capturedResult(result);
+    expect(findValidateProblems(code, output)).not.toEqual([]);
   });
 });

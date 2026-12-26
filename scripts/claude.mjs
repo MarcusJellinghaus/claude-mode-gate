@@ -62,14 +62,27 @@ export function runClaude(args, { env = process.env, stdio = "inherit" } = {}) {
 }
 
 /**
+ * The code for a run without an exit status, ended by a signal: not 1, the validator's own failure
+ * code, so a caller never judges the output of a run that was cut off.
+ */
+const NO_STATUS = 128;
+
+/**
+ * @param {Pick<import("node:child_process").SpawnSyncReturns<string>, "status" | "signal" | "stdout" | "stderr" | "error">} result
+ * @returns {{ code: number, output: string }} the exit code and stdout followed by stderr
+ */
+export function capturedResult(result) {
+  if (result.error) return { code: 1, output: "" };
+  return { code: result.status ?? NO_STATUS, output: result.stdout + result.stderr };
+}
+
+/**
  * For a caller that judges the output itself, such as scripts/plugin-validate.mjs.
  * @param {readonly string[]} args
  * @returns {{ code: number, output: string }} the exit code and stdout followed by stderr
  */
 export function captureClaude(args) {
-  const result = spawnClaude(args, { env: process.env, stdio: "pipe", encoding: "utf8" });
-  if (result.error) return { code: 1, output: "" };
-  return { code: result.status ?? 1, output: result.stdout + result.stderr };
+  return capturedResult(spawnClaude(args, { env: process.env, stdio: "pipe", encoding: "utf8" }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
