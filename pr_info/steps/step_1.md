@@ -27,7 +27,7 @@ Note from the output how a warning line and an error line are marked, and which 
 
 ```js
 /** private: the one spawn, shared by both exports */
-function spawnClaude(args, env, stdio) // → SpawnSyncReturns<string>
+function spawnClaude(args, { env, stdio, encoding }) // → SpawnSyncReturns<string> with encoding "utf8", else SpawnSyncReturns<Buffer>
 export function runClaude(args, { env, stdio } = {}) // unchanged signature, → number
 export function captureClaude(args) // → { code: number, output: string }
 ```
@@ -41,9 +41,9 @@ function main() // → number; guarded like scripts/check-manifests.mjs
 
 ## HOW
 
-- `spawnClaude` holds what `runClaude` does today: resolve the package, `claudeCommand`, `spawnSync` with `DISABLE_AUTOUPDATER: "1"`, and print `result.error` (the failed-spawn case).
-- `runClaude` maps the result to `status ?? 1`, or 1 on a spawn error, as today.
-- `captureClaude` calls it with `stdio: "pipe"` and `encoding: "utf8"`, and returns `{ code, output: stdout + stderr }`, with code 1 on a spawn error.
+- `spawnClaude` holds what `runClaude` does today: resolve the package, `claudeCommand`, `spawnSync` with `DISABLE_AUTOUPDATER: "1"`, and print `result.error` (the failed-spawn case). Its options object is `{ env: NodeJS.ProcessEnv, stdio: "inherit" | "ignore" | "pipe", encoding?: "utf8" }`, passed on to `spawnSync`. Type it in JSDoc with two `@overload` tags (or two `@typedef`s and a cast at each call): with `encoding: "utf8"` it returns `SpawnSyncReturns<string>`; without `encoding` it returns `SpawnSyncReturns<Buffer>`, whose `stdout`/`stderr` are `null` under `"inherit"` or `"ignore"`.
+- `runClaude` calls `spawnClaude(args, { env, stdio })` (no `encoding`), reads only `status` and `error`, and maps the result to `status ?? 1`, or 1 on a spawn error, as today.
+- `captureClaude` calls `spawnClaude(args, { env: process.env, stdio: "pipe", encoding: "utf8" })` and returns `{ code, output: stdout + stderr }` (both strings on this path), with code 1 on a spawn error.
 - `main` runs `captureClaude(["plugin", "validate", "plugin", "--strict"])` and writes `output` to stdout. Without problems it prints `plugin:validate: ok` and returns 0. Otherwise it prints each problem as `plugin:validate: <problem>` to stderr and returns 1.
 - `main` is guarded with `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main());`
 - `package.json`: `"plugin:validate": "node scripts/plugin-validate.mjs"`.
@@ -60,6 +60,8 @@ if errors or warnings.length !== 1 or !warnings[0].includes("No version specifie
 return []
 ```
 
+Lines without the warning or error marker (headers, the plugin path, blank lines, the summary) are ignored on purpose. They carry no verdict: `--strict` fails only on marked warnings and errors, and the exit code already says whether it failed. A new check shows up as a marked line, so it still fails. A reworded marker also unmarks the version warning, which then leaves no counted warning, so that fails too (stop on doubt). Failing on every unmarked line would need a list of every header and summary shape, including the machine-specific path, and would break on harmless rewording.
+
 ## DATA
 
 - `findValidateProblems` returns `string[]`: empty means pass.
@@ -70,6 +72,7 @@ return []
 - `tests/plugin-validate.test.ts`: a table over `findValidateProblems`. The inputs are short strings copied from `.scratch/plugin_validate_100.txt`:
   - exit 0 passes;
   - the version warning alone, exit 1, passes;
+  - the version warning plus an unmarked line before the plugin-directory section (for example the header or summary line from the real output), exit 1, passes: unmarked lines are ignored;
   - the version warning plus another counted warning fails;
   - an error fails;
   - unrecognised output with exit 1 fails;
